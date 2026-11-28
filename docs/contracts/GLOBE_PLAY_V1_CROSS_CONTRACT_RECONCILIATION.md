@@ -235,3 +235,82 @@ Payload core and Better Auth core must remain unmodified. Existing V1 exclusions
 ## 12. Audit evidence limitations
 
 The reconciliation is based on the inspected contracts, schema drafts, OpenAPI and source routes. Statements that an implementation was not found remain scoped to those inspected surfaces. Runtime permissions, external services, deployed bindings and Staging behavior require separate evidence and must not be inferred from draft files.
+
+
+## 13. Follow-up source-of-truth review — avoid duplicate design work
+
+A second pass against the existing source-schema, public-read reconciliation and projection contracts refines several findings above. The following details are now explicit audit evidence and must be considered before implementation.
+
+### 13.1 Existing schema proposal already contains partial operational structures
+
+`PLAY_V1_SOURCE_SCHEMA_PROPOSAL.md` already proposes:
+- `moderation_cases` with target, reporter, assigned reviewer, reason code, status and resolution code;
+- `audit_events` covering security, ownership, submission, review, moderation, artifact and release decisions;
+- role separation for Marketplace API, public reader, relay, projector, CMS, scanner callback and Operations;
+- append-only reviewer decision/audit behavior;
+- transactional source mutation + audit + outbox;
+- scanner callback authority limited to its assigned artifact/job.
+
+Therefore, do not describe moderation case storage, generic audit, outbox, receipt or watermark tables as wholly absent, and do not create duplicate tables by default.
+
+**Remaining verified design gap:** the proposed `moderation_cases` fields do not yet express the full Admin Operations contract: priority, SLA deadlines/aging, escalation, assignment history, policy version, internal/external response separation, evidence access log, appeal-to-parent case relation, second approver and decision history are not all represented in the listed fields. The proposal also does not define a dedicated staff principal/membership/capability source. A generic `platform_operator` actor type and a conceptual Operations role do not establish staff authentication, active membership, revocation or authorization.
+
+### 13.2 Submission aggregate and locale grouping remain unresolved
+
+The source schema proposal has `app_listing_revisions` but no `app_submissions` table in its V1 table inventory. It says the listing revision is an immutable submission snapshot, while its DDL decision list still leaves open whether locales are reviewed independently or as a grouped app submission. The Listing Submission decision proposes independent `(app, locale, revision)` submissions. Release Lifecycle separately names an App Submission lifecycle.
+
+**Required decision before implementation:** approve one of:
+- **Option A (recommended):** listing revision is the submission aggregate and review subject; each locale is independently submitted/reviewed. Review case is a separate operational record referencing the revision.
+- **Option B:** a parent app-submission aggregate groups one or more locale revisions, with explicit child revision membership and partial approval semantics.
+
+Do not create both models implicitly. The selected model must define resubmission, locale partial approval, first publication, existing published locale continuity, cancellation and appeal linkage.
+
+### 13.3 Listing status discrepancy is confirmed at the schema proposal level
+
+The source-schema proposal's listing revision enum is `draft, submitted, in_review, approved, rejected, superseded`. It does not include `changes_requested`, while Release Lifecycle uses `changes_requested`. The proposal says a requested change creates a new revision, but the durable status and transition back to publisher action are not defined consistently.
+
+**Required decision before DDL:** define whether `changes_requested` is a durable state on the submitted revision or whether the review case carries the request while the immutable revision remains in a terminal reviewed state. The chosen rule must be reflected in SQL checks, transition table, API response, developer UI and audit events. Never mutate the submitted revision content.
+
+### 13.4 Existing projection reconciliation already owns several public-read decisions
+
+`PLAY_PUBLIC_READ_CONTRACT_RECONCILIATION.md` already:
+- says not to duplicate outbox/receipt/watermark DDL;
+- specifies the missing source-side publication transaction, event builder, relay, Queue consumer, Neon adapter and Cloudflare purge adapter;
+- identifies public catalogue/category/search API schema gaps;
+- identifies rating cache-tag inconsistencies and before/after publisher/category invalidation;
+- defines the implementation sequence and requires explicit Staging approval.
+
+The current Projection Pipeline contract enumerates only four v1 public projection event types: app upsert/delete and review upsert/delete. It already requires immediate authoritative download revocation independent of cache purge.
+
+**Correction to this reconciliation:** these adapter and public-read gaps are not newly discovered work and must be implemented against the existing reconciliation contract. The unresolved cross-contract issue is the event taxonomy boundary: the domain contracts must decide whether publisher trust, release visibility and takedown are represented by expanded sanitized app projection events, dedicated public projection events, or deletion/invalidation instructions. Do not put private operational events or security evidence in public projection payloads.
+
+### 13.5 Release/artifact schema is a partial data model, not a complete operational pipeline
+
+The source-schema proposal already separates `app_versions`, `app_artifacts` and `distribution_sources`, and defines scan/approval/verification states. It also says upload scanning, staged rollout, notifications, analytics and appeals can be added in later additive migrations. The Release Lifecycle contract requires upload init/complete, scan result, security review, release scheduling, rollout, pause, withdrawal and rollback.
+
+**Remaining gap:** the current proposal's Artifact fields do not define upload-session ownership/expiry, quarantine object lifecycle, scan job identity/engine version/evidence, callback authentication/replay protection, human security decision history, immutable promotion record or operational retry/timeout policy. Existing status columns alone are not proof that those services or storage flows exist.
+
+### 13.6 Implementation plan alignment
+
+The authoritative implementation plan already defines the 12 rounds:
+- Rounds 1–3: audit, architecture/contract reconciliation, technical foundation;
+- Round 4: user/developer system;
+- Round 5: marketplace core;
+- Round 6: developer publishing and private artifact intake;
+- Round 7: review/moderation and release approval;
+- Round 8: user interactions;
+- Round 9: distribution;
+- Round 10: security/operations;
+- Round 11: full integration testing;
+- Round 12: deployment and V1 closure under separate explicit approval.
+
+This reconciliation does not create a parallel schedule. The immediate work remains within Rounds 1–3 until contract decisions and the read-only infrastructure inventory are accepted. Code implementation must then follow the approved round gates.
+
+### 13.7 Updated evidence labels
+
+- **Confirmed design discrepancy:** source-schema listing status omits `changes_requested`; Release Lifecycle includes it.
+- **Confirmed unresolved decision:** locale grouping is explicitly open in the source-schema proposal, while the Listing Submission proposal recommends independent locale submissions.
+- **Partially designed, not complete:** moderation case/audit structures and artifact status fields exist in the logical proposal, but the full operational requirements are not represented or proven.
+- **Not implemented in inspected runtime paths:** staff workflow, full submission/review/release services, artifact intake/scanning and download authorization remain unproven by the inspected routes and runtime evidence.
+- **Already specified elsewhere:** public discovery API and outbox/relay/purge adapter requirements are detailed in the Public Read Contract Reconciliation; implement against that contract instead of re-proposing them.
+

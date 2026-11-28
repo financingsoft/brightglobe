@@ -156,8 +156,13 @@ test("Marketplace app draft transactions enforce tenant access, localization and
     const events = await db.select().from(auditEvents).where(and(
       eq(auditEvents.targetType, "app"), eq(auditEvents.targetId, created.id)
     ));
-    assert.equal(events.length, 3);
-    assert.deepEqual(events.map((event) => event.action).sort(), ["app.draft.created", "app.draft.updated", "app.listing.submitted"]);
+    assert.equal(events.length, 2);
+    assert.deepEqual(events.map((event) => event.action).sort(), ["app.draft.created", "app.draft.updated"]);
+    const submissionAudit = await db.select().from(auditEvents).where(and(
+      eq(auditEvents.targetType, "listing_submission"), eq(auditEvents.targetId, submission.id)
+    ));
+    assert.equal(submissionAudit.length, 1);
+    assert.equal(submissionAudit[0]?.action, "app.listing.submitted");
     const outbox = await db.select().from(domainOutbox).where(eq(domainOutbox.aggregateId, submission.id));
     assert.equal(outbox.length, 1);
     assert.equal(outbox[0]?.eventType, "listing.submitted.v1");

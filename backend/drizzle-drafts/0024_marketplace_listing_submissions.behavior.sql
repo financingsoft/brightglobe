@@ -40,6 +40,7 @@ BEGIN
   END;
   IF NOT v_rejected THEN RAISE EXCEPTION 'submission revision membership deletion was accepted'; END IF;
 
+  v_rejected := false;
   UPDATE marketplace.app_listing_submissions
     SET status = 'in_review'
     WHERE id = v_submission_id;

@@ -3,10 +3,10 @@
   "register_version": "1.0.0",
   "snapshot_date": "2026-11-29",
   "repository": "financingsoft/brightglobe",
-  "snapshot_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8",
+  "snapshot_commit": "c96ec9515531b888e4ce827bc28b6d64f11ae0f4",
   "authority": "docs/PLAY_MARKETPLACE_IMPLEMENTATION_PLAN.md",
   "contract": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
-  "purpose": "Initial source-to-contract baseline after PRs #74-#80 and #72 were merged. Not a complete source audit, runtime acceptance, or Staging sign-off.",
+  "purpose": "Repository-wide source-tree and cross-layer audit snapshot for Globe Play V1. Capability status distinguishes existing generic infrastructure from marketplace-specific end-to-end implementation; it is not Staging acceptance.",
   "status_values": [
     "not_audited",
     "contracted",
@@ -30,10 +30,11 @@
     "deferred_by_scope": "Explicitly excluded/deferred by master plan."
   },
   "audit_limitations": [
-    "This baseline refresh inspects the current main tree and selected representative source files; it is not a complete file-by-file code audit.",
-    "A source path listed is an evidence pointer, not proof every behavior in that file is implemented.",
-    "No Staging deployment, database migration, Worker provisioning, live signer activation, BG transfer, or Production action was performed.",
-    "PR #72 adds a Devnet RPC adapter only; its own contract explicitly leaves signer provider and Worker payout execution unwired. Globe Play V1 continues to exclude rewards/payout features."
+    "Repository tree and relevant source surfaces were inspected across apps, backend, marketplace API, schemas, OpenAPI, Workers and contracts. This is a source-level audit, not proof of live Staging behavior.",
+    "Fields present in TypeScript/Zod/OpenAPI/Drizzle are not considered aligned unless request, response, persistence and UI usage are demonstrably connected.",
+    "Generic BrightGlobe staff authorization exists, but marketplace-specific reviewer permissions and review routes are not evidenced.",
+    "No database migration was executed, no cloud resources/bindings/secrets/DNS were changed, and no Staging or Production deployment was performed.",
+    "PR #72 is a separate Devnet BG payout adapter; rewards/payouts remain excluded from Globe Play V1."
   ],
   "capabilities": [
     {
@@ -77,8 +78,10 @@
       "contract_section": "§4.1",
       "decision_id": null,
       "source_paths": [
-        "backend/src/marketplace-worker.ts",
-        "backend/src/marketplace/developer-private-app.ts"
+        "backend/src/auth/staff-authorization.ts",
+        "backend/src/middleware/require-staff-permission.ts",
+        "backend/src/auth/staff-access-governance.ts",
+        "backend/src/marketplace-worker.ts"
       ],
       "schema_objects": [],
       "api_operations": [],
@@ -86,13 +89,17 @@
       "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
       "cache_policy": "Public approved projection only; private/pending/quarantined/identity data no-store; verify invalidation",
       "events": [],
-      "tests": [],
+      "tests": [
+        "staff-authorization.integration",
+        "staff-access-governance.integration",
+        "staff-step-up.integration"
+      ],
       "staging_evidence": "not_provided_in_this_snapshot",
       "owner": "Admin Operations + Security",
-      "status": "implementation_missing",
-      "blockers": "Staff principal/capability source not found in inspected marketplace worker/API paths; confirm whole-repo staff integration before implementation.",
+      "status": "partially_implemented",
+      "blockers": "Generic BrightGlobe staff principal/RBAC/step-up/governance exists, but the current StaffPermission union and mounted marketplace Worker expose no Globe Play-specific reviewer permissions or listing/artifact/release review routes. Reuse the existing staff identity and add marketplace-scoped capabilities; do not create a parallel staff identity.",
       "target_round": "R7",
-      "evidence_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8"
+      "evidence_commit": "c96ec9515531b888e4ce827bc28b6d64f11ae0f4"
     },
     {
       "capability_id": "G-03",
@@ -1328,5 +1335,171 @@
     "Attach exact test names and latest CI run IDs per capability; distinguish fixture tests from real workflow tests.",
     "Audit Staging deployment, Neon role/schema, R2/Queue bindings and runtime environment without provisioning or migrating.",
     "Resolve Product/Security/Legal/Operations decisions before implementation; do not turn this register into authorization for runtime work."
-  ]
+  ],
+  "cross_layer_audit": {
+    "audit_commit": "c96ec9515531b888e4ce827bc28b6d64f11ae0f4",
+    "surface_inventory": {
+      "consumer_web_routes": [
+        "/",
+        "/search",
+        "/categories",
+        "/apps/:slug",
+        "/apps/:slug/reviews"
+      ],
+      "developer_web_routes": [
+        "/",
+        "/login",
+        "/register",
+        "/organizations/new",
+        "/organizations/:developerId",
+        "/organizations/:developerId/apps/new",
+        "/organizations/:developerId/apps/:appId",
+        "/invitations/accept"
+      ],
+      "public_api_routes": [
+        "GET /api/v1/play/apps/:slug",
+        "GET /api/v1/play/apps/:slug/reviews"
+      ],
+      "developer_api_routes": [
+        "POST /api/v1/play/developers",
+        "GET /api/v1/play/developers",
+        "GET /api/v1/play/developers/:developerId",
+        "POST /api/v1/play/developers/:developerId/invitations",
+        "DELETE /api/v1/play/developers/:developerId/invitations/:invitationId",
+        "POST /api/v1/play/developers/:developerId/owner-transfer",
+        "POST /api/v1/play/invitations/accept",
+        "GET /api/v1/play/developers/:developerId/apps",
+        "POST /api/v1/play/developers/:developerId/apps",
+        "GET /api/v1/play/developers/:developerId/apps/:appId",
+        "PATCH /api/v1/play/developers/:developerId/apps/:appId",
+        "GET /api/v1/play/developers/:developerId/categories",
+        "PATCH /api/v1/play/developers/:developerId/apps/:appId/localizations/:locale"
+      ],
+      "marketplace_worker_bindings": [
+        "DATABASE_URL",
+        "developer portal origins",
+        "invitation email configuration",
+        "developer rate limiter"
+      ],
+      "marketplace_artifact_bindings_found": false,
+      "marketplace_queue_bindings_found": false
+    },
+    "confirmed_alignment": {
+      "public_app_detail": {
+        "frontend_type": "apps/play-web/src/lib/public-api.ts PublicAppDetail",
+        "runtime_validation": "marketplace-api/src/contracts.ts publicAppDetailSchema",
+        "database_projection": "marketplace.public_app_detail_projections payload",
+        "result": "Core public detail fields align by shape for fields in the Zod schema, but the TypeScript type is handwritten and not generated; no compile-time contract test guarantees drift prevention."
+      },
+      "public_reviews": {
+        "frontend_type": "apps/play-web/src/lib/public-api.ts PublicReviewPage",
+        "runtime_validation": "marketplace-api/src/contracts.ts publicReviewSchema and pageInfo envelope",
+        "result": "Cursor pagination exists in API; Web helper hardcodes limit=20 and consumer page does not expose nextCursor pagination, so UI/API capability is not fully aligned."
+      },
+      "developer_app_draft": {
+        "frontend": "apps/developer-web/src/components/portal.tsx and apps/developer-web/src/lib/api.ts",
+        "backend_validation": "backend/src/marketplace/developer-app-routes.ts strict Zod schemas",
+        "persistence": "backend/src/services/marketplace-apps.ts and backend/src/db/marketplace-schema.ts",
+        "result": "Draft create/read/update fields overlap, but API returns are typed generically, OpenAPI responses are weakly typed, and no generated shared DTO or schema parity test is present."
+      }
+    },
+    "confirmed_gaps": [
+      {
+        "id": "X-01",
+        "area": "Public search",
+        "finding": "Search page accepts q but does not read searchParams or call an API; public OpenAPI has no search endpoint.",
+        "priority": "P0"
+      },
+      {
+        "id": "X-02",
+        "area": "Public catalogue/category",
+        "finding": "Public OpenAPI has only app detail and app reviews; no catalogue, category list/detail, publisher profile, collection, chart or search operations.",
+        "priority": "P0"
+      },
+      {
+        "id": "X-03",
+        "area": "Developer submission",
+        "finding": "Developer routes support organization/team/invitation and draft app/localization CRUD; no submit command, immutable submission snapshot endpoint or submission history route.",
+        "priority": "P0"
+      },
+      {
+        "id": "X-04",
+        "area": "Marketplace staff review",
+        "finding": "Generic staff principal/RBAC/step-up exists, but StaffPermission keys are BG-scoped and marketplace Worker mounts no listing, artifact or release review endpoints.",
+        "priority": "P0"
+      },
+      {
+        "id": "X-05",
+        "area": "Artifact intake",
+        "finding": "Marketplace Worker has no artifact upload, quarantine, scanner callback or R2 binding in inspected runtime config; schema's hosted artifact format is APK-only.",
+        "priority": "P0"
+      },
+      {
+        "id": "X-06",
+        "area": "Release lifecycle",
+        "finding": "No marketplace release orchestration routes/service, staged rollout, pause, rollback or publish approval flow is mounted.",
+        "priority": "P0"
+      },
+      {
+        "id": "X-07",
+        "area": "Download",
+        "finding": "No authoritative hosted-download authorization endpoint or immediate revocation route in public OpenAPI/Worker; detail UI exposes external links only.",
+        "priority": "P0"
+      },
+      {
+        "id": "X-08",
+        "area": "Publisher profile",
+        "finding": "App detail links to /developers/:slug, but consumer Web route tree has no matching developer profile page and public API has no publisher profile endpoint.",
+        "priority": "P0"
+      },
+      {
+        "id": "X-09",
+        "area": "App detail metadata",
+        "finding": "PublicAppDetail does not include age/content rating, privacy/data disclosure summary, supported languages, regional availability matrix or complete compatibility metadata required by master contract.",
+        "priority": "P0"
+      },
+      {
+        "id": "X-10",
+        "area": "Version history",
+        "finding": "Public projection exposes latestVersions only; no full version history endpoint or history page is evidenced.",
+        "priority": "P1"
+      },
+      {
+        "id": "X-11",
+        "area": "Reviews",
+        "finding": "API supports cursor pagination but consumer UI reads a fixed first page; write/reply/helpful/report/moderation/appeal operations are not represented in public/private marketplace OpenAPI.",
+        "priority": "P0"
+      },
+      {
+        "id": "X-12",
+        "area": "Developer API contract",
+        "finding": "Developer OpenAPI documents paths but has weak generic response schemas and no components.schemas; handwritten UI generics can drift from backend Zod and Drizzle fields.",
+        "priority": "P0"
+      },
+      {
+        "id": "X-13",
+        "area": "Locale",
+        "finding": "Draft app service normalizes BCP-47 and developer route accepts hyphenated tags; public API currently supports configured locales defaulting to en and zh-CN only. Supported locale policy must be shared and explicit.",
+        "priority": "P1"
+      },
+      {
+        "id": "X-14",
+        "area": "Staff governance",
+        "finding": "Existing staff governance is reusable, but marketplace permissions, separation-of-duties matrix, queue assignment/SLA and marketplace audit actions are absent from mounted marketplace runtime.",
+        "priority": "P0"
+      },
+      {
+        "id": "X-15",
+        "area": "Operations",
+        "finding": "Support cases, publisher analytics, notification preferences, operational queue metrics and Staging acceptance evidence are not demonstrated as end-to-end marketplace features.",
+        "priority": "P1"
+      }
+    ],
+    "non_claims": [
+      "No claim that all V1 features are implemented.",
+      "No claim that current public detail payload contains every contract-required metadata field.",
+      "No claim that generic staff RBAC is already wired into marketplace review operations.",
+      "No claim that the 6 platforms declared in the app model have corresponding hosted binary formats; currently observed artifact schema is APK-only."
+    ]
+  }
 }

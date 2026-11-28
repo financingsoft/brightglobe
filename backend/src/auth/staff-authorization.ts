@@ -18,7 +18,13 @@ export type StaffPermission =
   | "bg.staff.access.approve"
   | "bg.staff.access.execute"
   | "bg.rewards.evidence.review"
-  | "bg.rewards.appeal.review";
+  | "bg.rewards.appeal.review"
+  | "globe.play.listing.read"
+  | "globe.play.listing.review"
+  | "globe.play.listing.approve"
+  | "globe.play.artifact.review"
+  | "globe.play.release.approve"
+  | "globe.play.distribution.revoke";
 
 export interface StaffAuthorization {
   staffPrincipalId: string;

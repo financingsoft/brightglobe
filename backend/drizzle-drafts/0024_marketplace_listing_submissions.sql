@@ -32,6 +32,12 @@ CREATE TABLE marketplace.app_listing_submissions (
 );
 CREATE INDEX app_listing_submissions_app_status_created_idx
   ON marketplace.app_listing_submissions(app_id, status, created_at DESC);
+CREATE UNIQUE INDEX app_listing_submissions_one_open_uidx
+  ON marketplace.app_listing_submissions(app_id)
+  WHERE status IN ('submitted','in_review');
+CREATE UNIQUE INDEX app_listing_revisions_one_draft_locale_uidx
+  ON marketplace.app_listing_revisions(app_id, content_locale)
+  WHERE status = 'draft';
 
 CREATE OR REPLACE FUNCTION marketplace.guard_listing_submission_initial_state()
 RETURNS trigger LANGUAGE plpgsql AS $function$
@@ -39,6 +45,15 @@ BEGIN
   IF NEW.status <> 'submitted' OR NEW.reviewed_by_canonical_user_id IS NOT NULL
      OR NEW.reviewed_at IS NOT NULL OR NEW.decision_code IS NOT NULL OR NEW.decision_note IS NOT NULL THEN
     RAISE EXCEPTION 'new listing submissions must start in submitted state without reviewer fields' USING ERRCODE = '23514';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM marketplace.apps a
+    JOIN marketplace.developer_memberships m ON m.developer_id = a.developer_id
+    WHERE a.id = NEW.app_id AND a.status = 'draft'
+      AND m.canonical_user_id = NEW.submitted_by_canonical_user_id
+      AND m.status = 'active' AND m.role IN ('owner','admin','release_manager')
+  ) THEN
+    RAISE EXCEPTION 'listing submitter must be an active authorized member of the owning developer organization' USING ERRCODE = '23514';
   END IF;
   RETURN NEW;
 END;
@@ -63,6 +78,39 @@ CREATE TABLE marketplace.app_listing_submission_revisions (
 );
 CREATE INDEX app_listing_submission_revisions_revision_idx
   ON marketplace.app_listing_submission_revisions(revision_id);
+
+CREATE OR REPLACE FUNCTION marketplace.assert_listing_submission_revision_count()
+RETURNS trigger LANGUAGE plpgsql AS $function$
+DECLARE
+  v_submission_id uuid;
+  v_expected integer;
+  v_actual integer;
+BEGIN
+  IF TG_TABLE_NAME = 'app_listing_submissions' THEN
+    v_submission_id := CASE WHEN TG_OP = 'DELETE' THEN OLD.id ELSE NEW.id END;
+  ELSE
+    v_submission_id := CASE WHEN TG_OP = 'DELETE' THEN OLD.submission_id ELSE NEW.submission_id END;
+  END IF;
+  SELECT revision_count INTO v_expected
+    FROM marketplace.app_listing_submissions WHERE id = v_submission_id;
+  IF NOT FOUND THEN RETURN NULL; END IF;
+  SELECT count(*) INTO v_actual
+    FROM marketplace.app_listing_submission_revisions WHERE submission_id = v_submission_id;
+  IF v_actual <> v_expected THEN
+    RAISE EXCEPTION 'listing submission must contain exactly its declared immutable revision membership' USING ERRCODE = '23514';
+  END IF;
+  RETURN NULL;
+END;
+$function$;
+CREATE CONSTRAINT TRIGGER app_listing_submission_revision_count_guard
+  AFTER INSERT OR UPDATE ON marketplace.app_listing_submissions
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
+  EXECUTE FUNCTION marketplace.assert_listing_submission_revision_count();
+CREATE CONSTRAINT TRIGGER app_listing_submission_revision_membership_count_guard
+  AFTER INSERT OR UPDATE OR DELETE ON marketplace.app_listing_submission_revisions
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
+  EXECUTE FUNCTION marketplace.assert_listing_submission_revision_count();
+
 
 CREATE OR REPLACE FUNCTION marketplace.guard_listing_submission_revision_membership()
 RETURNS trigger LANGUAGE plpgsql AS $function$

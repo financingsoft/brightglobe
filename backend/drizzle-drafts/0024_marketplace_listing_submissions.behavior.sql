@@ -3,12 +3,19 @@
 DO $behavior$
 DECLARE
   v_submission_id uuid := 'b0000000-0000-4000-8000-000000000001';
-  v_app_id uuid := '30000000-0000-4000-8000-000000000001';
+  v_app_id uuid := '30000000-0000-4000-8000-000000000002';
   v_revision_id uuid := '40000000-0000-4000-8000-000000000003';
-  v_actor uuid := '00000000-0000-4000-8000-000000000001';
+  v_actor uuid := '00000000-0000-4000-8000-000000000002';
   v_rejected boolean := false;
   v_revision_immutable_rejected boolean := false;
 BEGIN
+  INSERT INTO marketplace.apps(
+    id, developer_id, slug, app_type, status, created_by_canonical_user_id
+  ) VALUES (
+    v_app_id, '10000000-0000-4000-8000-000000000001',
+    'ci-submission-app', 'app', 'draft', v_actor
+  );
+
   INSERT INTO marketplace.app_listing_revisions(
     id, app_id, revision_number, content_locale, name, description, metadata_checksum
   ) VALUES (

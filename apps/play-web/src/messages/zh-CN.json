@@ -108,6 +108,8 @@
     "version": "版本 {version}",
     "helpfulCount": "{count} 人认为有帮助",
     "affiliationDisclosed": "已披露开发者关联关系",
-    "empty": "暂时还没有已发布的评价。"
+    "empty": "暂时还没有已发布的评价。",
+    "pagination": "评价分页",
+    "loadMore": "加载更多评价"
   }
 }

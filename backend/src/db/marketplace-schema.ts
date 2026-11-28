@@ -436,6 +436,98 @@ export const projectionAggregateWatermarks = marketplace.table("projection_aggre
   check("projection_aggregate_watermarks_version_check", sql.raw("latest_version > 0"))
 ]);
 
+export const appListingSubmissions = marketplace.table("app_listing_submissions", {
+  id: uuid("id").primaryKey(),
+  appId: uuid("app_id").notNull().references(() => apps.id, { onDelete: "restrict" }),
+  submissionNumber: integer("submission_number").notNull(),
+  idempotencyKey: varchar("idempotency_key", { length: 128 }).notNull(),
+  submittedByCanonicalUserId: uuid("submitted_by_canonical_user_id").notNull().references(() => canonicalUsers.id, { onDelete: "restrict" }),
+  status: varchar("status", { length: 24 }).notNull().default("submitted"),
+  snapshot: jsonb("snapshot").$type<Record<string, unknown>>().notNull(),
+  snapshotChecksum: varchar("snapshot_checksum", { length: 64 }).notNull(),
+  revisionCount: smallint("revision_count").notNull(),
+  submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),
+  reviewedByCanonicalUserId: uuid("reviewed_by_canonical_user_id").references(() => canonicalUsers.id, { onDelete: "restrict" }),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  decisionCode: varchar("decision_code", { length: 40 }),
+  decisionNote: text("decision_note"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
+}, (t) => [
+  uniqueIndex("app_listing_submissions_app_number_uidx").on(t.appId, t.submissionNumber),
+  uniqueIndex("app_listing_submissions_app_idempotency_uidx").on(t.appId, t.idempotencyKey),
+  index("app_listing_submissions_app_status_created_idx").on(t.appId, t.status, t.createdAt),
+  check("app_listing_submissions_number_check", sql.raw("submission_number > 0")),
+  check("app_listing_submissions_status_check", sql.raw("status IN ('submitted','in_review','changes_requested','approved','rejected','withdrawn')")),
+  check("app_listing_submissions_checksum_check", sql.raw("snapshot_checksum ~ '^[a-f0-9]{64}
+  developers,
+  developerMemberships,
+  developerInvitations,
+  categories,
+  categoryLocalizations,
+  apps,
+  appListingRevisions,
+  appListingSubmissions,
+  appListingSubmissionRevisions,
+  appListingRevisionCategories,
+  appListingRevisionMedia,
+  appListingPlatformTargets,
+  appVersions,
+  appArtifacts,
+  distributionSources,
+  reviews,
+  reviewRevisions,
+  reviewVotes,
+  appRatingAggregates,
+  moderationCases,
+  auditEvents,
+  domainOutbox,
+  projectionEventReceipts,
+  projectionAggregateWatermarks
+};
+")),
+  check("app_listing_submissions_revision_count_check", sql.raw("revision_count BETWEEN 1 AND 8")),
+  check("app_listing_submissions_idempotency_check", sql.raw("length(btrim(idempotency_key)) BETWEEN 16 AND 128"))
+]);
+
+export const appListingSubmissionRevisions = marketplace.table("app_listing_submission_revisions", {
+  submissionId: uuid("submission_id").notNull().references(() => appListingSubmissions.id, { onDelete: "restrict" }),
+  revisionId: uuid("revision_id").notNull().references(() => appListingRevisions.id, { onDelete: "restrict" }),
+  contentLocale: varchar("content_locale", { length: 35 }).notNull(),
+  revisionNumber: integer("revision_number").notNull(),
+  metadataChecksum: varchar("metadata_checksum", { length: 64 }).notNull()
+}, (t) => [
+  primaryKey({ columns: [t.submissionId, t.revisionId], name: "app_listing_submission_revisions_pk" }),
+  uniqueIndex("app_listing_submission_revisions_locale_uidx").on(t.submissionId, t.contentLocale),
+  uniqueIndex("app_listing_submission_revisions_revision_uidx").on(t.revisionId),
+  check("app_listing_submission_revisions_number_check", sql.raw("revision_number > 0")),
+  check("app_listing_submission_revisions_checksum_check", sql.raw("metadata_checksum ~ '^[a-f0-9]{64}
+  developers,
+  developerMemberships,
+  developerInvitations,
+  categories,
+  categoryLocalizations,
+  apps,
+  appListingRevisions,
+  appListingRevisionCategories,
+  appListingRevisionMedia,
+  appListingPlatformTargets,
+  appVersions,
+  appArtifacts,
+  distributionSources,
+  reviews,
+  reviewRevisions,
+  reviewVotes,
+  appRatingAggregates,
+  moderationCases,
+  auditEvents,
+  domainOutbox,
+  projectionEventReceipts,
+  projectionAggregateWatermarks
+};
+"))
+]);
+
 export const marketplaceSchema = {
   developers,
   developerMemberships,

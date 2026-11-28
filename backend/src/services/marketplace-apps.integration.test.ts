@@ -6,12 +6,12 @@ import { and, eq } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import { schema } from "../db/schema.js";
 import {
-  apps, appListingRevisions, auditEvents, marketplaceSchema
+  apps, appListingRevisions, appListingSubmissions, appListingSubmissionRevisions, auditEvents, domainOutbox, marketplaceSchema
 } from "../db/marketplace-schema.js";
 import { createUuidV7 } from "../identity/ids.js";
 import { createDeveloperOrganization } from "./marketplace-developers.js";
 import {
-  createMarketplaceApp, getMarketplaceApp, listMarketplaceApps, listMarketplaceCategories, updateMarketplaceAppDraft,
+  createMarketplaceApp, getMarketplaceApp, listMarketplaceApps, listMarketplaceCategories, submitMarketplaceListing, updateMarketplaceAppDraft,
   MarketplaceAppError
 } from "./marketplace-apps.js";
 
@@ -101,7 +101,47 @@ test("Marketplace app draft transactions enforce tenant access, localization and
     ));
     assert.ok(enRevision);
     await pool.query("INSERT INTO marketplace.app_listing_revision_categories (revision_id, category_id) VALUES ($1, $2)", [enRevision.id, categoryId]);
-    await pool.query("UPDATE marketplace.app_listing_revisions SET status = 'approved', reviewed_at = now() WHERE id = $1", [enRevision.id]);
+
+    const submission = await submitMarketplaceListing(db, {
+      developerId: organization.id,
+      appId: created.id,
+      actorCanonicalUserId: ownerId,
+      idempotencyKey: "integration-submission-key-0001",
+      now: new Date("2026-11-29T12:00:00.000Z")
+    });
+    assert.equal(submission.status, "submitted");
+    assert.equal(submission.revisionCount, 2);
+    assert.equal(submission.idempotentReplay, false);
+    const replay = await submitMarketplaceListing(db, {
+      developerId: organization.id,
+      appId: created.id,
+      actorCanonicalUserId: ownerId,
+      idempotencyKey: "integration-submission-key-0001",
+      now: new Date("2026-11-29T12:01:00.000Z")
+    });
+    assert.equal(replay.id, submission.id);
+    assert.equal(replay.idempotentReplay, true);
+
+    const [storedSubmission] = await db.select().from(appListingSubmissions)
+      .where(eq(appListingSubmissions.id, submission.id));
+    assert.equal(storedSubmission?.snapshotChecksum, submission.snapshotChecksum);
+    assert.equal((storedSubmission?.snapshot.revisions as unknown[]).length, 2);
+    const submissionRevisionRows = await db.select().from(appListingSubmissionRevisions)
+      .where(eq(appListingSubmissionRevisions.submissionId, submission.id));
+    assert.equal(submissionRevisionRows.length, 2);
+    const submittedRevisions = await db.select().from(appListingRevisions)
+      .where(eq(appListingRevisions.appId, created.id));
+    assert.ok(submittedRevisions.every((revision) => revision.status === "submitted"));
+
+    await assert.rejects(
+      () => updateMarketplaceAppDraft(db, {
+        developerId: organization.id, appId: created.id, actorCanonicalUserId: ownerId,
+        locale: "zh-CN", listing: { name: "Tampered after submit", description: "Must be immutable." }
+      }),
+      (error: unknown) => error instanceof MarketplaceAppError && error.code === "CONFLICT"
+    );
+
+    await pool.query("UPDATE marketplace.app_listing_revisions SET status = 'approved', reviewed_by_canonical_user_id = $2, reviewed_at = now() WHERE id = $1", [enRevision.id, outsiderId]);
     await pool.query("UPDATE marketplace.app_listing_revisions SET status = 'published', published_at = now() WHERE id = $1", [enRevision.id]);
     await pool.query("UPDATE marketplace.apps SET status = 'published', slug_locked_at = now(), published_at = now() WHERE id = $1", [created.id]);
     await assert.rejects(
@@ -115,8 +155,11 @@ test("Marketplace app draft transactions enforce tenant access, localization and
     const events = await db.select().from(auditEvents).where(and(
       eq(auditEvents.targetType, "app"), eq(auditEvents.targetId, created.id)
     ));
-    assert.equal(events.length, 2);
-    assert.deepEqual(events.map((event) => event.action).sort(), ["app.draft.created", "app.draft.updated"]);
+    assert.equal(events.length, 3);
+    assert.deepEqual(events.map((event) => event.action).sort(), ["app.draft.created", "app.draft.updated", "app.listing.submitted"]);
+    const outbox = await db.select().from(domainOutbox).where(eq(domainOutbox.aggregateId, submission.id));
+    assert.equal(outbox.length, 1);
+    assert.equal(outbox[0]?.eventType, "listing.submitted.v1");
     const [storedApp] = await db.select().from(apps).where(eq(apps.id, created.id));
     assert.equal(storedApp?.slugLockedAt instanceof Date, true);
   } finally {

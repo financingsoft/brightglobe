@@ -4,7 +4,11 @@ import {
   apps,
   appListingRevisions,
   appListingRevisionCategories,
+  appListingRevisionMedia,
   appListingPlatformTargets,
+  appListingSubmissions,
+  appListingSubmissionRevisions,
+  domainOutbox,
   auditEvents,
   categories,
   categoryLocalizations,
@@ -223,6 +227,210 @@ export async function createMarketplaceApp(db: Database, input: CreateMarketplac
       metadata: { developerId: input.developerId, slug, appType: input.appType, locales: localizations.map((item) => item.locale) }
     }));
     return { id: appId, developerId: input.developerId, slug, appType: input.appType, status: "draft", createdAt: now };
+  }).catch(translateAppDatabaseError);
+}
+
+export async function submitMarketplaceListing(db: Database, input: {
+  developerId: string;
+  appId: string;
+  actorCanonicalUserId: string;
+  idempotencyKey: string;
+  now?: Date;
+}) {
+  const now = input.now ?? new Date();
+  const idempotencyKey = input.idempotencyKey.trim();
+  if (idempotencyKey.length < 16 || idempotencyKey.length > 128 || !/^[A-Za-z0-9._:-]+$/.test(idempotencyKey)) {
+    invalid("A 16–128 character Idempotency-Key containing only letters, numbers, dots, underscores, colons or hyphens is required.");
+  }
+
+  return db.transaction(async (tx) => {
+    const [organization] = await tx.select({ id: developers.id, status: developers.status })
+      .from(developers).where(eq(developers.id, input.developerId)).for("update").limit(1);
+    if (!organization || organization.status === "suspended" || organization.status === "closed") {
+      throw new MarketplaceAppError("NOT_FOUND", "Developer organization was not found.");
+    }
+    await requireOrganizationRole(tx, input.developerId, input.actorCanonicalUserId, ["owner", "admin", "release_manager"]);
+
+    const [app] = await tx.select().from(apps).where(and(
+      eq(apps.id, input.appId), eq(apps.developerId, input.developerId)
+    )).for("update").limit(1);
+    if (!app) throw new MarketplaceAppError("NOT_FOUND", "App was not found.");
+
+    const [prior] = await tx.select({
+      id: appListingSubmissions.id,
+      submissionNumber: appListingSubmissions.submissionNumber,
+      status: appListingSubmissions.status,
+      snapshotChecksum: appListingSubmissions.snapshotChecksum,
+      submittedAt: appListingSubmissions.submittedAt
+    }).from(appListingSubmissions).where(and(
+      eq(appListingSubmissions.appId, app.id),
+      eq(appListingSubmissions.idempotencyKey, idempotencyKey)
+    )).limit(1);
+    if (prior) return { ...prior, idempotentReplay: true };
+
+    if (app.status !== "draft") {
+      throw new MarketplaceAppError("CONFLICT", "Only an unpublished draft app can submit a listing.");
+    }
+    const [openSubmission] = await tx.select({ id: appListingSubmissions.id })
+      .from(appListingSubmissions).where(and(
+        eq(appListingSubmissions.appId, app.id),
+        inArray(appListingSubmissions.status, ["submitted", "in_review"])
+      )).limit(1);
+    if (openSubmission) {
+      throw new MarketplaceAppError("CONFLICT", "This app already has a listing submission awaiting review.");
+    }
+
+    const revisions = await tx.select().from(appListingRevisions).where(and(
+      eq(appListingRevisions.appId, app.id),
+      eq(appListingRevisions.status, "draft")
+    )).orderBy(asc(appListingRevisions.contentLocale), asc(appListingRevisions.revisionNumber)).for("update");
+    if (revisions.length === 0 || revisions.length > 8) {
+      throw new MarketplaceAppError("INVALID_INPUT", "Create between one and eight localized listing drafts before submission.");
+    }
+    const locales = revisions.map((revision) => revision.contentLocale);
+    if (new Set(locales).size !== locales.length) {
+      throw new MarketplaceAppError("CONFLICT", "Only one current draft revision per locale may be submitted.");
+    }
+    if (revisions.some((revision) => !revision.name.trim() || !revision.description.trim())) {
+      throw new MarketplaceAppError("INVALID_INPUT", "Every submitted locale must include an app name and description.");
+    }
+
+    const revisionIds = revisions.map((revision) => revision.id);
+    const [categoryRows, platformRows, mediaRows] = await Promise.all([
+      tx.select({ revisionId: appListingRevisionCategories.revisionId, categoryId: appListingRevisionCategories.categoryId })
+        .from(appListingRevisionCategories).where(inArray(appListingRevisionCategories.revisionId, revisionIds)),
+      tx.select({
+        revisionId: appListingPlatformTargets.revisionId,
+        platform: appListingPlatformTargets.platform,
+        architecture: appListingPlatformTargets.architecture,
+        minimumOsVersion: appListingPlatformTargets.minimumOsVersion,
+        maximumOsVersion: appListingPlatformTargets.maximumOsVersion,
+        availabilityStatus: appListingPlatformTargets.availabilityStatus,
+        regionAllowlist: appListingPlatformTargets.regionAllowlist
+      }).from(appListingPlatformTargets).where(inArray(appListingPlatformTargets.revisionId, revisionIds)),
+      tx.select({
+        revisionId: appListingRevisionMedia.revisionId,
+        mediaType: appListingRevisionMedia.mediaType,
+        objectVersionId: appListingRevisionMedia.objectVersionId,
+        altText: appListingRevisionMedia.altText,
+        sortOrder: appListingRevisionMedia.sortOrder
+      }).from(appListingRevisionMedia).where(inArray(appListingRevisionMedia.revisionId, revisionIds))
+    ]);
+    const snapshotRevisions = revisions.map((revision) => {
+      const platforms = platformRows.filter((row) => row.revisionId === revision.id)
+        .map(({ revisionId: _revisionId, ...row }) => row)
+        .sort((a, b) => a.platform.localeCompare(b.platform) || a.architecture.localeCompare(b.architecture));
+      if (platforms.length === 0) {
+        throw new MarketplaceAppError("INVALID_INPUT", "Every submitted locale must declare at least one platform target.");
+      }
+      const categoriesForRevision = categoryRows.filter((row) => row.revisionId === revision.id)
+        .map((row) => row.categoryId).sort();
+      const media = mediaRows.filter((row) => row.revisionId === revision.id)
+        .map(({ revisionId: _revisionId, ...row }) => row)
+        .sort((a, b) => a.sortOrder - b.sortOrder || a.mediaType.localeCompare(b.mediaType));
+      return {
+        revisionId: revision.id,
+        revisionNumber: revision.revisionNumber,
+        locale: revision.contentLocale,
+        name: revision.name,
+        tagline: revision.tagline,
+        description: revision.description,
+        websiteUrl: revision.websiteUrl,
+        privacyPolicyUrl: revision.privacyPolicyUrl,
+        supportUrl: revision.supportUrl,
+        contentRating: revision.contentRating,
+        privacyDisclosure: revision.privacyDisclosure,
+        metadataChecksum: revision.metadataChecksum,
+        categories: categoriesForRevision,
+        platforms,
+        media
+      };
+    });
+    const snapshot = {
+      schemaVersion: 1,
+      app: { id: app.id, developerId: app.developerId, slug: app.slug, appType: app.appType },
+      revisions: snapshotRevisions
+    };
+    const snapshotChecksum = await checksum(snapshot);
+    const [latestSubmission] = await tx.select({ submissionNumber: appListingSubmissions.submissionNumber })
+      .from(appListingSubmissions).where(eq(appListingSubmissions.appId, app.id))
+      .orderBy(desc(appListingSubmissions.submissionNumber)).limit(1);
+    const submissionNumber = (latestSubmission?.submissionNumber ?? 0) + 1;
+    const submissionId = createUuidV7(now.getTime());
+    const eventId = createUuidV7(now.getTime());
+
+    await tx.insert(appListingSubmissions).values({
+      id: submissionId,
+      appId: app.id,
+      submissionNumber,
+      idempotencyKey,
+      submittedByCanonicalUserId: input.actorCanonicalUserId,
+      status: "submitted",
+      snapshot,
+      snapshotChecksum,
+      revisionCount: revisions.length,
+      submittedAt: now,
+      createdAt: now,
+      updatedAt: now
+    });
+    await tx.insert(appListingSubmissionRevisions).values(revisions.map((revision) => ({
+      submissionId,
+      revisionId: revision.id,
+      contentLocale: revision.contentLocale,
+      revisionNumber: revision.revisionNumber,
+      metadataChecksum: revision.metadataChecksum
+    })));
+    for (const revision of revisions) {
+      await tx.update(appListingRevisions).set({
+        status: "submitted",
+        submittedByCanonicalUserId: input.actorCanonicalUserId,
+        submittedAt: now,
+        updatedAt: now
+      }).where(and(
+        eq(appListingRevisions.id, revision.id),
+        eq(appListingRevisions.status, "draft")
+      ));
+    }
+    await tx.update(apps).set({
+      aggregateVersion: app.aggregateVersion + 1,
+      updatedAt: now
+    }).where(eq(apps.id, app.id));
+    await tx.insert(auditEvents).values(audit({
+      actorId: input.actorCanonicalUserId,
+      action: "app.listing.submitted",
+      targetType: "listing_submission",
+      targetId: submissionId,
+      now,
+      metadata: {
+        appId: app.id,
+        developerId: app.developerId,
+        submissionNumber,
+        revisionCount: revisions.length,
+        snapshotChecksum
+      }
+    }));
+    await tx.insert(domainOutbox).values({
+      eventId,
+      eventType: "listing.submitted.v1",
+      schemaVersion: 1,
+      aggregateType: "listing_submission",
+      aggregateId: submissionId,
+      aggregateVersion: submissionNumber,
+      payload: { submissionId, appId: app.id, snapshotChecksum },
+      invalidationTags: ["app:" + app.id, "developer:" + app.developerId],
+      occurredAt: now,
+      createdAt: now
+    });
+    return {
+      id: submissionId,
+      appId: app.id,
+      submissionNumber,
+      status: "submitted" as const,
+      snapshotChecksum,
+      revisionCount: revisions.length,
+      submittedAt: now,
+      idempotentReplay: false
+    };
   }).catch(translateAppDatabaseError);
 }
 

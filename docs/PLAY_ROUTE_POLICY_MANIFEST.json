@@ -117,15 +117,15 @@
       "cacheKey": [
         "locale",
         "path",
-        "page"
+        "cursor"
       ],
       "invalidationTags": [
         "app:{slug}:reviews",
         "app:{slug}:rating",
         "locale"
       ],
-      "notes": "Index only after review quality/moderation thresholds; bounded pagination.",
-      "implementationStatus": "implemented-shell"
+      "notes": "Published reviews only; bounded signed-cursor pagination is exposed by the consumer Web route. Index only after review quality/moderation thresholds.",
+      "implementationStatus": "implemented-api-backed"
     },
     {
       "id": "developer-profile",

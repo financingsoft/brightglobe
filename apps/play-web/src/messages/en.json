@@ -108,6 +108,8 @@
     "version": "Version {version}",
     "helpfulCount": "{count} found this helpful",
     "affiliationDisclosed": "Publisher affiliation disclosed",
-    "empty": "No published reviews yet."
+    "empty": "No published reviews yet.",
+    "pagination": "Review pagination",
+    "loadMore": "Load more reviews"
   }
 }

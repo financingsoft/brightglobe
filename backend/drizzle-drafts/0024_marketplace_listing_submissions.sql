@@ -34,7 +34,7 @@ CREATE INDEX app_listing_submissions_app_status_created_idx
   ON marketplace.app_listing_submissions(app_id, status, created_at DESC);
 
 CREATE OR REPLACE FUNCTION marketplace.guard_listing_submission_initial_state()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql AS $function$
 BEGIN
   IF NEW.status <> 'submitted' OR NEW.reviewed_by_canonical_user_id IS NOT NULL
      OR NEW.reviewed_at IS NOT NULL OR NEW.decision_code IS NOT NULL OR NEW.decision_note IS NOT NULL THEN
@@ -42,7 +42,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$function$;
 CREATE TRIGGER app_listing_submissions_initial_state_guard
   BEFORE INSERT ON marketplace.app_listing_submissions
   FOR EACH ROW EXECUTE FUNCTION marketplace.guard_listing_submission_initial_state();
@@ -79,7 +79,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$function$;
 CREATE TRIGGER app_listing_submission_revision_match_guard
   BEFORE INSERT ON marketplace.app_listing_submission_revisions
   FOR EACH ROW EXECUTE FUNCTION marketplace.guard_listing_submission_revision_membership();
@@ -153,7 +153,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$function$;
 
 -- The developer DB role may transition a draft revision to submitted only.
 -- Staff review transitions are intentionally reserved for a separately scoped

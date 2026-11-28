@@ -4,10 +4,19 @@ DO $behavior$
 DECLARE
   v_submission_id uuid := 'b0000000-0000-4000-8000-000000000001';
   v_app_id uuid := '30000000-0000-4000-8000-000000000001';
-  v_revision_id uuid := '40000000-0000-4000-8000-000000000001';
+  v_revision_id uuid := '40000000-0000-4000-8000-000000000003';
   v_actor uuid := '00000000-0000-4000-8000-000000000001';
   v_rejected boolean := false;
 BEGIN
+  INSERT INTO marketplace.app_listing_revisions(
+    id, app_id, revision_number, content_locale, name, description, metadata_checksum
+  ) VALUES (
+    v_revision_id, v_app_id, 3, 'zh-CN', 'CI App zh-CN',
+    'Disposable submission workflow fixture', repeat('c',64)
+  );
+  INSERT INTO marketplace.app_listing_platform_targets(id, revision_id, platform)
+  VALUES ('41000000-0000-4000-8000-000000000003', v_revision_id, 'android');
+
   INSERT INTO marketplace.app_listing_submissions(
     id, app_id, submission_number, idempotency_key,
     submitted_by_canonical_user_id, status, snapshot, snapshot_checksum,
@@ -15,7 +24,14 @@ BEGIN
   ) VALUES (
     v_submission_id, v_app_id, 1, 'ci-submission-key-0001',
     v_actor, 'submitted',
-    '{"schemaVersion":1,"app":{"id":"30000000-0000-4000-8000-000000000001"},"revisions":[]}'::jsonb,
+    jsonb_build_object(
+      'schemaVersion', 1,
+      'app', jsonb_build_object('id', v_app_id),
+      'revisions', jsonb_build_array(jsonb_build_object(
+        'revisionId', v_revision_id, 'locale', 'zh-CN',
+        'revisionNumber', 3, 'metadataChecksum', repeat('c',64)
+      ))
+    ),
     repeat('b',64), 1, now()
   );
   INSERT INTO marketplace.app_listing_submission_revisions(

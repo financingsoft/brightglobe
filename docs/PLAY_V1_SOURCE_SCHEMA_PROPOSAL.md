@@ -487,7 +487,7 @@ Then:
 - validation failure is a command response with structured field errors, not a persisted revision status;
 - `ready_for_submission` is a validation result/UI state, not a persisted revision status.
 
-The canonical revision uniqueness key is `(app_id, content_locale, revision_number)`, consistent with V1 Product Decisions D3. A global `(app_id, revision_number)` uniqueness constraint is not sufficient when each locale has an independent revision sequence.
+The canonical revision uniqueness key is `(app_id, content_locale, revision_number)`, consistent with V1 Product Decisions D3. The inspected Drizzle schema and draft SQL migration already use this composite key; the logical proposal's earlier `Unique (app_id, revision_number)` prose is stale and must be corrected to match them. A global `(app_id, revision_number)` uniqueness constraint is not sufficient when each locale has an independent revision sequence. The logical proposal's `content_locale varchar(16)` must also be reconciled to the inspected Drizzle/draft SQL width of `varchar(35)`.
 
 ### 12.3 Staff principal and membership — logical proposal
 
@@ -541,3 +541,12 @@ Before generating or applying SQL:
 - produce migration and rollback review artifacts.
 
 No Neon migration or grant change is authorized by this proposal.
+
+
+### 12.7 Existing Drizzle and draft-SQL reconciliation evidence
+
+The inspected `backend/src/db/marketplace-schema.ts` and `backend/drizzle-drafts/0022_marketplace_source_schema.sql` already define the locale-scoped unique key `(app_id, content_locale, revision_number)` and use `content_locale varchar(35)`. The logical proposal's prose must be corrected to those existing draft definitions; do not create a duplicate index.
+
+The inspected Drizzle/SQL draft listing status check still omits `changes_requested`. If the proposed durable state is approved, update the Drizzle definition, draft SQL, SQL assertions/behavior tests and any generated draft artifact in one cohesive schema-contract PR before any migration is considered.
+
+The inspected Drizzle/SQL draft `moderation_cases` also includes `closed` status and an assignee canonical-user column, while the logical proposal's field list is incomplete. The approved staff model must decide whether assignment points directly to a staff-membership record (recommended for authorization integrity) and preserve canonical actor identity in immutable audit history. Do not treat the current canonical-user assignee field as proof of staff authorization.

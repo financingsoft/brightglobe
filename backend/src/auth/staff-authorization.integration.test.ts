@@ -34,6 +34,26 @@ test("staff RBAC resolves only active, current server-side grants and protects a
   const auditId = createUuidV7(now.getTime());
 
   try {
+    const seededGrants = await client.query<{ role_key: string; permission_key: string }>(
+      `SELECT r.role_key, p.permission_key
+       FROM public.staff_roles r
+       JOIN public.staff_role_permissions rp ON rp.role_id = r.id
+       JOIN public.staff_permissions p ON p.id = rp.permission_id
+       WHERE r.role_key LIKE 'globe_play_%'`
+    );
+    const grantsByRole = new Map<string, Set<string>>();
+    for (const grant of seededGrants.rows) {
+      const permissions = grantsByRole.get(grant.role_key) ?? new Set<string>();
+      permissions.add(grant.permission_key);
+      grantsByRole.set(grant.role_key, permissions);
+    }
+    assert.equal(grantsByRole.get("globe_play_listing_reviewer")?.has("globe.play.listing.review"), true);
+    assert.equal(grantsByRole.get("globe_play_listing_reviewer")?.has("globe.play.listing.approve"), false);
+    assert.equal(grantsByRole.get("globe_play_security_reviewer")?.has("globe.play.artifact.review"), true);
+    assert.equal(grantsByRole.get("globe_play_security_reviewer")?.has("globe.play.release.approve"), false);
+    assert.equal(grantsByRole.get("globe_play_release_approver")?.has("globe.play.release.approve"), true);
+    assert.equal(grantsByRole.get("globe_play_release_approver")?.has("globe.play.distribution.revoke"), true);
+
     // Keep this fixture compatible with the reward-engine CI user table and the
     // full Better Auth schema by writing only its stable identity columns.
     await client.query(

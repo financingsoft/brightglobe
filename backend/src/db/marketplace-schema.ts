@@ -166,6 +166,7 @@ export const appListingRevisions = marketplace.table("app_listing_revisions", {
 }, (t) => [
   uniqueIndex("app_listing_revisions_app_locale_revision_uidx").on(t.appId, t.contentLocale, t.revisionNumber),
   uniqueIndex("app_listing_revisions_one_published_locale_uidx").on(t.appId, t.contentLocale).where(sql.raw("status = 'published'")),
+  uniqueIndex("app_listing_revisions_one_draft_locale_uidx").on(t.appId, t.contentLocale).where(sql.raw("status = 'draft'")),
   index("app_listing_revisions_app_locale_status_idx").on(t.appId, t.contentLocale, t.status),
   check("app_listing_revisions_number_check", sql.raw("revision_number > 0")),
   check("app_listing_revisions_status_check", sql.raw("status IN ('draft','submitted','in_review','approved','published','rejected','superseded')")),
@@ -456,6 +457,7 @@ export const appListingSubmissions = marketplace.table("app_listing_submissions"
 }, (t) => [
   uniqueIndex("app_listing_submissions_app_number_uidx").on(t.appId, t.submissionNumber),
   uniqueIndex("app_listing_submissions_app_idempotency_uidx").on(t.appId, t.idempotencyKey),
+  uniqueIndex("app_listing_submissions_one_open_uidx").on(t.appId).where(sql.raw("status IN ('submitted','in_review')")),
   index("app_listing_submissions_app_status_created_idx").on(t.appId, t.status, t.createdAt),
   check("app_listing_submissions_number_check", sql.raw("submission_number > 0")),
   check("app_listing_submissions_status_check", sql.raw("status IN ('submitted','in_review','changes_requested','approved','rejected','withdrawn')")),

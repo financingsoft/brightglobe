@@ -259,7 +259,7 @@ Therefore, do not describe moderation case storage, generic audit, outbox, recei
 
 The source schema proposal has `app_listing_revisions` but no `app_submissions` table in its V1 table inventory. It says the listing revision is an immutable submission snapshot, while its DDL decision list still leaves open whether locales are reviewed independently or as a grouped app submission. The Listing Submission decision proposes independent `(app, locale, revision)` submissions. Release Lifecycle separately names an App Submission lifecycle.
 
-**Required decision before implementation:** approve one of:
+**Required contract reconciliation before implementation:** carry the already-proposed D3/D1 decision into the source-schema and Release Lifecycle contracts; do not reopen the product decision unless an owner explicitly rejects it. The recommended implementation model is:
 - **Option A (recommended):** listing revision is the submission aggregate and review subject; each locale is independently submitted/reviewed. Review case is a separate operational record referencing the revision.
 - **Option B:** a parent app-submission aggregate groups one or more locale revisions, with explicit child revision membership and partial approval semantics.
 
@@ -314,3 +314,15 @@ This reconciliation does not create a parallel schedule. The immediate work rema
 - **Not implemented in inspected runtime paths:** staff workflow, full submission/review/release services, artifact intake/scanning and download authorization remain unproven by the inspected routes and runtime evidence.
 - **Already specified elsewhere:** public discovery API and outbox/relay/purge adapter requirements are detailed in the Public Read Contract Reconciliation; implement against that contract instead of re-proposing them.
 
+
+
+## 14. Correction — existing V1 decisions that already resolve part of the matrix
+
+The V1 Product Decisions and Listing Submission decision proposal were re-read after the source-schema comparison. This correction takes precedence over any broader wording in Sections 2 and 13:
+
+- **Locale grouping is already proposed as independent per-locale publication.** `PLAY_V1_PRODUCT_DECISIONS.md` D3 and `PLAY_LISTING_SUBMISSION_V1_DECISIONS.md` D1 agree. The remaining task is to reconcile the stale/open wording in `PLAY_V1_SOURCE_SCHEMA_PROPOSAL.md` and the separate App Submission lifecycle wording in `PLAY_RELEASE_LIFECYCLE_CONTRACT.md`, not to ask Product to decide the same question again.
+- **A separate `app_submissions` table is already not recommended for V1 by default.** The remaining task is to align API naming, review case references and release lifecycle vocabulary with the revision-as-submission model.
+- **Staff role names have already been proposed** in the Listing Submission decision proposal (`app_reviewer`, `trust_safety_reviewer`, `security_reviewer`, `support_readonly`, and exceptional `super_admin`). The missing design is the authoritative staff principal/membership/capability record, provisioning and revocation lifecycle, permission evaluation, MFA/step-up, audit of privileged reads, and exact database grants. Do not invent a competing role vocabulary.
+- **The durable `changes_requested` state is already the recommended submission decision.** The outstanding work is explicit approval and consistent schema/lifecycle/API/transition mapping, not another open-ended choice.
+
+Accordingly, update D-01, D-02 and D-04 in the decision register as contract-alignment tasks. Reopen a product decision only with a documented owner rejection or new evidence.

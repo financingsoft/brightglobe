@@ -1,7 +1,7 @@
 # Globe Play Marketplace — Implementation Plan
 
-**Status:** Draft plan · Enterprise-ready V1 target  
-**Revision:** 0.2 · 2026-11-17  
+**Status:** Consolidated authoritative implementation contract · Proposed pending review  
+**Revision:** 1.0 · 2026-11-29  
 **Parent contracts:** Product, Data, Domain Architecture, Developer Platform, Release Lifecycle, Security & Trust, Discovery, Analytics, Admin Operations and Commerce Extension contracts.
 
 ## Guiding rule
@@ -11,7 +11,7 @@ V1 must deliver a trustworthy, complete marketplace operating loop, not a thin c
 ## Phase 0 — Contract and repository fit
 
 - [x] Initial product, data and architecture contracts created in PR #12.
-- [x] Expanded domain architecture and mature marketplace capability contracts added in this branch.
+- [x] Existing plan and mature-marketplace benchmark upgrade consolidated in Revision 1.0 (this branch; not yet merged).
 - [ ] Reconcile every proposed table and FK with the actual Staging canonical identity schema.
 - [ ] Review existing PRs, CI and branch protection before implementation.
 - [ ] Approve product, security, data and release contracts.
@@ -140,3 +140,155 @@ V1 does not require paid app checkout, developer payouts, BG rewards, advanced a
 - No PR is merged without explicit user authorization. Never merge another engineer's PR.
 - Code/CI success, Staging runtime verification, Production deployment and product/legal acceptance are reported separately.
 - No BG reward activation, token ledger or Mainnet operation is part of Globe Play V1.
+
+
+---
+
+# Revision 1.0 — Consolidated mature marketplace requirements
+
+This amendment integrates the Google Play / Apple App Store cross-benchmark capability analysis into this implementation plan. This document is the primary delivery contract and execution checklist; the separate `docs/contracts/GLOBE_PLAY_MATURE_MARKETPLACE_CONTRACT.md` provides the capability benchmark/reference detail. Requirements below expand, rather than replace, the original phases and 12-round delivery sequence.
+
+## A. Cross-benchmark capability matrix
+
+| Capability | Google Play benchmark | Apple App Store benchmark | Globe Play requirement |
+|---|---|---|---|
+| Discovery | Search, category, recommendations, charts, editorial | Today, Apps, Games, Search, editorial | Home, Discover, Search, categories, charts, editorial, collections, controlled recommendations |
+| Listing | Media, metadata, compatibility, rating, disclosures | Product page, editorial, ratings, privacy | Rich localized listing, publisher, media, version, compatibility, privacy, support, rights and region availability |
+| Publisher | Account, console, team and app lifecycle | App Store Connect roles and app lifecycle | Verified publisher/org, team, invitations, roles, ownership transfer and audit |
+| Publishing | Upload, tracks, staged publishing | Submission, TestFlight and release control | Drafts, immutable localized listing snapshots, test tracks, release scheduling and gates |
+| Review | Policy checks, testing and review | Human review and policy/privacy review | Separate listing, publisher, artifact and release reviews; evidence, reason codes, appeals |
+| Safety | Package integrity, Play Protect ecosystem, quality checks | Privacy/security review | Quarantine, malware scan, provenance, signer continuity, risk controls, takedown |
+| Releases | Test tracks, staged rollout, release management | TestFlight and phased release where supported | Test tracks, staged rollout, pause, halt, withdrawal, rollback and changelog |
+| User library | Downloads, updates and subscriptions | Download history, updates | Saved/followed apps, history, update subscriptions, platform-aware access |
+| Reviews | Ratings, reviews, developer replies | Ratings, reviews, report and response | Version/context-aware ratings, moderation, helpfulness, publisher reply, appeals |
+| Editorial | Featured collections | Today, editorial and events | Editorial collections, events, campaigns, scheduling and transparent sponsored labels |
+| Analytics | Acquisition, installs, quality and release performance | Product performance analytics | Privacy-minimized developer analytics, definitions, funnels, exports and freshness |
+| Regionality | Country/device targeting | Storefront availability and localization | Locale, region, compatibility and distribution-eligibility matrix |
+| Support | Developer support and policy enforcement | App Store Connect support and review processes | Help center, support cases, policy appeals, incident communication and service metrics |
+
+These are capability benchmarks, not an assertion of identical platform mechanics or availability.
+
+## B. Consumer product requirements (expanded Phase 5 and Round 8)
+
+- [ ] Mobile-first responsive marketplace navigation and coherent entry points to Home, Discover, Search, categories, charts, collections and editorial.
+- [ ] Search autosuggest, typo handling, synonyms, locale-aware queries, filters, sorting, pagination, empty/loading/error states and search quality metrics.
+- [ ] Category/subcategory taxonomy, stable landing pages, trending/new/popular/quality charts with documented calculation window, geography and definitions.
+- [ ] Collections, curated pages, seasonal promotions, app events and editorial placement workflows.
+- [ ] Rich app details: icon, title, publisher and verification scope, summary/full description, gallery/video, platform/device compatibility, version, update date, size if known, permissions/data disclosures, age/content rating, languages, region availability, release notes, support/privacy/website links and reporting.
+- [ ] Similar-app discovery and metadata-based comparison without unsupported endorsements.
+- [ ] Share/deep links, canonical localized URLs, SEO metadata, sitemap and structured metadata.
+- [ ] User library: saved apps, publisher follows, recently viewed, download history, release history, update subscriptions, beta opt-in where supported, notification preferences and support.
+- [ ] Distribution path and compatibility are clear before user action; no unsupported iOS sideload promise. Use official App Store/TestFlight or separately validated eligible distribution path.
+- [ ] Android direct distribution only for approved, scanned and provenance-verified packages in supported/legal regions.
+- [ ] Download authorization short-lived, logged, rate-limited, revocable and limited to approved artifacts. Expose integrity metadata, file size, version, compatibility and install guidance.
+- [ ] Distinguish impression, click, authorization, download start, download completion and verified installation. Do not equate click/authorization with install.
+- [ ] Retry/recovery for failed, expired or interrupted downloads, including resumable delivery where supported.
+- [ ] Ratings/reviews with eligibility safeguards, version/platform/locale context where possible, sorting/filtering, helpful votes, publisher replies, abuse reports, moderation reason, appeals, anti-spam/anti-manipulation, edit policy and documented aggregation.
+- [ ] Reviews and rankings must not be rewarded for positive sentiment, clicks, downloads or unverified installs.
+- [ ] User safety: privacy/data disclosures, publisher verification scope, safety and IP reporting, account data export/deletion, retention disclosures and manageable notifications.
+- [ ] Accessibility: semantics, keyboard/focus, screen reader, contrast, reduced motion, text scaling, responsive zoom and repeatable QA.
+
+## C. Developer/publisher platform requirements (expanded Phase 2/3 and Rounds 4/6)
+
+- [ ] Publisher onboarding, personal/business verification, re-verification, appeals and verification status expiry.
+- [ ] Organizations, team membership, role-scoped permissions, invitations, removal, MFA/step-up for sensitive operations, ownership transfer and audit.
+- [ ] Developer dashboard: apps, review status, action queue, incidents, support, analytics and release calendar.
+- [ ] App registration and ownership proof; package/bundle identifier uniqueness and publisher authority.
+- [ ] Draft listing, immutable localized revisions, preview, validation, required-field checks, media requirements and locale fallback.
+- [ ] Submission declarations: policy, privacy/data, permissions, content rating, IP rights and third-party asset licensing.
+- [ ] Developer workspace: submission snapshots, version metadata, status timeline, reviewer feedback, support and appeals.
+- [ ] Artifact intake: resumable upload, private quarantine, checksum, size limits, MIME/magic-byte checks, archive traversal/zip-bomb defense, metadata extraction and malware scan.
+- [ ] Artifact provenance: package identity, signing fingerprints, signer continuity, version constraints and validation evidence.
+- [ ] Tracks: internal, closed beta and public beta as supported; tester groups/invites/feedback; explicit promotion gates.
+- [ ] Release controls: immutable snapshots, rollout percentages, scheduling/managed publishing, pause, emergency halt, withdrawal, rollback and release notes.
+- [ ] Developer analytics and exports: discovery, listing conversion, downloads and installs only where reliable, regional/device/locale views, update adoption and freshness/definitions.
+- [ ] Versioned developer API/webhook extension point: scoped credentials, rate limits, signature verification, retries and idempotency; delivery may be deferred.
+
+## D. Review, policy, trust, moderation and operational governance (expanded Phase 3/5/9)
+
+- [ ] Separate state machines for publisher verification, listing review, artifact security and release approval.
+- [ ] Explicit states, allowed transitions, expected-version checks, immutable evidence, reason codes and auditable decisions.
+- [ ] Reviewer queue, assignment, SLA, conflict-of-interest, escalation and reviewer audit.
+- [ ] Outcomes include approved, changes requested, rejected, suspended, withdrawn and appeal states.
+- [ ] Policy catalog/versioning, developer-facing explanation, notice/grace where appropriate and consistent appeal process.
+- [ ] Copyright/IP takedown, evidence, legal escalation and counter-notice/appeal where applicable; repeat-infringer governance.
+- [ ] Moderation for reviews/media, spam, impersonation, malicious links and reports.
+- [ ] Risk controls for malware, deceptive metadata, privacy violations, counterfeit/impersonation, unauthorized IP, manipulation and publisher abuse.
+- [ ] Incident playbooks: malicious app/update, signing-key compromise, privacy/security breach, fraudulent publisher, emergency delisting, user notice and recovery.
+- [ ] Two-person approval for sensitive security action, privileged access, exception, ownership transfer and takedown reversal.
+- [ ] Admin roles separated across support, review, security, editorial, policy and system admin; least privilege.
+- [ ] Append-only audit trail, export and sensitive-data minimization.
+- [ ] Support/help center, ticket categories, safe attachments, case status, SLA/escalation and notification preferences.
+- [ ] Operations dashboards: queue/SLA, scan failures, download errors, reports, incidents, rollout health, cache invalidation, event lag and integrity.
+- [ ] Incident communication, runbooks, ownership and post-incident reviews.
+
+## E. Discovery, editorial and ranking policy (expanded Phase 5/7)
+
+- [ ] Separate explainable ranking systems for search, trending, category charts, editorial and recommendations.
+- [ ] Search signals include relevance, taxonomy, compatibility, quality, freshness and legitimate engagement; reject fraudulent signals.
+- [ ] Trending/chart formulas document window, region, category, deduplication and bot filtering.
+- [ ] Editorial accountable owner, conflict disclosure, promotion labeling, scheduling and rollback; paid placement separated from organic ranking.
+- [ ] Recommendation controls include diversity, novelty, safety, age/region constraints and hide/not-interested feedback.
+- [ ] Ranking evaluation: relevance, diversity, exposure fairness, freshness, abuse resilience, latency, explainability and rollback.
+- [ ] Start with PostgreSQL search and transparent ranking; defer dedicated search cluster until measured need.
+- [ ] Editorial content workflows for guides, articles, collections, landing blocks, app spotlights and events; role separation from review/security approval.
+
+## F. Platform architecture, data and safety requirements (expanded Phase 1/4)
+
+- [ ] Dedicated marketplace runtime/environment; avoid uncontrolled changes to existing Globe Worker/account service.
+- [ ] Canonical account identity and tenant isolation; do not create duplicate user identities.
+- [ ] Domain/schema ownership for publishers, apps, listing revisions, media, submissions, reviews, artifacts, releases, tracks, download/install events, reports, collections, taxonomy, notifications, analytics, audit and support.
+- [ ] Deny-by-default object authorization on every query/action; negative tenant-isolation tests.
+- [ ] Stable IDs, idempotency, concurrency-safe transitions, transactional outbox and deduplicated versioned events.
+- [ ] Public catalog projection separated from sensitive operational data; cache only public projections and invalidate on moderation, withdrawal, privacy and release transitions.
+- [ ] R2 quarantine/approved artifact separation, private-by-default, distinct access policies and lifecycle.
+- [ ] Signed download authorization, short expiry, revocation and CDN invalidation.
+- [ ] OpenAPI, standard errors, request/correlation IDs, observability, metrics, tracing, alerts, rate limiting, abuse control and readiness.
+- [ ] Migration ownership, staging rehearsal, rollback, backup/restore, retention and deletion policies.
+- [ ] Feature flags/kill switches for download, ranking, submissions, reviews and rollout.
+- [ ] Payload and Better Auth core must not be modified. CMS compatibility/schema isolation and migration ownership must be proven; editorial cannot bypass review/release controls.
+
+## G. Analytics integrity, regional support and future commerce
+
+- [ ] Versioned event schema and metric dictionary for impressions, queries, positions, detail views, conversion, submissions, review time, download authorization, download completion (only reliable evidence), verified install evidence, updates, review outcomes and operational health.
+- [ ] Bot filtering, deduplication, privacy minimization, retention, access controls, aggregation thresholds, deletion propagation and consent/region rules.
+- [ ] Dashboards declare metric formulas, timestamps, freshness, filters and export consistency.
+- [ ] Crash/ANR/quality metrics only through supported integrations and consent; no fabricated telemetry.
+- [ ] Locale-aware URLs, metadata, search, date/number formatting, deterministic fallback, translation review and region/platform availability matrix.
+- [ ] Legal/policy requirements for regions, privacy, distribution rights, safety and support must be validated before claiming availability.
+- [ ] V1 commerce remains disabled. Future commercial contracts must separately cover billing, seller-of-record, refunds, tax, payouts, sanctions, fraud, regional rules and platform eligibility.
+- [ ] Sponsored placement clearly labeled; no independent marketplace token/reward ledger and no direct writes to BD/BG balances.
+- [ ] BG rewards, paid checkout, advanced personalization and dedicated search cluster are not V1 completion requirements.
+
+## H. Expanded quality gates and V1 acceptance
+
+- [ ] Unit, integration, contract, migration, end-to-end, browser/mobile viewport, accessibility and localization tests.
+- [ ] Tenant/object authorization negative tests and role matrix.
+- [ ] Search relevance, ranking manipulation, pagination, cache/projection freshness tests.
+- [ ] Upload fuzzing, archive traversal/zip-bomb, MIME mismatch, malicious content, scan timeout/failure, callback spoofing, signer change and quarantine-bypass tests.
+- [ ] Signed URL expiry/revocation, download throttling, withdrawal and CDN invalidation tests.
+- [ ] State-machine concurrency, idempotency, outbox replay, duplicate event, failure/recovery and rollback tests.
+- [ ] Rollout pause/halt/rollback and incident drills.
+- [ ] Privacy retention/deletion/export tests.
+- [ ] Staging performance targets must be measured and agreed (p95, search, rendering, authorization, scan throughput, event lag); report measured results, not invented claims.
+- [ ] CI gates: lint/format, typecheck, unit/integration, API/schema, migration, security/dependency and appropriate E2E.
+- [ ] Production requires explicit approval; contracts, CI, Staging, Production, and legal/product acceptance are separate status claims.
+
+### Consolidated mature V1 acceptance checklist
+1. Consumers can discover, search, filter, compare, save/follow, review, report and safely access apps on supported platforms.
+2. Public catalog is responsive, localized, accessible, search/discovery capable and SEO/share ready.
+3. Publishers can verify, manage teams, listings, submissions, tracks, support and analytics.
+4. Reviewers operate auditable queues with evidence, privilege separation, reasons and appeals.
+5. Unscanned/unapproved packages cannot be exposed; artifact provenance and signer continuity are verified.
+6. Releases support tracks, staged rollout, managed publishing, pause, rollback, withdrawal and emergency takedown.
+7. Users have library/history, update discovery, notification controls and support.
+8. Reviews are moderated, abuse resistant and transparently aggregated.
+9. Search, ranking, editorial and paid-placement rules are documented and tested.
+10. Tenant isolation, privacy, retention/deletion, localization, accessibility, analytics integrity, observability, backup/restore and incident drills pass.
+11. Production deployment, monetization and rewards require separate explicit approval.
+
+### Priority classification
+- **P0 — V1 critical:** platform/tenant foundation; catalog/search/discovery; publisher onboarding/listing/submission; review lifecycle; quarantine/scan/provenance; secure distribution; release/update management; moderation/takedown/appeal; ratings/reviews/library; admin RBAC/audit; support/notifications; privacy/accessibility/localization; end-to-end/security/operational testing.
+- **P1 — maturity upgrades:** editorial CMS/campaigns, controllable personalized recommendation, publisher analytics/export, search experiments, app events, expanded compatibility metadata, API/webhooks, status/incident communications, quality telemetry integration.
+- **P2 — separate commercial scope:** transactions/subscriptions/payouts, ad network, BG incentives, advanced personalization, dedicated search cluster. Not V1 blockers.
+

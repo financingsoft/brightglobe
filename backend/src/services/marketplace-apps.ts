@@ -540,7 +540,15 @@ export async function updateMarketplaceAppDraft(db: Database, input: {
       eq(appListingRevisions.contentLocale, locale),
       eq(appListingRevisions.status, "draft")
     )).orderBy(desc(appListingRevisions.revisionNumber)).for("update").limit(1);
-    if (!revision) throw new MarketplaceAppError("NOT_FOUND", "An editable draft for this locale was not found.");
+    if (!revision) {
+      const [latest] = await tx.select({ status: appListingRevisions.status }).from(appListingRevisions)
+        .where(and(eq(appListingRevisions.appId, input.appId), eq(appListingRevisions.contentLocale, locale)))
+        .orderBy(desc(appListingRevisions.revisionNumber)).limit(1);
+      if (latest && latest.status !== "draft") {
+        throw new MarketplaceAppError("CONFLICT", "A submitted listing revision is immutable and cannot be edited.");
+      }
+      throw new MarketplaceAppError("NOT_FOUND", "An editable draft for this locale was not found.");
+    }
     const [existingCategories, existingPlatforms] = await Promise.all([
       tx.select({ categoryId: appListingRevisionCategories.categoryId }).from(appListingRevisionCategories)
         .where(eq(appListingRevisionCategories.revisionId, revision.id)),

@@ -487,6 +487,7 @@ export const appListingSubmissions = marketplace.table("app_listing_submissions"
 };
 ")),
   check("app_listing_submissions_revision_count_check", sql.raw("revision_count BETWEEN 1 AND 8")),
+  check("app_listing_submissions_snapshot_shape_check", sql.raw("jsonb_typeof(snapshot) = 'object' AND snapshot ? 'revisions' AND jsonb_typeof(snapshot->'revisions') = 'array' AND jsonb_array_length(snapshot->'revisions') = revision_count")),
   check("app_listing_submissions_idempotency_check", sql.raw("length(btrim(idempotency_key)) BETWEEN 16 AND 128"))
 ]);
 

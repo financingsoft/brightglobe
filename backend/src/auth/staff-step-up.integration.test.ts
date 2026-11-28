@@ -70,6 +70,21 @@ test("staff step-up grants are hashed, session/action-bound, expiring and single
       ...binding,
       token: expiredGrant.token
     }, new Date(expiredGrant.expiresAt.getTime())), false);
+
+    const marketplaceApprovalGrant = await issueStaffStepUpGrant(db, {
+      ...binding,
+      operation: "globe.play.release.approve"
+    }, now);
+    assert.equal(await consumeStaffStepUpGrant(db, {
+      ...binding,
+      operation: "globe.play.release.approve",
+      token: marketplaceApprovalGrant.token
+    }, now), true);
+    assert.equal(await consumeStaffStepUpGrant(db, {
+      ...binding,
+      operation: "globe.play.listing.approve",
+      token: marketplaceApprovalGrant.token
+    }, now), false);
   } finally {
     await client.query("ROLLBACK").catch(() => undefined);
     client.release();

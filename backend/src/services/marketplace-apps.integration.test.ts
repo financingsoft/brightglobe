@@ -125,7 +125,8 @@ test("Marketplace app draft transactions enforce tenant access, localization and
     const [storedSubmission] = await db.select().from(appListingSubmissions)
       .where(eq(appListingSubmissions.id, submission.id));
     assert.equal(storedSubmission?.snapshotChecksum, submission.snapshotChecksum);
-    assert.equal((storedSubmission?.snapshot.revisions as unknown[]).length, 2);
+    const storedSnapshot = storedSubmission?.snapshot as { revisions?: unknown[] } | undefined;
+    assert.equal(storedSnapshot?.revisions?.length, 2);
     const submissionRevisionRows = await db.select().from(appListingSubmissionRevisions)
       .where(eq(appListingSubmissionRevisions.submissionId, submission.id));
     assert.equal(submissionRevisionRows.length, 2);

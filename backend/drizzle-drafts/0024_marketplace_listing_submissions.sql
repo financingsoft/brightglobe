@@ -25,12 +25,53 @@ CREATE TABLE marketplace.app_listing_submissions (
   CONSTRAINT app_listing_submissions_status_check CHECK (status IN ('submitted','in_review','changes_requested','approved','rejected','withdrawn')),
   CONSTRAINT app_listing_submissions_checksum_check CHECK (snapshot_checksum ~ '^[a-f0-9]{64}$'),
   CONSTRAINT app_listing_submissions_revision_count_check CHECK (revision_count BETWEEN 1 AND 8),
+  CONSTRAINT app_listing_submissions_snapshot_shape_check CHECK (jsonb_typeof(snapshot->'revisions') = 'array' AND jsonb_array_length(snapshot->'revisions') = revision_count),
   CONSTRAINT app_listing_submissions_idempotency_check CHECK (length(btrim(idempotency_key)) BETWEEN 16 AND 128),
   CONSTRAINT app_listing_submissions_app_number_uidx UNIQUE (app_id, submission_number),
   CONSTRAINT app_listing_submissions_app_idempotency_uidx UNIQUE (app_id, idempotency_key)
 );
 CREATE INDEX app_listing_submissions_app_status_created_idx
   ON marketplace.app_listing_submissions(app_id, status, created_at DESC);
+
+CREATE OR REPLACE FUNCTION marketplace.guard_listing_submission_initial_state()
+RETURNS trigger LANGUAGE plpgsql AS $
+BEGIN
+  IF NEW.status <> 'submitted' OR NEW.reviewed_by_canonical_user_id IS NOT NULL
+     OR NEW.reviewed_at IS NOT NULL OR NEW.decision_code IS NOT NULL OR NEW.decision_note IS NOT NULL THEN
+    RAISE EXCEPTION 'new listing submissions must start in submitted state without reviewer fields' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$;
+CREATE TRIGGER app_listing_submissions_initial_state_guard
+  BEFORE INSERT ON marketplace.app_listing_submissions
+  FOR EACH ROW EXECUTE FUNCTION marketplace.guard_listing_submission_initial_state();
+
+CREATE OR REPLACE FUNCTION marketplace.guard_listing_submission_revision_membership()
+RETURNS trigger LANGUAGE plpgsql AS $
+DECLARE
+  v_app_id uuid;
+  v_locale varchar(35);
+  v_revision_number integer;
+  v_checksum varchar(64);
+BEGIN
+  SELECT app_id, content_locale, revision_number, metadata_checksum
+    INTO v_app_id, v_locale, v_revision_number, v_checksum
+    FROM marketplace.app_listing_revisions
+    WHERE id = NEW.revision_id;
+  IF NOT FOUND OR v_app_id IS DISTINCT FROM (
+    SELECT app_id FROM marketplace.app_listing_submissions WHERE id = NEW.submission_id
+  ) OR NEW.content_locale IS DISTINCT FROM v_locale
+    OR NEW.revision_number IS DISTINCT FROM v_revision_number
+    OR NEW.metadata_checksum IS DISTINCT FROM v_checksum THEN
+    RAISE EXCEPTION 'submission revision membership must match the exact immutable listing revision' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$;
+CREATE TRIGGER app_listing_submission_revision_match_guard
+  BEFORE INSERT ON marketplace.app_listing_submission_revisions
+  FOR EACH ROW EXECUTE FUNCTION marketplace.guard_listing_submission_revision_membership();
 
 CREATE TABLE marketplace.app_listing_submission_revisions (
   submission_id uuid NOT NULL REFERENCES marketplace.app_listing_submissions(id) ON DELETE RESTRICT,
@@ -128,6 +169,8 @@ ALTER TABLE marketplace.domain_outbox
 
 -- Extend the dedicated private developer Worker role only for app drafts and
 -- submission. No staff decision, moderation, artifact or release privileges.
+GRANT INSERT (id, developer_id, slug, app_type, status, created_by_canonical_user_id, created_at, updated_at)
+  ON TABLE marketplace.apps TO brightglobe_play_developer_app;
 GRANT SELECT ON TABLE marketplace.apps,
   marketplace.app_listing_revisions,
   marketplace.app_listing_revision_categories,
@@ -136,6 +179,7 @@ GRANT SELECT ON TABLE marketplace.apps,
   marketplace.app_listing_submissions,
   marketplace.app_listing_submission_revisions
   TO brightglobe_play_developer_app;
+GRANT INSERT ON TABLE marketplace.app_listing_revisions TO brightglobe_play_developer_app;
 GRANT UPDATE (slug, aggregate_version, updated_at)
   ON TABLE marketplace.apps TO brightglobe_play_developer_app;
 GRANT UPDATE (
@@ -144,9 +188,11 @@ GRANT UPDATE (
 ) ON TABLE marketplace.app_listing_revisions TO brightglobe_play_developer_app;
 GRANT UPDATE (status, submitted_by_canonical_user_id, submitted_at, updated_at)
   ON TABLE marketplace.app_listing_revisions TO brightglobe_play_developer_app;
-GRANT INSERT ON TABLE marketplace.app_listing_submissions,
-  marketplace.app_listing_submission_revisions
-  TO brightglobe_play_developer_app;
+GRANT INSERT (
+  id, app_id, submission_number, idempotency_key, submitted_by_canonical_user_id,
+  status, snapshot, snapshot_checksum, revision_count, submitted_at, created_at, updated_at
+) ON TABLE marketplace.app_listing_submissions TO brightglobe_play_developer_app;
+GRANT INSERT ON TABLE marketplace.app_listing_submission_revisions TO brightglobe_play_developer_app;
 GRANT INSERT ON TABLE marketplace.app_listing_revision_categories,
   marketplace.app_listing_revision_media,
   marketplace.app_listing_platform_targets

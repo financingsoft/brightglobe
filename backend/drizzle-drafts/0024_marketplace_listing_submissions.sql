@@ -48,7 +48,7 @@ CREATE TRIGGER app_listing_submissions_initial_state_guard
   FOR EACH ROW EXECUTE FUNCTION marketplace.guard_listing_submission_initial_state();
 
 CREATE OR REPLACE FUNCTION marketplace.guard_listing_submission_revision_membership()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql AS $function$
 DECLARE
   v_app_id uuid;
   v_locale varchar(35);
@@ -143,7 +143,7 @@ CREATE TRIGGER app_listing_submission_revisions_immutable_guard
 -- Strengthen the source-schema insert guard so application roles cannot
 -- create a draft carrying forged submitter or reviewer provenance.
 CREATE OR REPLACE FUNCTION marketplace.guard_initial_listing_revision()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql AS $function$
 BEGIN
   IF NEW.status <> 'draft' OR NEW.submitted_by_canonical_user_id IS NOT NULL
      OR NEW.reviewed_by_canonical_user_id IS NOT NULL OR NEW.decision_code IS NOT NULL

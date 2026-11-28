@@ -86,7 +86,7 @@ export class PublicApiError extends Error {
 }
 
 async function readEnvelope<T>(path: string, revalidateSeconds = 600): Promise<T | null> {
-  if (!origin) return null;
+  if (!origin) throw new PublicApiError("The public catalogue is not configured.", 503, "PUBLIC_API_NOT_CONFIGURED", null);
   try {
     const response = await fetch(new URL(path, origin), {
       headers: { accept: "application/json" },

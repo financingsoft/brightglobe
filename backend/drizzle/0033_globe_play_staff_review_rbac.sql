@@ -25,7 +25,7 @@ INSERT INTO public.staff_roles (id, role_key, display_name, description) VALUES
 ON CONFLICT (role_key) DO NOTHING;
 --> statement-breakpoint
 INSERT INTO public.staff_permissions (id, permission_key, description) VALUES
-  ('b1000000-0000-7000-8000-000000000016', 'globe.play.listing.read', 'Read submitted Globe Play listing snapshots and review evidence.'),
+  ('b1000000-0000-7000-8000-000000000011', 'globe.play.listing.read', 'Read submitted Globe Play listing snapshots and review evidence.'),
   ('b1000000-0000-7000-8000-000000000012', 'globe.play.listing.review', 'Record Globe Play listing review findings and request changes.'),
   ('b1000000-0000-7000-8000-000000000013', 'globe.play.listing.approve', 'Approve a Globe Play listing for publication after independent review.'),
   ('b1000000-0000-7000-8000-000000000014', 'globe.play.artifact.review', 'Inspect quarantined Globe Play artifacts and record security findings.'),

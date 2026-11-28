@@ -54,16 +54,27 @@ DECLARE
   v_locale varchar(35);
   v_revision_number integer;
   v_checksum varchar(64);
+  v_status varchar(20);
 BEGIN
-  SELECT app_id, content_locale, revision_number, metadata_checksum
-    INTO v_app_id, v_locale, v_revision_number, v_checksum
+  SELECT app_id, content_locale, revision_number, metadata_checksum, status
+    INTO v_app_id, v_locale, v_revision_number, v_checksum, v_status
     FROM marketplace.app_listing_revisions
     WHERE id = NEW.revision_id;
   IF NOT FOUND OR v_app_id IS DISTINCT FROM (
     SELECT app_id FROM marketplace.app_listing_submissions WHERE id = NEW.submission_id
   ) OR NEW.content_locale IS DISTINCT FROM v_locale
     OR NEW.revision_number IS DISTINCT FROM v_revision_number
-    OR NEW.metadata_checksum IS DISTINCT FROM v_checksum THEN
+    OR NEW.metadata_checksum IS DISTINCT FROM v_checksum
+    OR v_status IS DISTINCT FROM 'draft'
+    OR NOT EXISTS (
+      SELECT 1 FROM marketplace.app_listing_submissions submission,
+        LATERAL jsonb_array_elements(submission.snapshot->'revisions') AS item
+      WHERE submission.id = NEW.submission_id
+        AND item->>'revisionId' = NEW.revision_id::text
+        AND item->>'locale' = NEW.content_locale
+        AND item->>'revisionNumber' = NEW.revision_number::text
+        AND item->>'metadataChecksum' = NEW.metadata_checksum
+    ) THEN
     RAISE EXCEPTION 'submission revision membership must match the exact immutable listing revision' USING ERRCODE = '23514';
   END IF;
   RETURN NEW;
@@ -171,7 +182,8 @@ ALTER TABLE marketplace.domain_outbox
 -- submission. No staff decision, moderation, artifact or release privileges.
 GRANT INSERT (id, developer_id, slug, app_type, status, created_by_canonical_user_id, created_at, updated_at)
   ON TABLE marketplace.apps TO brightglobe_play_developer_app;
-GRANT SELECT ON TABLE marketplace.apps,
+GRANT SELECT ON TABLE marketplace.categories, marketplace.category_localizations,
+  marketplace.apps,
   marketplace.app_listing_revisions,
   marketplace.app_listing_revision_categories,
   marketplace.app_listing_revision_media,

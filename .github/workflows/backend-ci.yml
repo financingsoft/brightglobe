@@ -109,6 +109,12 @@ jobs:
           npm run db:generate:marketplace-draft
           test -n "$(find drizzle-drafts/generated -type f -name '*.sql' -print -quit)"
 
+      - name: Validate Globe Play private developer OpenAPI
+        working-directory: marketplace-api
+        run: |
+          npm install --no-audit --no-fund
+          npm run validate:developer-openapi
+
       - name: Cloudflare Worker dry run
         run: npm run build
 

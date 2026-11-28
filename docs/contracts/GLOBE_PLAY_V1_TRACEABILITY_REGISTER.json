@@ -1,5 +1,5 @@
 {
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "register_format": "JSON",
   "register_version": "1.0.0",
   "snapshot_date": "2026-11-29",
   "repository": "financingsoft/brightglobe",
@@ -706,7 +706,7 @@
       "contract_section": "§4.2",
       "decision_id": null,
       "source_paths": [
-        "backend/src/marketplace/ developer-private-app.ts",
+        "backend/src/marketplace/developer-private-app.ts",
         "backend/src/marketplace-worker.ts"
       ],
       "schema_objects": [],

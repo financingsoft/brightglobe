@@ -94,13 +94,20 @@ CREATE TRIGGER app_listing_submission_revisions_immutable_guard
 CREATE OR REPLACE FUNCTION marketplace.guard_developer_listing_submission_transition()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-  IF OLD.status IS DISTINCT FROM NEW.status AND NOT (OLD.status = 'draft' AND NEW.status = 'submitted') THEN
-    RAISE EXCEPTION 'developer role may only submit a draft listing revision' USING ERRCODE = '23514';
-  END IF;
-  IF OLD.status <> 'draft' AND
-     (to_jsonb(NEW) - ARRAY['status','submitted_by_canonical_user_id','submitted_at','updated_at']) IS DISTINCT FROM
-     (to_jsonb(OLD) - ARRAY['status','submitted_by_canonical_user_id','submitted_at','updated_at']) THEN
-    RAISE EXCEPTION 'submitted listing content is immutable' USING ERRCODE = '23514';
+  IF current_user = 'brightglobe_play_developer_app' THEN
+    IF OLD.status IS DISTINCT FROM NEW.status AND NOT (OLD.status = 'draft' AND NEW.status = 'submitted') THEN
+      RAISE EXCEPTION 'developer role may only submit a draft listing revision' USING ERRCODE = '23514';
+    END IF;
+    IF OLD.status = 'draft' AND NEW.status = 'submitted' AND NOT EXISTS (
+      SELECT 1
+      FROM marketplace.app_listing_submission_revisions sr
+      JOIN marketplace.app_listing_submissions s ON s.id = sr.submission_id
+      WHERE sr.revision_id = NEW.id
+        AND s.status = 'submitted'
+        AND s.submitted_by_canonical_user_id = NEW.submitted_by_canonical_user_id
+    ) THEN
+      RAISE EXCEPTION 'listing revision submission requires an immutable submission envelope' USING ERRCODE = '23514';
+    END IF;
   END IF;
   RETURN NEW;
 END;

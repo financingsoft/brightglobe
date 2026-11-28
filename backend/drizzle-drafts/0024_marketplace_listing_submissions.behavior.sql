@@ -36,7 +36,7 @@ BEGIN
   );
   INSERT INTO marketplace.app_listing_submission_revisions(
     submission_id, revision_id, content_locale, revision_number, metadata_checksum
-  ) VALUES (v_submission_id, v_revision_id, 'en-US', 1, repeat('a',64));
+  ) VALUES (v_submission_id, v_revision_id, 'zh-CN', 3, repeat('c',64));
 
   BEGIN
     UPDATE marketplace.app_listing_submissions

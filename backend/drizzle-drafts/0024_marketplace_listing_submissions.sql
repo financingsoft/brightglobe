@@ -85,7 +85,7 @@ BEGIN
     OR v_status IS DISTINCT FROM 'draft'
     OR NOT EXISTS (
       SELECT 1 FROM marketplace.app_listing_submissions submission,
-        LATERAL jsonb_array_elements(submission.snapshot->'revisions') AS item
+        LATERAL jsonb_array_elements(submission.snapshot->'revisions') AS revisions(item)
       WHERE submission.id = NEW.submission_id
         AND item->>'revisionId' = NEW.revision_id::text
         AND item->>'locale' = NEW.content_locale

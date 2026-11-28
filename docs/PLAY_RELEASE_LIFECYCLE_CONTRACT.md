@@ -74,3 +74,58 @@ Provide operations for create submission, submit snapshot, request changes, appr
 - Rollback preserves full release history.
 - Tenant ownership and reviewer separation are enforced.
 - Emergency takedown disables authorization immediately and is auditable.
+
+
+---
+
+## 9. V1 submission aggregate and state-machine reconciliation — proposed amendment
+
+**Status:** Proposed · Product, Security and Engineering approval required  
+**No source-code, schema, migration or deployment change is authorized.**
+
+This section reconciles this lifecycle document with `PLAY_V1_PRODUCT_DECISIONS.md` D3 and `PLAY_LISTING_SUBMISSION_V1_DECISIONS.md` D1/D2.
+
+### 9.1 Submission subject
+
+For V1, one immutable listing revision for one locale is the submission subject and stable reviewer reference. Each locale is independently submitted, reviewed and published. A separate `app_submissions` aggregate/table is not required by default.
+
+The phrase “app submission” in this contract describes the submission workflow, not a second aggregate that duplicates listing revision state. Review cases may reference the revision and own operational assignment/SLA/appeal data, but cannot mutate the revision snapshot.
+
+A grouped multi-locale submission is outside this proposed default and requires explicit product approval, including partial approval, retry and locale publication semantics.
+
+### 9.2 Canonical listing revision states
+
+Proposed durable states:
+
+`draft → submitted → in_review → changes_requested | approved | rejected`
+
+- `changes_requested` and `rejected` preserve the submitted snapshot unchanged.
+- A publisher correction always creates a new draft revision.
+- `approved` is not public publication; a separate authorized publication operation transitions the approved revision to `published`.
+- A prior published locale remains public until its replacement is approved and published; then the prior revision becomes `superseded`.
+- `validation_failed` is a rejected command with structured validation errors, not a durable lifecycle state.
+- `ready_for_submission` is a derived validation result, not a persisted lifecycle state.
+- Every transition validates expected current state/version, records actor/reason and is idempotent where applicable.
+
+### 9.3 Independent lifecycle boundaries
+
+- App lifecycle governs stable app identity and platform-level suspension/archive.
+- Listing revision lifecycle governs one localized listing snapshot.
+- Review case lifecycle governs queue, assignment, SLA, evidence references, decisions and appeal linkage.
+- Artifact lifecycle governs upload, immutable object identity, scan evidence and human security approval.
+- Release lifecycle governs candidate approval, scheduling, rollout, pause, withdrawal and rollback.
+- Distribution-source lifecycle governs link verification, region policy and active/withdrawn availability.
+
+No approval in one lifecycle implicitly approves another. In particular, listing approval does not approve an APK, scanner success does not approve a release, and public projection/cache state never grants download authorization.
+
+### 9.4 Required contract consistency
+
+Before implementation, reconcile:
+- source-schema revision status and locale uniqueness;
+- developer submission/status API and reviewer queue subject;
+- Admin Operations case/assignment/decision model;
+- audit actor and staff membership linkage;
+- release candidate references to approved listing revision and approved artifact;
+- public projection events and authoritative download revocation.
+
+This proposed amendment does not supersede the master implementation plan or authorize a migration.

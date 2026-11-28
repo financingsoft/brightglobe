@@ -17,12 +17,18 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   };
 }
 
-export default async function AppReviewsPage({ params }: { params: Promise<{ locale: string; slug: string }> }) {
-  const { locale, slug } = await params;
+export default async function AppReviewsPage({
+  params,
+  searchParams
+}: {
+  params: Promise<{ locale: string; slug: string }>;
+  searchParams: Promise<{ cursor?: string }>;
+}) {
+  const [{ locale, slug }, query] = await Promise.all([params, searchParams]);
   if (locale !== "en" && locale !== "zh-CN") notFound();
   setRequestLocale(locale);
   const [reviews, t] = await Promise.all([
-    getPublicReviews(slug, locale as PublicLocale),
+    getPublicReviews(slug, locale as PublicLocale, query.cursor),
     getTranslations("appReviews")
   ]);
   if (!reviews) notFound();
@@ -48,6 +54,17 @@ export default async function AppReviewsPage({ params }: { params: Promise<{ loc
             <div className="review-card-foot">{review.appVersion ? <span>{t("version", { version: review.appVersion })}</span> : null}<span>{t("helpfulCount", { count: review.helpfulCount })}</span>{review.author.publisherAffiliation !== "none" ? <span>{t("affiliationDisclosed")}</span> : null}</div>
           </article>) : <div className="empty-state">{t("empty")}</div>}
         </section>
+        {reviews.pageInfo.hasNextPage && reviews.pageInfo.nextCursor ? (
+          <nav className="review-pagination" aria-label={t("pagination")}>
+            <Link
+              className="primary-link"
+              href={`/apps/${slug}/reviews?cursor=${encodeURIComponent(reviews.pageInfo.nextCursor)}`}
+              rel="next"
+            >
+              {t("loadMore")}
+            </Link>
+          </nav>
+        ) : null}
       </div>
     </main>
   );

@@ -1,9 +1,9 @@
 # Globe Play Mature Marketplace Contract — Cross-platform Benchmark Upgrade
 
-**Status:** Proposed contract amendment; implementation is not authorized by this document alone.  
+**Status:** Supporting benchmark reference; consolidated delivery requirements are in the primary implementation plan.  
 **Revision:** 1.0 · 2026-11-29  
 **Repository:** financingsoft/brightglobe  
-**Supersedes / extends:** `docs/PLAY_MARKETPLACE_IMPLEMENTATION_PLAN.md` capability scope and acceptance criteria. The implementation plan's delivery rounds remain the execution sequence unless amended separately.
+**Relationship:** The authoritative merged implementation contract and delivery checklist is `docs/PLAY_MARKETPLACE_IMPLEMENTATION_PLAN.md` (Revision 1.0). This document is retained as the supporting benchmark/reference, not a competing plan. This reference alone does not authorize implementation or deployment.
 
 ## 1. Product objective and benchmark
 

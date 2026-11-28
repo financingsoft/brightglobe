@@ -459,33 +459,7 @@ export const appListingSubmissions = marketplace.table("app_listing_submissions"
   index("app_listing_submissions_app_status_created_idx").on(t.appId, t.status, t.createdAt),
   check("app_listing_submissions_number_check", sql.raw("submission_number > 0")),
   check("app_listing_submissions_status_check", sql.raw("status IN ('submitted','in_review','changes_requested','approved','rejected','withdrawn')")),
-  check("app_listing_submissions_checksum_check", sql.raw("snapshot_checksum ~ '^[a-f0-9]{64}
-  developers,
-  developerMemberships,
-  developerInvitations,
-  categories,
-  categoryLocalizations,
-  apps,
-  appListingRevisions,
-  appListingSubmissions,
-  appListingSubmissionRevisions,
-  appListingRevisionCategories,
-  appListingRevisionMedia,
-  appListingPlatformTargets,
-  appVersions,
-  appArtifacts,
-  distributionSources,
-  reviews,
-  reviewRevisions,
-  reviewVotes,
-  appRatingAggregates,
-  moderationCases,
-  auditEvents,
-  domainOutbox,
-  projectionEventReceipts,
-  projectionAggregateWatermarks
-};
-")),
+  check("app_listing_submissions_checksum_check", sql.raw("snapshot_checksum ~ '^[a-f0-9]{64}$'")),
   check("app_listing_submissions_revision_count_check", sql.raw("revision_count BETWEEN 1 AND 8")),
   check("app_listing_submissions_snapshot_shape_check", sql.raw("jsonb_typeof(snapshot) = 'object' AND snapshot ? 'revisions' AND jsonb_typeof(snapshot->'revisions') = 'array' AND jsonb_array_length(snapshot->'revisions') = revision_count")),
   check("app_listing_submissions_idempotency_check", sql.raw("length(btrim(idempotency_key)) BETWEEN 16 AND 128"))
@@ -502,31 +476,7 @@ export const appListingSubmissionRevisions = marketplace.table("app_listing_subm
   uniqueIndex("app_listing_submission_revisions_locale_uidx").on(t.submissionId, t.contentLocale),
   uniqueIndex("app_listing_submission_revisions_revision_uidx").on(t.revisionId),
   check("app_listing_submission_revisions_number_check", sql.raw("revision_number > 0")),
-  check("app_listing_submission_revisions_checksum_check", sql.raw("metadata_checksum ~ '^[a-f0-9]{64}
-  developers,
-  developerMemberships,
-  developerInvitations,
-  categories,
-  categoryLocalizations,
-  apps,
-  appListingRevisions,
-  appListingRevisionCategories,
-  appListingRevisionMedia,
-  appListingPlatformTargets,
-  appVersions,
-  appArtifacts,
-  distributionSources,
-  reviews,
-  reviewRevisions,
-  reviewVotes,
-  appRatingAggregates,
-  moderationCases,
-  auditEvents,
-  domainOutbox,
-  projectionEventReceipts,
-  projectionAggregateWatermarks
-};
-"))
+  check("app_listing_submission_revisions_checksum_check", sql.raw("metadata_checksum ~ '^[a-f0-9]{64}$'"))
 ]);
 
 export const marketplaceSchema = {
@@ -537,6 +487,8 @@ export const marketplaceSchema = {
   categoryLocalizations,
   apps,
   appListingRevisions,
+  appListingSubmissions,
+  appListingSubmissionRevisions,
   appListingRevisionCategories,
   appListingRevisionMedia,
   appListingPlatformTargets,

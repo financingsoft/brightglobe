@@ -1,0 +1,57 @@
+-- Behavioral assertions for immutable listing submissions.
+-- Run after 0022, 0023 and 0024 on disposable PostgreSQL.
+DO $behavior$
+DECLARE
+  v_submission_id uuid := 'b0000000-0000-4000-8000-000000000001';
+  v_app_id uuid := '30000000-0000-4000-8000-000000000001';
+  v_revision_id uuid := '40000000-0000-4000-8000-000000000001';
+  v_actor uuid := '00000000-0000-4000-8000-000000000001';
+  v_rejected boolean := false;
+BEGIN
+  INSERT INTO marketplace.app_listing_submissions(
+    id, app_id, submission_number, idempotency_key,
+    submitted_by_canonical_user_id, status, snapshot, snapshot_checksum,
+    revision_count, submitted_at
+  ) VALUES (
+    v_submission_id, v_app_id, 1, 'ci-submission-key-0001',
+    v_actor, 'submitted',
+    '{"schemaVersion":1,"app":{"id":"30000000-0000-4000-8000-000000000001"},"revisions":[]}'::jsonb,
+    repeat('b',64), 1, now()
+  );
+  INSERT INTO marketplace.app_listing_submission_revisions(
+    submission_id, revision_id, content_locale, revision_number, metadata_checksum
+  ) VALUES (v_submission_id, v_revision_id, 'en-US', 1, repeat('a',64));
+
+  BEGIN
+    UPDATE marketplace.app_listing_submissions
+      SET snapshot = '{"tampered":true}'::jsonb
+      WHERE id = v_submission_id;
+  EXCEPTION WHEN check_violation THEN
+    v_rejected := true;
+  END;
+  IF NOT v_rejected THEN RAISE EXCEPTION 'submission snapshot mutation was accepted'; END IF;
+
+  v_rejected := false;
+  BEGIN
+    DELETE FROM marketplace.app_listing_submission_revisions
+      WHERE submission_id = v_submission_id AND revision_id = v_revision_id;
+  EXCEPTION WHEN check_violation THEN
+    v_rejected := true;
+  END;
+  IF NOT v_rejected THEN RAISE EXCEPTION 'submission revision membership deletion was accepted'; END IF;
+
+  UPDATE marketplace.app_listing_submissions
+    SET status = 'in_review'
+    WHERE id = v_submission_id;
+  BEGIN
+    UPDATE marketplace.app_listing_submissions
+      SET status = 'submitted'
+      WHERE id = v_submission_id;
+  EXCEPTION WHEN check_violation THEN
+    v_rejected := true;
+  END;
+  IF NOT v_rejected THEN RAISE EXCEPTION 'invalid submission lifecycle transition was accepted'; END IF;
+
+  RAISE NOTICE 'Marketplace listing submission behavioral assertions passed.';
+END;
+$behavior$;

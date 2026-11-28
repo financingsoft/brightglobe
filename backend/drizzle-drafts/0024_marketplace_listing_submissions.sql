@@ -1,0 +1,158 @@
+-- DRAFT ONLY — Globe Play developer listing submission workflow.
+-- Apply only to disposable PostgreSQL for migration/behavioral validation.
+-- Do not promote to backend/drizzle or execute against Neon without a separate
+-- reviewed migration plan and explicit Staging approval.
+-- Prerequisite: 0022_marketplace_source_schema.sql and 0023 role grants.
+
+CREATE TABLE marketplace.app_listing_submissions (
+  id uuid PRIMARY KEY,
+  app_id uuid NOT NULL REFERENCES marketplace.apps(id) ON DELETE RESTRICT,
+  submission_number integer NOT NULL,
+  idempotency_key varchar(128) NOT NULL,
+  submitted_by_canonical_user_id uuid NOT NULL REFERENCES public.canonical_users(id) ON DELETE RESTRICT,
+  status varchar(24) NOT NULL DEFAULT 'submitted',
+  snapshot jsonb NOT NULL,
+  snapshot_checksum varchar(64) NOT NULL,
+  revision_count smallint NOT NULL,
+  submitted_at timestamptz NOT NULL DEFAULT now(),
+  reviewed_by_canonical_user_id uuid REFERENCES public.canonical_users(id) ON DELETE RESTRICT,
+  reviewed_at timestamptz,
+  decision_code varchar(40),
+  decision_note text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT app_listing_submissions_number_check CHECK (submission_number > 0),
+  CONSTRAINT app_listing_submissions_status_check CHECK (status IN ('submitted','in_review','changes_requested','approved','rejected','withdrawn')),
+  CONSTRAINT app_listing_submissions_checksum_check CHECK (snapshot_checksum ~ '^[a-f0-9]{64}$'),
+  CONSTRAINT app_listing_submissions_revision_count_check CHECK (revision_count BETWEEN 1 AND 8),
+  CONSTRAINT app_listing_submissions_idempotency_check CHECK (length(btrim(idempotency_key)) BETWEEN 16 AND 128),
+  CONSTRAINT app_listing_submissions_app_number_uidx UNIQUE (app_id, submission_number),
+  CONSTRAINT app_listing_submissions_app_idempotency_uidx UNIQUE (app_id, idempotency_key)
+);
+CREATE INDEX app_listing_submissions_app_status_created_idx
+  ON marketplace.app_listing_submissions(app_id, status, created_at DESC);
+
+CREATE TABLE marketplace.app_listing_submission_revisions (
+  submission_id uuid NOT NULL REFERENCES marketplace.app_listing_submissions(id) ON DELETE RESTRICT,
+  revision_id uuid NOT NULL REFERENCES marketplace.app_listing_revisions(id) ON DELETE RESTRICT,
+  content_locale varchar(35) NOT NULL,
+  revision_number integer NOT NULL,
+  metadata_checksum varchar(64) NOT NULL,
+  CONSTRAINT app_listing_submission_revisions_pk PRIMARY KEY (submission_id, revision_id),
+  CONSTRAINT app_listing_submission_revisions_locale_uidx UNIQUE (submission_id, content_locale),
+  CONSTRAINT app_listing_submission_revisions_revision_uidx UNIQUE (revision_id),
+  CONSTRAINT app_listing_submission_revisions_number_check CHECK (revision_number > 0),
+  CONSTRAINT app_listing_submission_revisions_checksum_check CHECK (metadata_checksum ~ '^[a-f0-9]{64}$')
+);
+CREATE INDEX app_listing_submission_revisions_revision_idx
+  ON marketplace.app_listing_submission_revisions(revision_id);
+
+-- A submission is an immutable envelope. Only its review lifecycle fields may
+-- advance; the snapshot, checksum, submitter and revision membership never move.
+CREATE OR REPLACE FUNCTION marketplace.guard_listing_submission_immutable()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION 'listing submission history cannot be deleted' USING ERRCODE = '23514';
+  END IF;
+  IF (to_jsonb(NEW) - ARRAY['status','reviewed_by_canonical_user_id','reviewed_at','decision_code','decision_note','updated_at'])
+     IS DISTINCT FROM
+     (to_jsonb(OLD) - ARRAY['status','reviewed_by_canonical_user_id','reviewed_at','decision_code','decision_note','updated_at']) THEN
+    RAISE EXCEPTION 'listing submission snapshot is immutable' USING ERRCODE = '23514';
+  END IF;
+  IF NEW.status IS DISTINCT FROM OLD.status AND NOT (
+    (OLD.status = 'submitted' AND NEW.status IN ('in_review','changes_requested','approved','rejected','withdrawn')) OR
+    (OLD.status = 'in_review' AND NEW.status IN ('changes_requested','approved','rejected','withdrawn'))
+  ) THEN
+    RAISE EXCEPTION 'invalid listing submission state transition' USING ERRCODE = '23514';
+  END IF;
+  IF NEW.status IN ('changes_requested','approved','rejected') AND
+     (NEW.reviewed_by_canonical_user_id IS NULL OR NEW.reviewed_at IS NULL OR
+      NEW.decision_code IS NULL OR btrim(NEW.decision_code) = '') THEN
+    RAISE EXCEPTION 'review decision requires reviewer, timestamp and reason code' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+CREATE TRIGGER app_listing_submissions_immutable_guard
+  BEFORE UPDATE OR DELETE ON marketplace.app_listing_submissions
+  FOR EACH ROW EXECUTE FUNCTION marketplace.guard_listing_submission_immutable();
+
+CREATE OR REPLACE FUNCTION marketplace.reject_listing_submission_revision_mutation()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'listing submission revision membership is immutable' USING ERRCODE = '23514';
+END;
+$$;
+CREATE TRIGGER app_listing_submission_revisions_immutable_guard
+  BEFORE UPDATE OR DELETE ON marketplace.app_listing_submission_revisions
+  FOR EACH ROW EXECUTE FUNCTION marketplace.reject_listing_submission_revision_mutation();
+
+-- The developer DB role may transition a draft revision to submitted only.
+-- Staff review transitions are intentionally reserved for a separately scoped
+-- reviewer DB role/Worker in the next workflow stage.
+CREATE OR REPLACE FUNCTION marketplace.guard_developer_listing_submission_transition()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF OLD.status IS DISTINCT FROM NEW.status AND NOT (OLD.status = 'draft' AND NEW.status = 'submitted') THEN
+    RAISE EXCEPTION 'developer role may only submit a draft listing revision' USING ERRCODE = '23514';
+  END IF;
+  IF OLD.status <> 'draft' AND
+     (to_jsonb(NEW) - ARRAY['status','submitted_by_canonical_user_id','submitted_at','updated_at']) IS DISTINCT FROM
+     (to_jsonb(OLD) - ARRAY['status','submitted_by_canonical_user_id','submitted_at','updated_at']) THEN
+    RAISE EXCEPTION 'submitted listing content is immutable' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+CREATE TRIGGER app_listing_revision_developer_transition_guard
+  BEFORE UPDATE ON marketplace.app_listing_revisions
+  FOR EACH ROW EXECUTE FUNCTION marketplace.guard_developer_listing_submission_transition();
+
+ALTER TABLE marketplace.domain_outbox
+  DROP CONSTRAINT domain_outbox_event_type_check;
+ALTER TABLE marketplace.domain_outbox
+  ADD CONSTRAINT domain_outbox_event_type_check
+  CHECK (event_type IN (
+    'app.projection.upsert.v1','app.projection.delete.v1',
+    'review.projection.upsert.v1','review.projection.delete.v1',
+    'listing.submitted.v1'
+  ));
+
+-- Extend the dedicated private developer Worker role only for app drafts and
+-- submission. No staff decision, moderation, artifact or release privileges.
+GRANT SELECT ON TABLE marketplace.apps,
+  marketplace.app_listing_revisions,
+  marketplace.app_listing_revision_categories,
+  marketplace.app_listing_revision_media,
+  marketplace.app_listing_platform_targets,
+  marketplace.app_listing_submissions,
+  marketplace.app_listing_submission_revisions
+  TO brightglobe_play_developer_app;
+GRANT UPDATE (slug, aggregate_version, updated_at)
+  ON TABLE marketplace.apps TO brightglobe_play_developer_app;
+GRANT UPDATE (
+  name, tagline, description, website_url, privacy_policy_url, support_url,
+  metadata_checksum, updated_at
+) ON TABLE marketplace.app_listing_revisions TO brightglobe_play_developer_app;
+GRANT UPDATE (status, submitted_by_canonical_user_id, submitted_at, updated_at)
+  ON TABLE marketplace.app_listing_revisions TO brightglobe_play_developer_app;
+GRANT INSERT ON TABLE marketplace.app_listing_submissions,
+  marketplace.app_listing_submission_revisions
+  TO brightglobe_play_developer_app;
+GRANT INSERT ON TABLE marketplace.app_listing_revision_categories,
+  marketplace.app_listing_revision_media,
+  marketplace.app_listing_platform_targets
+  TO brightglobe_play_developer_app;
+GRANT UPDATE ON TABLE marketplace.app_listing_revision_categories,
+  marketplace.app_listing_revision_media,
+  marketplace.app_listing_platform_targets
+  TO brightglobe_play_developer_app;
+GRANT DELETE ON TABLE marketplace.app_listing_revision_categories,
+  marketplace.app_listing_revision_media,
+  marketplace.app_listing_platform_targets
+  TO brightglobe_play_developer_app;
+GRANT INSERT ON TABLE marketplace.domain_outbox TO brightglobe_play_developer_app;
+
+-- The role cannot decide or alter a submitted snapshot. In particular it has
+-- no UPDATE on app_listing_submissions or app_listing_submission_revisions.

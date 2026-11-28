@@ -47,6 +47,23 @@ CREATE TRIGGER app_listing_submissions_initial_state_guard
   BEFORE INSERT ON marketplace.app_listing_submissions
   FOR EACH ROW EXECUTE FUNCTION marketplace.guard_listing_submission_initial_state();
 
+
+
+CREATE TABLE marketplace.app_listing_submission_revisions (
+  submission_id uuid NOT NULL REFERENCES marketplace.app_listing_submissions(id) ON DELETE RESTRICT,
+  revision_id uuid NOT NULL REFERENCES marketplace.app_listing_revisions(id) ON DELETE RESTRICT,
+  content_locale varchar(35) NOT NULL,
+  revision_number integer NOT NULL,
+  metadata_checksum varchar(64) NOT NULL,
+  CONSTRAINT app_listing_submission_revisions_pk PRIMARY KEY (submission_id, revision_id),
+  CONSTRAINT app_listing_submission_revisions_locale_uidx UNIQUE (submission_id, content_locale),
+  CONSTRAINT app_listing_submission_revisions_revision_uidx UNIQUE (revision_id),
+  CONSTRAINT app_listing_submission_revisions_number_check CHECK (revision_number > 0),
+  CONSTRAINT app_listing_submission_revisions_checksum_check CHECK (metadata_checksum ~ '^[a-f0-9]{64}$')
+);
+CREATE INDEX app_listing_submission_revisions_revision_idx
+  ON marketplace.app_listing_submission_revisions(revision_id);
+
 CREATE OR REPLACE FUNCTION marketplace.guard_listing_submission_revision_membership()
 RETURNS trigger LANGUAGE plpgsql AS $function$
 DECLARE
@@ -83,21 +100,6 @@ $function$;
 CREATE TRIGGER app_listing_submission_revision_match_guard
   BEFORE INSERT ON marketplace.app_listing_submission_revisions
   FOR EACH ROW EXECUTE FUNCTION marketplace.guard_listing_submission_revision_membership();
-
-CREATE TABLE marketplace.app_listing_submission_revisions (
-  submission_id uuid NOT NULL REFERENCES marketplace.app_listing_submissions(id) ON DELETE RESTRICT,
-  revision_id uuid NOT NULL REFERENCES marketplace.app_listing_revisions(id) ON DELETE RESTRICT,
-  content_locale varchar(35) NOT NULL,
-  revision_number integer NOT NULL,
-  metadata_checksum varchar(64) NOT NULL,
-  CONSTRAINT app_listing_submission_revisions_pk PRIMARY KEY (submission_id, revision_id),
-  CONSTRAINT app_listing_submission_revisions_locale_uidx UNIQUE (submission_id, content_locale),
-  CONSTRAINT app_listing_submission_revisions_revision_uidx UNIQUE (revision_id),
-  CONSTRAINT app_listing_submission_revisions_number_check CHECK (revision_number > 0),
-  CONSTRAINT app_listing_submission_revisions_checksum_check CHECK (metadata_checksum ~ '^[a-f0-9]{64}$')
-);
-CREATE INDEX app_listing_submission_revisions_revision_idx
-  ON marketplace.app_listing_submission_revisions(revision_id);
 
 -- A submission is an immutable envelope. Only its review lifecycle fields may
 -- advance; the snapshot, checksum, submitter and revision membership never move.

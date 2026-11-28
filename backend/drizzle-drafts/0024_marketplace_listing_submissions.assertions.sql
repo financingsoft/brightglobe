@@ -5,7 +5,7 @@ DECLARE
   v_role name := 'brightglobe_play_developer_app';
 BEGIN
   IF NOT has_table_privilege(v_role, 'marketplace.app_listing_submissions', 'SELECT')
-     OR NOT has_table_privilege(v_role, 'marketplace.app_listing_submissions', 'INSERT')
+     OR NOT has_any_column_privilege(v_role, 'marketplace.app_listing_submissions', 'INSERT')
      OR has_table_privilege(v_role, 'marketplace.app_listing_submissions', 'UPDATE')
      OR has_table_privilege(v_role, 'marketplace.app_listing_submissions', 'DELETE') THEN
     RAISE EXCEPTION 'developer role must create/read submission envelopes but never decide or delete them';

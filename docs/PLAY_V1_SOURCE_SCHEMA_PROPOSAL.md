@@ -451,3 +451,93 @@ These are blockers for production DDL where they affect constraints or lifecycle
 - No PR merge.
 
 This proposal is ready for architecture review only. A subsequent implementation task may convert the approved subset into a Drizzle schema and draft additive migration, followed by isolated PostgreSQL/Neon branch tests.
+
+
+---
+
+## 12. Submission and staff-review alignment amendment — proposed, no DDL
+
+**Status:** Proposed contract alignment · Requires Product, Security and Database-owner review  
+**Supersedes:** Conflicting wording in Sections 4.1, 4.2, 4.4 and 10 only after approval.  
+**No migration, role grant, Neon write or runtime change is authorized.**
+
+This amendment aligns the logical source model with `PLAY_V1_PRODUCT_DECISIONS.md` D3 and `PLAY_LISTING_SUBMISSION_V1_DECISIONS.md` D1/D2/D7.
+
+### 12.1 Listing revision is the V1 submission aggregate
+
+- One immutable `(app_id, content_locale, revision_id)` is one submission snapshot and review subject.
+- Each locale is independently submitted, reviewed and published.
+- Do not introduce a separate `app_submissions` aggregate/table in V1 by default. The revision UUID is the stable submission reference.
+- A moderation/review case is an operational record referencing the revision; it is not a second content snapshot or submission authority.
+- Existing published locale content remains public while a replacement revision is pending review.
+- An app becomes publicly published when at least one locale has an approved published revision.
+- This decision supersedes the open locale-grouping item in Section 10 if approved. Any grouped multi-locale submission requires a separately approved product change.
+
+### 12.2 Canonical listing revision status and uniqueness
+
+Proposed durable revision states:
+
+`draft → submitted → in_review → changes_requested | approved | rejected`
+
+Then:
+- `approved → published` through a separate explicit publication operation;
+- `published → superseded` only when a replacement locale revision is published;
+- `rejected` and `changes_requested` snapshots remain immutable;
+- a publisher correction creates a new draft revision;
+- validation failure is a command response with structured field errors, not a persisted revision status;
+- `ready_for_submission` is a validation result/UI state, not a persisted revision status.
+
+The canonical revision uniqueness key is `(app_id, content_locale, revision_number)`, consistent with V1 Product Decisions D3. A global `(app_id, revision_number)` uniqueness constraint is not sufficient when each locale has an independent revision sequence.
+
+### 12.3 Staff principal and membership — logical proposal
+
+The current proposal defines tenant membership and conceptual platform roles, but does not define a durable staff authorization source. Add the following logical entity for review:
+
+`platform_staff_memberships`:
+- stable membership ID;
+- canonical user ID referencing the existing canonical identity;
+- staff role from the approved role vocabulary: `app_reviewer`, `trust_safety_reviewer`, `security_reviewer`, `support_readonly`, `super_admin`;
+- status: invited, active, suspended or revoked;
+- explicit scope where required (global or constrained operational scope);
+- granted-by and revoked-by actor references;
+- granted, activated, suspended and revoked timestamps;
+- optimistic concurrency/version field.
+
+Rules:
+- Better Auth session establishes authentication only; active staff membership and capability evaluation establish authorization.
+- Developer organization roles, CMS roles and staff roles are separate namespaces.
+- Client-supplied staff role/scope is never trusted.
+- Revoked/suspended staff membership must fail authorization immediately on the server.
+- MFA/step-up assurance is verified by the authentication boundary and recorded as an authorization requirement; do not store secrets or raw MFA material in this table.
+- A staff membership cannot approve its own high-risk exception or review a submission for an app where the actor has publisher authority.
+
+This is a logical design proposal, not a claim that the table exists or has been deployed.
+
+### 12.4 Operational case, assignment and decision history
+
+The existing `moderation_cases` proposal remains the case anchor, but its current fields are not enough to satisfy Admin Operations. Extend the logical model with:
+- priority, risk level, policy version, expected aggregate version, SLA due time and escalation state;
+- explicit parent/appeal case reference and external-response status;
+- evidence references only (evidence bytes remain in separately restricted storage);
+- separate append-only assignment history;
+- separate append-only decision history with actor staff membership, action, reason code, policy version, before/after version, timestamp and second-approver reference where required;
+- separate audited evidence-access events for sensitive evidence.
+
+Do not put private evidence contents, internal notes or reporter identity into public projection payloads. Case assignment does not grant decision authority unless the capability policy explicitly permits it.
+
+### 12.5 Audit actor linkage
+
+Retain the append-only `audit_events` model. For platform staff actions, the event must identify the canonical actor and the active staff membership/capability context used for authorization. System/scanner/relay actors remain distinct from human staff. Audit data must not contain credentials, raw evidence or secret material.
+
+### 12.6 Updated pre-DDL checklist
+
+Before generating or applying SQL:
+- approve this revision state and uniqueness amendment;
+- reconcile the old enum/check constraints in draft SQL and generated schema;
+- approve staff membership lifecycle, role scope, revocation and capability mapping;
+- approve case assignment/decision/appeal/audit schema;
+- derive least-privilege grants from actual SQL statements;
+- add positive and negative role-level tests;
+- produce migration and rollback review artifacts.
+
+No Neon migration or grant change is authorized by this proposal.

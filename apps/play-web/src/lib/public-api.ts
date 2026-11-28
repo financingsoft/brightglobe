@@ -73,6 +73,18 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+export class PublicApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code: string,
+    readonly requestId: string | null
+  ) {
+    super(message);
+    this.name = "PublicApiError";
+  }
+}
+
 async function readEnvelope<T>(path: string, revalidateSeconds = 600): Promise<T | null> {
   if (!origin) return null;
   try {
@@ -81,12 +93,24 @@ async function readEnvelope<T>(path: string, revalidateSeconds = 600): Promise<T
       next: { revalidate: revalidateSeconds }
     });
     if (response.status === 404) return null;
-    if (!response.ok) return null;
+    if (!response.ok) {
+      const body: unknown = await response.json().catch(() => null);
+      const error = isRecord(body) && isRecord(body.error) ? body.error : null;
+      throw new PublicApiError(
+        typeof error?.message === "string" ? error.message : "The public catalogue request failed.",
+        response.status,
+        typeof error?.code === "string" ? error.code : "PUBLIC_API_ERROR",
+        typeof error?.requestId === "string" ? error.requestId : response.headers.get("X-Request-Id")
+      );
+    }
     const body: unknown = await response.json();
-    if (!isRecord(body) || !isRecord(body.data) || !isRecord(body.meta) || body.meta.schemaVersion !== 1) return null;
+    if (!isRecord(body) || !isRecord(body.data) || !isRecord(body.meta) || body.meta.schemaVersion !== 1) {
+      throw new PublicApiError("The public catalogue returned an invalid response.", 502, "INVALID_API_ENVELOPE", response.headers.get("X-Request-Id"));
+    }
     return body.data as T;
-  } catch {
-    return null;
+  } catch (error) {
+    if (error instanceof PublicApiError) throw error;
+    throw new PublicApiError("The public catalogue is temporarily unavailable.", 503, "PUBLIC_API_UNAVAILABLE", null);
   }
 }
 
@@ -95,7 +119,9 @@ export function getPublicApp(slug: string, locale: PublicLocale) {
   return readEnvelope<PublicAppDetail>(path);
 }
 
-export function getPublicReviews(slug: string, locale: PublicLocale) {
-  const path = `/api/v1/play/apps/${encodeURIComponent(slug)}/reviews?locale=${encodeURIComponent(locale)}&limit=20`;
+export function getPublicReviews(slug: string, locale: PublicLocale, cursor?: string) {
+  const query = new URLSearchParams({ locale, limit: "20" });
+  if (cursor) query.set("cursor", cursor);
+  const path = `/api/v1/play/apps/${encodeURIComponent(slug)}/reviews?${query.toString()}`;
   return readEnvelope<PublicReviewPage>(path, 120);
 }

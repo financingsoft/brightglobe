@@ -2029,7 +2029,8 @@
                         "status",
                         "snapshotChecksum",
                         "revisionCount",
-                        "submittedAt"
+                        "submittedAt",
+                        "idempotentReplay"
                       ],
                       "properties": {
                         "id": {
@@ -2060,6 +2061,10 @@
                         "submittedAt": {
                           "type": "string",
                           "format": "date-time"
+                        },
+                        "idempotentReplay": {
+                          "type": "boolean",
+                          "description": "True when this request returns the original envelope for a previously used Idempotency-Key."
                         }
                       }
                     }

@@ -140,6 +140,21 @@ CREATE TRIGGER app_listing_submission_revisions_immutable_guard
   BEFORE UPDATE OR DELETE ON marketplace.app_listing_submission_revisions
   FOR EACH ROW EXECUTE FUNCTION marketplace.reject_listing_submission_revision_mutation();
 
+-- Strengthen the source-schema insert guard so application roles cannot
+-- create a draft carrying forged submitter or reviewer provenance.
+CREATE OR REPLACE FUNCTION marketplace.guard_initial_listing_revision()
+RETURNS trigger LANGUAGE plpgsql AS $
+BEGIN
+  IF NEW.status <> 'draft' OR NEW.submitted_by_canonical_user_id IS NOT NULL
+     OR NEW.reviewed_by_canonical_user_id IS NOT NULL OR NEW.decision_code IS NOT NULL
+     OR NEW.decision_note IS NOT NULL OR NEW.submitted_at IS NOT NULL
+     OR NEW.reviewed_at IS NOT NULL OR NEW.published_at IS NOT NULL THEN
+    RAISE EXCEPTION 'new listing revisions must start as clean drafts' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$;
+
 -- The developer DB role may transition a draft revision to submitted only.
 -- Staff review transitions are intentionally reserved for a separately scoped
 -- reviewer DB role/Worker in the next workflow stage.
@@ -159,6 +174,12 @@ BEGIN
         AND s.submitted_by_canonical_user_id = NEW.submitted_by_canonical_user_id
     ) THEN
       RAISE EXCEPTION 'listing revision submission requires an immutable submission envelope' USING ERRCODE = '23514';
+    END IF;
+    IF OLD.status <> 'draft' AND (
+      NEW.submitted_by_canonical_user_id IS DISTINCT FROM OLD.submitted_by_canonical_user_id
+      OR NEW.submitted_at IS DISTINCT FROM OLD.submitted_at
+    ) THEN
+      RAISE EXCEPTION 'submitted revision provenance is immutable to developer role' USING ERRCODE = '23514';
     END IF;
   END IF;
   RETURN NEW;

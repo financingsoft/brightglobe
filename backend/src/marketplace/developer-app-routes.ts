@@ -164,6 +164,9 @@ export function createDeveloperAppRoutes(dependencies: DeveloperAppRouteDependen
     const parsed = z.object({}).strict().safeParse(await context.req.json().catch(() => null));
     if (!parsed.success) return respond(context, { error: { code: "INVALID_INPUT", message: "Listing submission does not accept client-supplied snapshot or reviewer fields." } }, 400);
     const idempotencyKey = context.req.header("Idempotency-Key") ?? "";
+    if (!/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) {
+      return respond(context, { error: { code: "INVALID_INPUT", message: "A valid Idempotency-Key header is required." } }, 400);
+    }
     try {
       const data = await dependencies.apps.submitApp({
         developerId, appId, actorCanonicalUserId: actor.canonicalUserId, idempotencyKey

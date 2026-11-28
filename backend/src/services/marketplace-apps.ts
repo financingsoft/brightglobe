@@ -320,7 +320,14 @@ export async function submitMarketplaceListing(db: Database, input: {
     ]);
     const snapshotRevisions = revisions.map((revision) => {
       const platforms = platformRows.filter((row) => row.revisionId === revision.id)
-        .map(({ revisionId: _revisionId, ...row }) => row)
+        .map((row) => ({
+          platform: row.platform,
+          architecture: row.architecture,
+          minimumOsVersion: row.minimumOsVersion,
+          maximumOsVersion: row.maximumOsVersion,
+          availabilityStatus: row.availabilityStatus,
+          regionAllowlist: row.regionAllowlist
+        }))
         .sort((a, b) => a.platform.localeCompare(b.platform) || a.architecture.localeCompare(b.architecture));
       if (platforms.length === 0) {
         throw new MarketplaceAppError("INVALID_INPUT", "Every submitted locale must declare at least one platform target.");
@@ -328,7 +335,12 @@ export async function submitMarketplaceListing(db: Database, input: {
       const categoriesForRevision = categoryRows.filter((row) => row.revisionId === revision.id)
         .map((row) => row.categoryId).sort();
       const media = mediaRows.filter((row) => row.revisionId === revision.id)
-        .map(({ revisionId: _revisionId, ...row }) => row)
+        .map((row) => ({
+          mediaType: row.mediaType,
+          objectVersionId: row.objectVersionId,
+          altText: row.altText,
+          sortOrder: row.sortOrder
+        }))
         .sort((a, b) => a.sortOrder - b.sortOrder || a.mediaType.localeCompare(b.mediaType));
       return {
         revisionId: revision.id,

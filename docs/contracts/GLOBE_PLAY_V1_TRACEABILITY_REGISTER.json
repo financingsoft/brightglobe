@@ -292,7 +292,7 @@
         "home",
         "category-index",
         "app-detail",
-        "search-results"
+        "search"
       ],
       "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
       "cache_policy": "Public approved projection only; private/pending/quarantined/identity data no-store; verify invalidation",
@@ -920,7 +920,7 @@
         "home",
         "category-index",
         "app-detail",
-        "search-results"
+        "search"
       ],
       "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
       "cache_policy": "Public approved projection only; private/pending/quarantined/identity data no-store; verify invalidation",

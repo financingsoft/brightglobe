@@ -10,6 +10,8 @@ const expectedTables = [
   "categoryLocalizations",
   "apps",
   "appListingRevisions",
+  "appListingSubmissions",
+  "appListingSubmissionRevisions",
   "appListingRevisionCategories",
   "appListingRevisionMedia",
   "appListingPlatformTargets",

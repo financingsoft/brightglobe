@@ -7,6 +7,7 @@ DECLARE
   v_revision_id uuid := '40000000-0000-4000-8000-000000000003';
   v_actor uuid := '00000000-0000-4000-8000-000000000001';
   v_rejected boolean := false;
+  v_revision_immutable_rejected boolean := false;
 BEGIN
   INSERT INTO marketplace.app_listing_revisions(
     id, app_id, revision_number, content_locale, name, description, metadata_checksum
@@ -37,6 +38,19 @@ BEGIN
   INSERT INTO marketplace.app_listing_submission_revisions(
     submission_id, revision_id, content_locale, revision_number, metadata_checksum
   ) VALUES (v_submission_id, v_revision_id, 'zh-CN', 3, repeat('c',64));
+
+  UPDATE marketplace.app_listing_revisions
+    SET status = 'submitted', submitted_by_canonical_user_id = v_actor, submitted_at = now()
+    WHERE id = v_revision_id;
+  BEGIN
+    UPDATE marketplace.app_listing_revisions SET name = 'tampered snapshot'
+      WHERE id = v_revision_id;
+  EXCEPTION WHEN check_violation THEN
+    v_revision_immutable_rejected := true;
+  END;
+  IF NOT v_revision_immutable_rejected THEN
+    RAISE EXCEPTION 'submitted listing revision content mutation was accepted';
+  END IF;
 
   BEGIN
     UPDATE marketplace.app_listing_submissions

@@ -1,0 +1,1332 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "register_version": "1.0.0",
+  "snapshot_date": "2026-11-29",
+  "repository": "financingsoft/brightglobe",
+  "snapshot_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8",
+  "authority": "docs/PLAY_MARKETPLACE_IMPLEMENTATION_PLAN.md",
+  "contract": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
+  "purpose": "Initial source-to-contract baseline after PRs #74-#80 and #72 were merged. Not a complete source audit, runtime acceptance, or Staging sign-off.",
+  "status_values": [
+    "not_audited",
+    "contracted",
+    "contract_conflict",
+    "implementation_missing",
+    "partially_implemented",
+    "implemented_unverified",
+    "automated_tests_passed",
+    "staging_verified",
+    "accepted",
+    "deferred_by_scope"
+  ],
+  "status_rules": {
+    "not_audited": "No current source evidence was reviewed deeply enough to classify implementation.",
+    "implementation_missing": "A specific required surface was not found in the inspected source/API paths; confirm whole-repository coverage before final absence claim.",
+    "partially_implemented": "Some relevant source/schema/API exists, but end-to-end requirement is not proven.",
+    "implemented_unverified": "Runtime path appears wired; required automated or Staging evidence is absent.",
+    "automated_tests_passed": "Relevant automated tests passed for this capability; does not imply Staging acceptance.",
+    "staging_verified": "Deployed isolated Staging evidence is attached and reproducible.",
+    "accepted": "Named required owners accepted evidence.",
+    "deferred_by_scope": "Explicitly excluded/deferred by master plan."
+  },
+  "audit_limitations": [
+    "This baseline refresh inspects the current main tree and selected representative source files; it is not a complete file-by-file code audit.",
+    "A source path listed is an evidence pointer, not proof every behavior in that file is implemented.",
+    "No Staging deployment, database migration, Worker provisioning, live signer activation, BG transfer, or Production action was performed.",
+    "PR #72 adds a Devnet RPC adapter only; its own contract explicitly leaves signer provider and Worker payout execution unwired. Globe Play V1 continues to exclude rewards/payout features."
+  ],
+  "capabilities": [
+    {
+      "capability_id": "G-01",
+      "title": "Immutable localized listing submission snapshots and submit commands",
+      "priority": "P0",
+      "contract_path": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
+      "contract_section": "§4.1",
+      "decision_id": null,
+      "source_paths": [
+        "backend/src/services/marketplace-apps.ts",
+        "backend/src/marketplace/developer-app-routes.ts",
+        "marketplace-api/developer-openapi.json"
+      ],
+      "schema_objects": [
+        "marketplace.app_listing_revisions"
+      ],
+      "api_operations": [
+        "developer app/localization CRUD only; submit operation not found"
+      ],
+      "route_ids": [],
+      "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
+      "cache_policy": "Public approved projection only; private/pending/quarantined/identity data no-store; verify invalidation",
+      "events": [],
+      "tests": [
+        "developer-app-routes",
+        "marketplace-apps.integration"
+      ],
+      "staging_evidence": "not_provided_in_this_snapshot",
+      "owner": "Developer Platform + Listing Submission",
+      "status": "partially_implemented",
+      "blockers": "Draft app/localization editing exists; submit command and immutable revision boundary not demonstrated.",
+      "target_round": "R6",
+      "evidence_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8"
+    },
+    {
+      "capability_id": "G-02",
+      "title": "Staff identity, capabilities and reviewer separation",
+      "priority": "P0",
+      "contract_path": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
+      "contract_section": "§4.1",
+      "decision_id": null,
+      "source_paths": [
+        "backend/src/marketplace-worker.ts",
+        "backend/src/marketplace/developer-private-app.ts"
+      ],
+      "schema_objects": [],
+      "api_operations": [],
+      "route_ids": [],
+      "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
+      "cache_policy": "Public approved projection only; private/pending/quarantined/identity data no-store; verify invalidation",
+      "events": [],
+      "tests": [],
+      "staging_evidence": "not_provided_in_this_snapshot",
+      "owner": "Admin Operations + Security",
+      "status": "implementation_missing",
+      "blockers": "Staff principal/capability source not found in inspected marketplace worker/API paths; confirm whole-repo staff integration before implementation.",
+      "target_round": "R7",
+      "evidence_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8"
+    },
+    {
+      "capability_id": "G-03",
+      "title": "Review queues, decisions, assignments, SLA, appeals and evidence access",
+      "priority": "P0",
+      "contract_path": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
+      "contract_section": "§4.1",
+      "decision_id": null,
+      "source_paths": [
+        "backend/src/marketplace-worker.ts",
+        "marketplace-api/developer-openapi.json",
+        "docs/PLAY_ADMIN_OPERATIONS_CONTRACT.md"
+      ],
+      "schema_objects": [],
+      "api_operations": [],
+      "route_ids": [],
+      "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
+      "cache_policy": "Public approved projection only; private/pending/quarantined/identity data no-store; verify invalidation",
+      "events": [],
+      "tests": [],
+      "staging_evidence": "not_provided_in_this_snapshot",
+      "owner": "Admin Operations",
+      "status": "implementation_missing",
+      "blockers": "No review/admin queue service or routes demonstrated in inspected marketplace worker and OpenAPI.",
+      "target_round": "R7",
+      "evidence_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8"
+    },
+    {
+      "capability_id": "G-04",
+      "title": "Listing state vocabulary and lifecycle ownership",
+      "priority": "P0",
+      "contract_path": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
+      "contract_section": "§4.1",
+      "decision_id": null,
+      "source_paths": [
+        "backend/src/db/marketplace-schema.ts",
+        "docs/PLAY_RELEASE_LIFECYCLE_CONTRACT.md",
+        "docs/PLAY_V1_SOURCE_SCHEMA_PROPOSAL.md"
+      ],
+      "schema_objects": [
+        "marketplace.app_listing_revisions",
+        "marketplace.app_versions",
+        "marketplace.app_artifacts"
+      ],
+      "api_operations": [],
+      "route_ids": [],
+      "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
+      "cache_policy": "Public approved projection only; private/pending/quarantined/identity data no-store; verify invalidation",
+      "events": [],
+      "tests": [
+        "marketplace-schema.test"
+      ],
+      "staging_evidence": "not_provided_in_this_snapshot",
+      "owner": "Data + Release Lifecycle",
+      "status": "partially_implemented",
+      "blockers": "Schema and lifecycle have overlapping but non-identical state vocabularies; PR #78 amended contract, runtime/schema reconciliation still required.",
+      "target_round": "R6",
+      "evidence_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8"
+    },
+    {
+      "capability_id": "G-05",
+      "title": "Private artifact upload quarantine, validation and malware scanning",
+      "priority": "P0",
+      "contract_path": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
+      "contract_section": "§4.1",
+      "decision_id": null,
+      "source_paths": [
+        "backend/src/db/marketplace-schema.ts",
+        "backend/src/marketplace-worker.ts",
+        "backend/wrangler.marketplace.jsonc"
+      ],
+      "schema_objects": [
+        "marketplace.app_artifacts"
+      ],
+      "api_operations": [],
+      "route_ids": [],
+      "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
+      "cache_policy": "Public approved projection only; private/pending/quarantined/identity data no-store; verify invalidation",
+      "events": [],
+      "tests": [],
+      "staging_evidence": "not_provided_in_this_snapshot",
+      "owner": "Security + Release Engineering",
+      "status": "implementation_missing",
+      "blockers": "Artifact schema exists, but upload/scanner pipeline and Worker wiring were not found in inspected paths.",
+      "target_round": "R6",
+      "evidence_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8"
+    },
+    {
+      "capability_id": "G-06",
+      "title": "Release orchestration and approval gates",
+      "priority": "P0",
+      "contract_path": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
+      "contract_section": "§4.1",
+      "decision_id": null,
+      "source_paths": [
+        "backend/src/marketplace-worker.ts",
+        "docs/PLAY_RELEASE_LIFECYCLE_CONTRACT.md"
+      ],
+      "schema_objects": [
+        "marketplace.app_versions"
+      ],
+      "api_operations": [],
+      "route_ids": [],
+      "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
+      "cache_policy": "Public approved projection only; private/pending/quarantined/identity data no-store; verify invalidation",
+      "events": [],
+      "tests": [],
+      "staging_evidence": "not_provided_in_this_snapshot",
+      "owner": "Release Lifecycle",
+      "status": "implementation_missing",
+      "blockers": "No release command/service or release routes demonstrated in inspected marketplace worker/API.",
+      "target_round": "R9",
+      "evidence_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8"
+    },
+    {
+      "capability_id": "G-07",
+      "title": "Transactional outbox, idempotent projection and event ownership",
+      "priority": "P0",
+      "contract_path": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
+      "contract_section": "§4.1",
+      "decision_id": null,
+      "source_paths": [
+        "marketplace-api/src/projection-events.ts",
+        "marketplace-api/src/projection-projector.ts",
+        "marketplace-api/src/worker.ts",
+        "marketplace-api/migrations/0001_public_read_projections.sql"
+      ],
+      "schema_objects": [
+        "marketplace.domain_outbox",
+        "marketplace public projection tables"
+      ],
+      "api_operations": [
+        "projection worker endpoints"
+      ],
+      "route_ids": [],
+      "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
+      "cache_policy": "Public approved projection only; private/pending/quarantined/identity data no-store; verify invalidation",
+      "events": [],
+      "tests": [
+        "projection-events.test",
+        "projection-projector.test"
+      ],
+      "staging_evidence": "not_provided_in_this_snapshot",
+      "owner": "Data + Projection Platform",
+      "status": "partially_implemented",
+      "blockers": "Projection validator/projector abstractions and event tests exist; source mutation/outbox atomic transaction and live Neon adapter are not proven.",
+      "target_round": "R3/R9",
+      "evidence_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8"
+    },
+    {
+      "capability_id": "G-08",
+      "title": "Download authorization and immediate revocation",
+      "priority": "P0",
+      "contract_path": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
+      "contract_section": "§4.1",
+      "decision_id": null,
+      "source_paths": [
+        "marketplace-api/openapi.json",
+        "backend/src/marketplace-worker.ts"
+      ],
+      "schema_objects": [
+        "marketplace.app_artifacts",
+        "marketplace.app_versions"
+      ],
+      "api_operations": [],
+      "route_ids": [],
+      "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
+      "cache_policy": "Public approved projection only; private/pending/quarantined/identity data no-store; verify invalidation",
+      "events": [],
+      "tests": [],
+      "staging_evidence": "not_provided_in_this_snapshot",
+      "owner": "Security + Distribution",
+      "status": "implementation_missing",
+      "blockers": "No authoritative hosted-download authorization route/service demonstrated in inspected public API paths.",
+      "target_round": "R9",
+      "evidence_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8"
+    },
+    {
+      "capability_id": "G-09",
+      "title": "Public catalogue, search, discovery and PC/mobile parity",
+      "priority": "P0",
+      "contract_path": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
+      "contract_section": "§4.1",
+      "decision_id": null,
+      "source_paths": [
+        "apps/play-web/src/app/[locale]/search/page.tsx",
+        "apps/play-web/src/app/[locale]/page.tsx",
+        "apps/play-web/src/app/[locale]/categories/page.tsx",
+        "marketplace-api/openapi.json"
+      ],
+      "schema_objects": [],
+      "api_operations": [
+        "getPublicApp",
+        "getPublicAppReviews"
+      ],
+      "route_ids": [
+        "home",
+        "category-index",
+        "app-detail",
+        "search-results"
+      ],
+      "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
+      "cache_policy": "Public approved projection only; private/pending/quarantined/identity data no-store; verify invalidation",
+      "events": [],
+      "tests": [
+        "marketplace-api/src/app.test"
+      ],
+      "staging_evidence": "not_provided_in_this_snapshot",
+      "owner": "Discovery + Public Web",
+      "status": "partially_implemented",
+      "blockers": "Localized home/category/app/review shells exist; search page is a GET form with no result API; full catalogue/category/publisher surfaces not demonstrated.",
+      "target_round": "R5",
+      "evidence_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8"
+    },
+    {
+      "capability_id": "G-10",
+      "title": "Platform declaration versus actual artifact-format support",
+      "priority": "P0",
+      "contract_path": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
+      "contract_section": "§4.1",
+      "decision_id": null,
+      "source_paths": [
+        "backend/src/db/marketplace-schema.ts",
+        "docs/PLAY_V1_SOURCE_SCHEMA_PROPOSAL.md"
+      ],
+      "schema_objects": [
+        "marketplace.app_artifacts",
+        "marketplace.app_platforms"
+      ],
+      "api_operations": [],
+      "route_ids": [],
+      "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
+      "cache_policy": "Public approved projection only; private/pending/quarantined/identity data no-store; verify invalidation",
+      "events": [],
+      "tests": [
+        "marketplace-schema.test"
+      ],
+      "staging_evidence": "not_provided_in_this_snapshot",
+      "owner": "Data + Release Lifecycle",
+      "status": "partially_implemented",
+      "blockers": "Platform enum is broader than artifact schema, which currently constrains hosted package format to APK; complete distribution matrix required.",
+      "target_round": "R6/R9",
+      "evidence_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8"
+    },
+    {
+      "capability_id": "G-11",
+      "title": "Consistent BCP-47 locale normalization",
+      "priority": "P0",
+      "contract_path": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
+      "contract_section": "§4.1",
+      "decision_id": null,
+      "source_paths": [
+        "backend/src/services/marketplace-apps.ts",
+        "backend/src/marketplace/developer-app-routes.ts"
+      ],
+      "schema_objects": [
+        "marketplace.app_localizations"
+      ],
+      "api_operations": [
+        "developer categories locale query"
+      ],
+      "route_ids": [],
+      "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
+      "cache_policy": "Public approved projection only; private/pending/quarantined/identity data no-store; verify invalidation",
+      "events": [],
+      "tests": [
+        "developer-app-routes"
+      ],
+      "staging_evidence": "not_provided_in_this_snapshot",
+      "owner": "Developer Platform + Public Web",
+      "status": "partially_implemented",
+      "blockers": "Service normalization and route query validation differ for underscore/hyphen locale forms; shared parser and end-to-end tests required.",
+      "target_round": "R5/R6",
+      "evidence_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8"
+    },
+    {
+      "capability_id": "G-12",
+      "title": "Public disclosures, scoped trust, region/platform selection, version history, error mapping and review pagination",
+      "priority": "P0",
+      "contract_path": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
+      "contract_section": "§4.1",
+      "decision_id": null,
+      "source_paths": [
+        "marketplace-api/openapi.json",
+        "apps/play-web/src/app/[locale]/apps/[slug]/page.tsx",
+        "apps/play-web/src/lib/public-api.ts"
+      ],
+      "schema_objects": [
+        "public app projection",
+        "marketplace.app_artifacts"
+      ],
+      "api_operations": [
+        "getPublicApp",
+        "getPublicAppReviews"
+      ],
+      "route_ids": [
+        "app-detail",
+        "app-reviews",
+        "developer-profile"
+      ],
+      "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
+      "cache_policy": "Public approved projection only; private/pending/quarantined/identity data no-store; verify invalidation",
+      "events": [],
+      "tests": [
+        "marketplace-api/src/app.test"
+      ],
+      "staging_evidence": "not_provided_in_this_snapshot",
+      "owner": "Public Read API",
+      "status": "partially_implemented",
+      "blockers": "Contracts now define required fields/behavior; inspected public UI/API still has missing disclosure fields, first-link selection, first-page-only reviews and null-to-not-found risk.",
+      "target_round": "R5/R9",
+      "evidence_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8"
+    },
+    {
+      "capability_id": "G-13",
+      "title": "Publisher organization invariants, last owner and ownership transfer",
+      "priority": "P0",
+      "contract_path": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
+      "contract_section": "§4.2",
+      "decision_id": null,
+      "source_paths": [
+        "backend/src/services/marketplace-developers.ts",
+        "backend/src/marketplace/developer-routes.ts",
+        "backend/src/db/marketplace-schema.ts"
+      ],
+      "schema_objects": [
+        "marketplace.developers",
+        "marketplace.developer_memberships"
+      ],
+      "api_operations": [
+        "createDeveloperOrganization",
+        "initiateDeveloperOwnerTransfer"
+      ],
+      "route_ids": [],
+      "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
+      "cache_policy": "Public approved projection only; private/pending/quarantined/identity data no-store; verify invalidation",
+      "events": [],
+      "tests": [
+        "marketplace-developers.test",
+        "marketplace-developers.integration"
+      ],
+      "staging_evidence": "not_provided_in_this_snapshot",
+      "owner": "Developer Platform",
+      "status": "partially_implemented",
+      "blockers": "Organization, membership and owner-transfer paths exist; last-owner, transfer race and full audit invariants need explicit negative-test proof.",
+      "target_round": "R4",
+      "evidence_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8"
+    },
+    {
+      "capability_id": "G-14",
+      "title": "Invitation abuse controls and lifecycle",
+      "priority": "P0",
+      "contract_path": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
+      "contract_section": "§4.2",
+      "decision_id": null,
+      "source_paths": [
+        "backend/src/services/marketplace-developers.ts",
+        "backend/src/marketplace/developer-private-app.ts",
+        "backend/src/marketplace-worker.ts"
+      ],
+      "schema_objects": [
+        "marketplace.developer_invitations"
+      ],
+      "api_operations": [
+        "createDeveloperInvitation",
+        "acceptDeveloperInvitation",
+        "revokeDeveloperInvitation"
+      ],
+      "route_ids": [],
+      "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
+      "cache_policy": "Public approved projection only; private/pending/quarantined/identity data no-store; verify invalidation",
+      "events": [],
+      "tests": [
+        "developer-routes.test",
+        "marketplace-developers.integration"
+      ],
+      "staging_evidence": "not_provided_in_this_snapshot",
+      "owner": "Developer Platform + Security",
+      "status": "partially_implemented",
+      "blockers": "Invitation issue/accept/revoke and rate-limiter binding exist; replay, enumeration, quota and abuse monitoring closure need proof.",
+      "target_round": "R4/R7",
+      "evidence_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8"
+    },
+    {
+      "capability_id": "G-15",
+      "title": "Publisher suspension and trust-revocation propagation",
+      "priority": "P0",
+      "contract_path": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
+      "contract_section": "§4.2",
+      "decision_id": null,
+      "source_paths": [
+        "backend/src/db/marketplace-schema.ts",
+        "marketplace-api/src/projection-events.ts"
+      ],
+      "schema_objects": [
+        "marketplace.developers"
+      ],
+      "api_operations": [],
+      "route_ids": [],
+      "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
+      "cache_policy": "Public approved projection only; private/pending/quarantined/identity data no-store; verify invalidation",
+      "events": [],
+      "tests": [],
+      "staging_evidence": "not_provided_in_this_snapshot",
+      "owner": "Trust + Distribution",
+      "status": "not_audited",
+      "blockers": "Audit required across all publisher status mutation, event, projection, cache and download authorization paths.",
+      "target_round": "R7/R9",
+      "evidence_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8"
+    },
+    {
+      "capability_id": "G-16",
+      "title": "App ownership transfer and slug identity continuity",
+      "priority": "P0",
+      "contract_path": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
+      "contract_section": "§4.2",
+      "decision_id": null,
+      "source_paths": [
+        "backend/src/services/marketplace-developers.ts",
+        "backend/src/services/marketplace-apps.ts",
+        "apps/play-web/src/app/[locale]/apps/[slug]/page.tsx"
+      ],
+      "schema_objects": [
+        "marketplace.apps"
+      ],
+      "api_operations": [],
+      "route_ids": [],
+      "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
+      "cache_policy": "Public approved projection only; private/pending/quarantined/identity data no-store; verify invalidation",
+      "events": [],
+      "tests": [],
+      "staging_evidence": "not_provided_in_this_snapshot",
+      "owner": "Developer Platform + Public Read",
+      "status": "partially_implemented",
+      "blockers": "Publisher owner transfer exists; app ownership transfer, slug continuity, redirects and audit behavior not demonstrated.",
+      "target_round": "R4/R9",
+      "evidence_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8"
+    },
+    {
+      "capability_id": "G-17",
+      "title": "Privacy lifecycle, export and deletion",
+      "priority": "P0",
+      "contract_path": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
+      "contract_section": "§4.2",
+      "decision_id": null,
+      "source_paths": [
+        "backend/src/db/marketplace-schema.ts",
+        "docs/PLAY_SECURITY_TRUST_CONTRACT.md"
+      ],
+      "schema_objects": [],
+      "api_operations": [],
+      "route_ids": [],
+      "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
+      "cache_policy": "Public approved projection only; private/pending/quarantined/identity data no-store; verify invalidation",
+      "events": [],
+      "tests": [],
+      "staging_evidence": "not_provided_in_this_snapshot",
+      "owner": "Privacy + Identity",
+      "status": "not_audited",
+      "blockers": "Need data inventory across canonical identity, marketplace records, backups, logs, queues and derived projections.",
+      "target_round": "R10",
+      "evidence_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8"
+    },
+    {
+      "capability_id": "G-18",
+      "title": "Retention, evidence lifecycle and legal hold",
+      "priority": "P0",
+      "contract_path": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
+      "contract_section": "§4.2",
+      "decision_id": null,
+      "source_paths": [
+        "backend/src/db/marketplace-schema.ts",
+        "docs/PLAY_ADMIN_OPERATIONS_CONTRACT.md"
+      ],
+      "schema_objects": [],
+      "api_operations": [],
+      "route_ids": [],
+      "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
+      "cache_policy": "Public approved projection only; private/pending/quarantined/identity data no-store; verify invalidation",
+      "events": [],
+      "tests": [],
+      "staging_evidence": "not_provided_in_this_snapshot",
+      "owner": "Privacy + Legal Operations",
+      "status": "not_audited",
+      "blockers": "Retention schedules, evidence access, legal-hold controls and deletion jobs need source-level audit.",
+      "target_round": "R10",
+      "evidence_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8"
+    },
+    {
+      "capability_id": "G-19",
+      "title": "Robust authorized download protocol",
+      "priority": "P0",
+      "contract_path": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
+      "contract_section": "§4.2",
+      "decision_id": null,
+      "source_paths": [
+        "marketplace-api/openapi.json",
+        "backend/wrangler.marketplace.jsonc"
+      ],
+      "schema_objects": [
+        "marketplace.app_artifacts"
+      ],
+      "api_operations": [],
+      "route_ids": [],
+      "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
+      "cache_policy": "Public approved projection only; private/pending/quarantined/identity data no-store; verify invalidation",
+      "events": [],
+      "tests": [],
+      "staging_evidence": "not_provided_in_this_snapshot",
+      "owner": "Distribution + Operations",
+      "status": "not_audited",
+      "blockers": "Verify signed URL expiry, range/resume, checksum, rate/abuse controls and revocation against deployed Worker path.",
+      "target_round": "R9",
+      "evidence_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8"
+    },
+    {
+      "capability_id": "G-20",
+      "title": "Artifact and media storage lifecycle",
+      "priority": "P0",
+      "contract_path": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
+      "contract_section": "§4.2",
+      "decision_id": null,
+      "source_paths": [
+        "backend/src/db/marketplace-schema.ts",
+        "backend/wrangler.marketplace.jsonc"
+      ],
+      "schema_objects": [
+        "marketplace.app_artifacts"
+      ],
+      "api_operations": [],
+      "route_ids": [],
+      "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
+      "cache_policy": "Public approved projection only; private/pending/quarantined/identity data no-store; verify invalidation",
+      "events": [],
+      "tests": [],
+      "staging_evidence": "not_provided_in_this_snapshot",
+      "owner": "Release Engineering + Data",
+      "status": "partially_implemented",
+      "blockers": "Artifact metadata schema exists; quarantine/approved R2 separation, lifecycle, retention and recovery are not demonstrated.",
+      "target_round": "R6/R9",
+      "evidence_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8"
+    },
+    {
+      "capability_id": "G-21",
+      "title": "API compatibility and client evolution",
+      "priority": "P0",
+      "contract_path": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
+      "contract_section": "§4.2",
+      "decision_id": null,
+      "source_paths": [
+        "marketplace-api/openapi.json",
+        "marketplace-api/developer-openapi.json",
+        "marketplace-api/scripts/validate-openapi.mjs"
+      ],
+      "schema_objects": [],
+      "api_operations": [
+        "public and private OpenAPI operations"
+      ],
+      "route_ids": [],
+      "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
+      "cache_policy": "Public approved projection only; private/pending/quarantined/identity data no-store; verify invalidation",
+      "events": [],
+      "tests": [
+        "marketplace-api/src/app.test"
+      ],
+      "staging_evidence": "not_provided_in_this_snapshot",
+      "owner": "API Platform + Developer",
+      "status": "partially_implemented",
+      "blockers": "Public/private OpenAPI documents exist but route coverage is narrow; compatibility/deprecation and consumer contract gates require audit.",
+      "target_round": "R3/R6",
+      "evidence_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8"
+    },
+    {
+      "capability_id": "G-22",
+      "title": "Authentication, session and privileged action assurance",
+      "priority": "P0",
+      "contract_path": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
+      "contract_section": "§4.2",
+      "decision_id": null,
+      "source_paths": [
+        "backend/src/marketplace/developer-identity.ts",
+        "backend/src/marketplace/developer-private-app.ts",
+        "backend/src/marketplace-worker.ts"
+      ],
+      "schema_objects": [
+        "canonical_users",
+        "marketplace.developer_memberships"
+      ],
+      "api_operations": [
+        "private developer routes"
+      ],
+      "route_ids": [],
+      "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
+      "cache_policy": "Public approved projection only; private/pending/quarantined/identity data no-store; verify invalidation",
+      "events": [],
+      "tests": [
+        "developer-private-app.test"
+      ],
+      "staging_evidence": "not_provided_in_this_snapshot",
+      "owner": "Identity + Security",
+      "status": "partially_implemented",
+      "blockers": "Canonical session identity resolver and Better Auth boundary are present; staff step-up, revocation propagation and privileged action policy remain unverified.",
+      "target_round": "R3/R7",
+      "evidence_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8"
+    },
+    {
+      "capability_id": "G-23",
+      "title": "Rate limiting and abuse protection",
+      "priority": "P0",
+      "contract_path": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
+      "contract_section": "§4.2",
+      "decision_id": null,
+      "source_paths": [
+        "backend/src/marketplace/ developer-private-app.ts",
+        "backend/src/marketplace-worker.ts"
+      ],
+      "schema_objects": [],
+      "api_operations": [
+        "private developer mutations"
+      ],
+      "route_ids": [],
+      "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
+      "cache_policy": "Public approved projection only; private/pending/quarantined/identity data no-store; verify invalidation",
+      "events": [],
+      "tests": [
+        "developer-private-app.test"
+      ],
+      "staging_evidence": "not_provided_in_this_snapshot",
+      "owner": "Security + Operations",
+      "status": "partially_implemented",
+      "blockers": "Private mutations fail closed without developer rate limiter; route-specific quotas, public search/download protections and alerting need audit.",
+      "target_round": "R7",
+      "evidence_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8"
+    },
+    {
+      "capability_id": "G-24",
+      "title": "Locale negotiation and content fallback",
+      "priority": "P0",
+      "contract_path": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
+      "contract_section": "§4.2",
+      "decision_id": null,
+      "source_paths": [
+        "apps/play-web/src/app/[locale]/layout.tsx",
+        "apps/play-web/src/app/[locale]/apps/[slug]/page.tsx",
+        "docs/PLAY_ROUTE_POLICY_MANIFEST.json"
+      ],
+      "schema_objects": [],
+      "api_operations": [],
+      "route_ids": [],
+      "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
+      "cache_policy": "Public approved projection only; private/pending/quarantined/identity data no-store; verify invalidation",
+      "events": [],
+      "tests": [],
+      "staging_evidence": "not_provided_in_this_snapshot",
+      "owner": "Public Web + Product",
+      "status": "partially_implemented",
+      "blockers": "Current locale set is en/zh-CN and path routing exists; Accept-Language, fallback labeling, RTL and complete canonical/hreflang behavior need verification.",
+      "target_round": "R5",
+      "evidence_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8"
+    },
+    {
+      "capability_id": "G-25",
+      "title": "Accessibility and responsive parity",
+      "priority": "P0",
+      "contract_path": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
+      "contract_section": "§4.2",
+      "decision_id": null,
+      "source_paths": [
+        "apps/play-web/src/app/[locale]",
+        "docs/PLAY_ROUTE_POLICY_MANIFEST.json"
+      ],
+      "schema_objects": [],
+      "api_operations": [],
+      "route_ids": [],
+      "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
+      "cache_policy": "Public approved projection only; private/pending/quarantined/identity data no-store; verify invalidation",
+      "events": [],
+      "tests": [],
+      "staging_evidence": "not_provided_in_this_snapshot",
+      "owner": "UX + Public Web",
+      "status": "not_audited",
+      "blockers": "Requires browser/assistive-technology evidence for keyboard, screen reader, contrast, focus, reduced motion and mobile task parity.",
+      "target_round": "R5/R11",
+      "evidence_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8"
+    },
+    {
+      "capability_id": "G-26",
+      "title": "Operational SLO and incident management",
+      "priority": "P0",
+      "contract_path": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
+      "contract_section": "§4.2",
+      "decision_id": null,
+      "source_paths": [
+        ".github/workflows/deploy-staging.yml",
+        "backend/wrangler.marketplace.jsonc"
+      ],
+      "schema_objects": [],
+      "api_operations": [],
+      "route_ids": [],
+      "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
+      "cache_policy": "Public approved projection only; private/pending/quarantined/identity data no-store; verify invalidation",
+      "events": [],
+      "tests": [],
+      "staging_evidence": "not_provided_in_this_snapshot",
+      "owner": "Operations",
+      "status": "not_audited",
+      "blockers": "No approved numeric SLO/alert ownership/incident evidence attached to this snapshot.",
+      "target_round": "R10",
+      "evidence_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8"
+    },
+    {
+      "capability_id": "G-27",
+      "title": "Backup, restore and disaster recovery",
+      "priority": "P0",
+      "contract_path": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
+      "contract_section": "§4.2",
+      "decision_id": null,
+      "source_paths": [
+        "backend/wrangler.marketplace.jsonc",
+        "marketplace-api/migrations/0001_public_read_projections.sql"
+      ],
+      "schema_objects": [],
+      "api_operations": [],
+      "route_ids": [],
+      "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
+      "cache_policy": "Public approved projection only; private/pending/quarantined/identity data no-store; verify invalidation",
+      "events": [],
+      "tests": [],
+      "staging_evidence": "not_provided_in_this_snapshot",
+      "owner": "Operations + Data + Security",
+      "status": "not_audited",
+      "blockers": "Need Neon/R2 backup scope, RPO/RTO approval, restore drill, projection rebuild and post-restore revocation evidence.",
+      "target_round": "R10/R11",
+      "evidence_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8"
+    },
+    {
+      "capability_id": "G-28",
+      "title": "Queue and scheduled-job reliability",
+      "priority": "P0",
+      "contract_path": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
+      "contract_section": "§4.2",
+      "decision_id": null,
+      "source_paths": [
+        "backend/wrangler.marketplace.jsonc",
+        "marketplace-api/src/worker.ts"
+      ],
+      "schema_objects": [],
+      "api_operations": [],
+      "route_ids": [],
+      "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
+      "cache_policy": "Public approved projection only; private/pending/quarantined/identity data no-store; verify invalidation",
+      "events": [],
+      "tests": [],
+      "staging_evidence": "not_provided_in_this_snapshot",
+      "owner": "Platform + Operations",
+      "status": "not_audited",
+      "blockers": "Need complete Queue producer/consumer inventory and duplicate, retry, poison, replay and dead-letter tests.",
+      "target_round": "R3/R10",
+      "evidence_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8"
+    },
+    {
+      "capability_id": "G-29",
+      "title": "Observability and privacy-safe telemetry",
+      "priority": "P0",
+      "contract_path": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
+      "contract_section": "§4.2",
+      "decision_id": null,
+      "source_paths": [
+        "backend/wrangler.marketplace.jsonc",
+        "marketplace-api/wrangler.jsonc",
+        "backend/src/marketplace-worker.ts"
+      ],
+      "schema_objects": [],
+      "api_operations": [],
+      "route_ids": [],
+      "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
+      "cache_policy": "Public approved projection only; private/pending/quarantined/identity data no-store; verify invalidation",
+      "events": [],
+      "tests": [],
+      "staging_evidence": "not_provided_in_this_snapshot",
+      "owner": "Operations + Privacy",
+      "status": "partially_implemented",
+      "blockers": "Marketplace Worker observability/traces are configured; redaction, metric coverage, retention and audit/telemetry separation unverified.",
+      "target_round": "R3/R10",
+      "evidence_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8"
+    },
+    {
+      "capability_id": "G-30",
+      "title": "Admin break-glass and emergency recovery",
+      "priority": "P0",
+      "contract_path": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
+      "contract_section": "§4.2",
+      "decision_id": null,
+      "source_paths": [
+        "docs/PLAY_ADMIN_OPERATIONS_CONTRACT.md"
+      ],
+      "schema_objects": [],
+      "api_operations": [],
+      "route_ids": [],
+      "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
+      "cache_policy": "Public approved projection only; private/pending/quarantined/identity data no-store; verify invalidation",
+      "events": [],
+      "tests": [],
+      "staging_evidence": "not_provided_in_this_snapshot",
+      "owner": "Admin + Security",
+      "status": "not_audited",
+      "blockers": "Time-bound elevation, reason/ticket, approval, alert, expiry and retrospective audit require explicit source and Staging evidence.",
+      "target_round": "R7/R10",
+      "evidence_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8"
+    },
+    {
+      "capability_id": "G-31",
+      "title": "Search/catalogue quality and failure behavior",
+      "priority": "P0",
+      "contract_path": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
+      "contract_section": "§4.2",
+      "decision_id": null,
+      "source_paths": [
+        "apps/play-web/src/app/[locale]/search/page.tsx",
+        "marketplace-api/openapi.json"
+      ],
+      "schema_objects": [],
+      "api_operations": [],
+      "route_ids": [
+        "home",
+        "category-index",
+        "app-detail",
+        "search-results"
+      ],
+      "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
+      "cache_policy": "Public approved projection only; private/pending/quarantined/identity data no-store; verify invalidation",
+      "events": [],
+      "tests": [
+        "marketplace-api/src/app.test"
+      ],
+      "staging_evidence": "not_provided_in_this_snapshot",
+      "owner": "Discovery",
+      "status": "implementation_missing",
+      "blockers": "Search page renders a GET form but does not consume q or call search API; public OpenAPI lacks search operation in inspected spec.",
+      "target_round": "R5",
+      "evidence_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8"
+    },
+    {
+      "capability_id": "G-32",
+      "title": "Review integrity and user-generated content",
+      "priority": "P0",
+      "contract_path": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
+      "contract_section": "§4.2",
+      "decision_id": null,
+      "source_paths": [
+        "marketplace-api/src/app.ts",
+        "marketplace-api/src/cursor.ts",
+        "backend/src/db/marketplace-schema.ts"
+      ],
+      "schema_objects": [
+        "marketplace.app_reviews",
+        "marketplace.app_review_revisions"
+      ],
+      "api_operations": [
+        "getPublicAppReviews"
+      ],
+      "route_ids": [],
+      "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
+      "cache_policy": "Public approved projection only; private/pending/quarantined/identity data no-store; verify invalidation",
+      "events": [],
+      "tests": [
+        "cursor.test",
+        "app.test"
+      ],
+      "staging_evidence": "not_provided_in_this_snapshot",
+      "owner": "Reviews + Admin",
+      "status": "partially_implemented",
+      "blockers": "Public read supports bounded review pages and moderation-related schema exists; user submission, helpful vote, report, manipulation and appeals require audit.",
+      "target_round": "R8",
+      "evidence_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8"
+    },
+    {
+      "capability_id": "G-33",
+      "title": "Notification delivery and user preferences",
+      "priority": "P0",
+      "contract_path": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
+      "contract_section": "§4.2",
+      "decision_id": null,
+      "source_paths": [
+        "backend/src/marketplace/developer-invitation-email.ts",
+        "backend/src/services/marketplace-developers.ts"
+      ],
+      "schema_objects": [
+        "marketplace.developer_invitations"
+      ],
+      "api_operations": [
+        "developer invitation delivery"
+      ],
+      "route_ids": [],
+      "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
+      "cache_policy": "Public approved projection only; private/pending/quarantined/identity data no-store; verify invalidation",
+      "events": [],
+      "tests": [
+        "developer-invitation-email.test"
+      ],
+      "staging_evidence": "not_provided_in_this_snapshot",
+      "owner": "Notifications + Privacy",
+      "status": "partially_implemented",
+      "blockers": "Developer invitation email delivery exists; user notification preferences, consent, dedupe, retries and delivery audit need audit.",
+      "target_round": "R8/R10",
+      "evidence_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8"
+    },
+    {
+      "capability_id": "G-34",
+      "title": "Analytics integrity and metric definitions",
+      "priority": "P1",
+      "contract_path": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
+      "contract_section": "§4.2",
+      "decision_id": null,
+      "source_paths": [
+        "docs/PLAY_ANALYTICS_GROWTH_CONTRACT.md"
+      ],
+      "schema_objects": [],
+      "api_operations": [],
+      "route_ids": [],
+      "auth_policy": "As defined by owning analytics/privacy contract",
+      "cache_policy": "Per analytics/privacy contract; no shared cache for personal data",
+      "events": [],
+      "tests": [],
+      "staging_evidence": "not_provided_in_this_snapshot",
+      "owner": "Analytics + Privacy",
+      "status": "not_audited",
+      "blockers": "Need source-of-truth event definitions, dedupe, bot filtering, attribution and export permission audit.",
+      "target_round": "R10",
+      "evidence_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8"
+    },
+    {
+      "capability_id": "G-35",
+      "title": "Legal distribution and IP authorization",
+      "priority": "P0",
+      "contract_path": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
+      "contract_section": "§4.2",
+      "decision_id": null,
+      "source_paths": [
+        "docs/PLAY_SECURITY_TRUST_CONTRACT.md",
+        "backend/src/db/marketplace-schema.ts"
+      ],
+      "schema_objects": [],
+      "api_operations": [],
+      "route_ids": [],
+      "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
+      "cache_policy": "Public approved projection only; private/pending/quarantined/identity data no-store; verify invalidation",
+      "events": [],
+      "tests": [],
+      "staging_evidence": "not_provided_in_this_snapshot",
+      "owner": "Trust + Legal Operations",
+      "status": "not_audited",
+      "blockers": "Publisher verification must remain distinct from rights-holder authorization; territory/platform/term/renewal/revocation evidence needs audit.",
+      "target_round": "R6/R9",
+      "evidence_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8"
+    },
+    {
+      "capability_id": "G-36",
+      "title": "Public SEO and route completeness",
+      "priority": "P0",
+      "contract_path": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
+      "contract_section": "§4.2",
+      "decision_id": null,
+      "source_paths": [
+        "apps/play-web/src/app/[locale]/apps/[slug]/page.tsx",
+        "apps/play-web/src/app/sitemap.ts",
+        "apps/play-web/src/app/robots.ts",
+        "docs/PLAY_ROUTE_POLICY_MANIFEST.json"
+      ],
+      "schema_objects": [],
+      "api_operations": [],
+      "route_ids": [
+        "app-detail",
+        "app-reviews",
+        "developer-profile"
+      ],
+      "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
+      "cache_policy": "Public approved projection only; private/pending/quarantined/identity data no-store; verify invalidation",
+      "events": [],
+      "tests": [],
+      "staging_evidence": "not_provided_in_this_snapshot",
+      "owner": "Discovery + Public Read",
+      "status": "partially_implemented",
+      "blockers": "App detail metadata and localized canonical/hreflang exist; dynamic sitemap and route completeness, 404/410/503 distinctions need runtime proof.",
+      "target_round": "R5/R11",
+      "evidence_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8"
+    },
+    {
+      "capability_id": "G-37",
+      "title": "Staging-to-Production release governance",
+      "priority": "P0",
+      "contract_path": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
+      "contract_section": "§4.2",
+      "decision_id": null,
+      "source_paths": [
+        ".github/workflows/deploy-staging.yml",
+        "backend/wrangler.marketplace.jsonc",
+        "marketplace-api/wrangler.jsonc"
+      ],
+      "schema_objects": [],
+      "api_operations": [],
+      "route_ids": [],
+      "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
+      "cache_policy": "Public approved projection only; private/pending/quarantined/identity data no-store; verify invalidation",
+      "events": [],
+      "tests": [],
+      "staging_evidence": "not_provided_in_this_snapshot",
+      "owner": "Release Engineering",
+      "status": "partially_implemented",
+      "blockers": "Staging deployment workflow and named staging Worker config exist; approval, isolation, canary, rollback and Production promotion proof not established.",
+      "target_round": "R3/R12",
+      "evidence_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8"
+    },
+    {
+      "capability_id": "G-38",
+      "title": "Dependency and supply-chain security",
+      "priority": "P0",
+      "contract_path": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
+      "contract_section": "§4.2",
+      "decision_id": null,
+      "source_paths": [
+        ".github/workflows/backend-ci.yml",
+        ".github/workflows/app-ci.yml"
+      ],
+      "schema_objects": [],
+      "api_operations": [],
+      "route_ids": [],
+      "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
+      "cache_policy": "Public approved projection only; private/pending/quarantined/identity data no-store; verify invalidation",
+      "events": [],
+      "tests": [],
+      "staging_evidence": "not_provided_in_this_snapshot",
+      "owner": "Security + Release Engineering",
+      "status": "not_audited",
+      "blockers": "Need lockfile, dependency policy, SBOM/provenance, vulnerability triage and artifact signing evidence.",
+      "target_round": "R11",
+      "evidence_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8"
+    },
+    {
+      "capability_id": "G-39",
+      "title": "Third-party integration boundaries",
+      "priority": "P0",
+      "contract_path": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
+      "contract_section": "§4.2",
+      "decision_id": null,
+      "source_paths": [
+        "backend/src/marketplace/developer-invitation-email.ts",
+        "backend/wrangler.marketplace.jsonc"
+      ],
+      "schema_objects": [],
+      "api_operations": [],
+      "route_ids": [],
+      "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
+      "cache_policy": "Public approved projection only; private/pending/quarantined/identity data no-store; verify invalidation",
+      "events": [],
+      "tests": [],
+      "staging_evidence": "not_provided_in_this_snapshot",
+      "owner": "Architecture + Security",
+      "status": "not_audited",
+      "blockers": "Need provider inventory, data-processing review, outage behavior, credential rotation, exit strategy and approval evidence.",
+      "target_round": "R3/R10",
+      "evidence_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8"
+    },
+    {
+      "capability_id": "G-40",
+      "title": "Cost and capacity guardrails",
+      "priority": "P0",
+      "contract_path": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
+      "contract_section": "§4.2",
+      "decision_id": null,
+      "source_paths": [
+        "backend/wrangler.marketplace.jsonc",
+        "marketplace-api/wrangler.jsonc"
+      ],
+      "schema_objects": [],
+      "api_operations": [],
+      "route_ids": [],
+      "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
+      "cache_policy": "Public approved projection only; private/pending/quarantined/identity data no-store; verify invalidation",
+      "events": [],
+      "tests": [],
+      "staging_evidence": "not_provided_in_this_snapshot",
+      "owner": "Operations + Architecture",
+      "status": "not_audited",
+      "blockers": "Need measured Neon/R2/Worker/Queue/CDN/scanner workload budgets and alert thresholds; no cost guarantee inferred.",
+      "target_round": "R10/R11",
+      "evidence_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8"
+    }
+  ],
+  "reverse_source_inventory": [
+    {
+      "source_surface": "backend/src/marketplace-worker.ts",
+      "contract_capabilities": [
+        "G-01",
+        "G-02",
+        "G-03",
+        "G-05",
+        "G-06",
+        "G-14",
+        "G-22",
+        "G-23"
+      ],
+      "note": "Private developer Worker entry point; inspect exact route mounts before assigning implementation credit."
+    },
+    {
+      "source_surface": "backend/src/marketplace/developer-private-app.ts",
+      "contract_capabilities": [
+        "G-01",
+        "G-14",
+        "G-22",
+        "G-23"
+      ],
+      "note": "Private developer API boundary."
+    },
+    {
+      "source_surface": "backend/src/services/marketplace-developers.ts",
+      "contract_capabilities": [
+        "G-13",
+        "G-14",
+        "G-16",
+        "G-33"
+      ],
+      "note": "Publisher organization, membership, invitations and ownership service."
+    },
+    {
+      "source_surface": "backend/src/services/marketplace-apps.ts",
+      "contract_capabilities": [
+        "G-01",
+        "G-04",
+        "G-10",
+        "G-11",
+        "G-16"
+      ],
+      "note": "Draft app/localization domain service."
+    },
+    {
+      "source_surface": "backend/src/db/marketplace-schema.ts",
+      "contract_capabilities": [
+        "G-04",
+        "G-05",
+        "G-10",
+        "G-13",
+        "G-14",
+        "G-15",
+        "G-16",
+        "G-17",
+        "G-18",
+        "G-19",
+        "G-20",
+        "G-22",
+        "G-32",
+        "G-35"
+      ],
+      "note": "Transactional marketplace source schema; table presence is not workflow proof."
+    },
+    {
+      "source_surface": "marketplace-api/openapi.json",
+      "contract_capabilities": [
+        "G-07",
+        "G-08",
+        "G-09",
+        "G-12",
+        "G-19",
+        "G-21",
+        "G-31",
+        "G-32"
+      ],
+      "note": "Public API contract; currently narrow route surface in inspected document."
+    },
+    {
+      "source_surface": "marketplace-api/developer-openapi.json",
+      "contract_capabilities": [
+        "G-01",
+        "G-13",
+        "G-14",
+        "G-16",
+        "G-21"
+      ],
+      "note": "Private developer API contract."
+    },
+    {
+      "source_surface": "marketplace-api/src/projection-projector.ts",
+      "contract_capabilities": [
+        "G-07",
+        "G-08",
+        "G-15",
+        "G-20"
+      ],
+      "note": "Projection abstraction; source transaction wiring and live adapter require separate evidence."
+    },
+    {
+      "source_surface": "apps/play-web/src/app/[locale]",
+      "contract_capabilities": [
+        "G-09",
+        "G-12",
+        "G-24",
+        "G-25",
+        "G-31",
+        "G-36"
+      ],
+      "note": "Current consumer Web route tree: home, search, categories, app detail and reviews."
+    },
+    {
+      "source_surface": "backend/wrangler.marketplace.jsonc",
+      "contract_capabilities": [
+        "G-05",
+        "G-08",
+        "G-19",
+        "G-20",
+        "G-26",
+        "G-27",
+        "G-28",
+        "G-29",
+        "G-37",
+        "G-39",
+        "G-40"
+      ],
+      "note": "Marketplace private Worker config; declared bindings/config are not proof of provisioned runtime resources."
+    },
+    {
+      "source_surface": ".github/workflows",
+      "contract_capabilities": [
+        "G-26",
+        "G-37",
+        "G-38"
+      ],
+      "note": "CI/deployment workflow definitions; workflow existence is not deployment acceptance."
+    }
+  ],
+  "next_audit_actions": [
+    "Complete all-repository route/service/schema/event/Worker/binding/test search for every not_audited capability.",
+    "Parse docs/PLAY_ROUTE_POLICY_MANIFEST.json and compare each declared route with the actual Next.js route tree and API dependency.",
+    "Attach exact test names and latest CI run IDs per capability; distinguish fixture tests from real workflow tests.",
+    "Audit Staging deployment, Neon role/schema, R2/Queue bindings and runtime environment without provisioning or migrating.",
+    "Resolve Product/Security/Legal/Operations decisions before implementation; do not turn this register into authorization for runtime work."
+  ]
+}

@@ -258,9 +258,11 @@ export async function submitMarketplaceListing(db: Database, input: {
 
     const [prior] = await tx.select({
       id: appListingSubmissions.id,
+      appId: appListingSubmissions.appId,
       submissionNumber: appListingSubmissions.submissionNumber,
       status: appListingSubmissions.status,
       snapshotChecksum: appListingSubmissions.snapshotChecksum,
+      revisionCount: appListingSubmissions.revisionCount,
       submittedAt: appListingSubmissions.submittedAt
     }).from(appListingSubmissions).where(and(
       eq(appListingSubmissions.appId, app.id),

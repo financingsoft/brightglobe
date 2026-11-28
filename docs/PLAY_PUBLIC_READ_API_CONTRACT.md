@@ -149,3 +149,110 @@ Do not reveal whether a hidden/draft/rejected resource exists.
 - Verify Neon scale-to-zero behavior and stale cache behavior during origin sleep/outage.
 
 This document does not authorize a Neon migration, Staging migration, Worker deployment, DNS change, R2 public access change or Production action.
+
+
+---
+
+## 8. Public listing completeness and web-consumption gaps — proposed amendment
+
+**Status:** Proposed contract clarification · Product, Security and Engineering review required  
+**Purpose:** Convert already-approved Master Contract disclosure, distribution and discovery requirements into explicit public projection and web acceptance rules. This section does not authorize new runtime routes, schema migrations, download infrastructure or production deployment.
+
+### 8.1 Public trust and safety disclosures
+
+The Master Contract requires published listings to expose applicable content rating, privacy/data-safety disclosures, supported platforms, OS/device requirements, distribution region and eligibility. The current public detail example and \`PublicAppDetail\` consumer type omit several of these fields.
+
+The inspected source schema already has:
+- \`app_listing_revisions.content_rating\`;
+- \`app_listing_revisions.privacy_disclosure\`;
+- \`app_listing_platform_targets.region_allowlist\`;
+- platform, minimum/maximum OS, architecture and availability status.
+
+Before calling the public detail contract complete, define and test an allowlisted projection for:
+- content/age rating and rating jurisdiction or scheme;
+- user-facing privacy/data-safety summary and permission disclosures, excluding private evidence and internal reviewer notes;
+- published app locales/languages, distinct from the requested UI locale;
+- platform compatibility, architecture and OS range;
+- region eligibility/availability, including the meaning of unavailable, planned and region-limited.
+
+Do not expose raw internal JSONB or unrestricted region allowlists. The projection builder must validate and normalize values and publish only fields intended for public display. If a required disclosure is absent, the web page must show an explicit unavailable/not-provided state or block publication according to policy; it must not silently imply that no permissions or data collection exist.
+
+### 8.2 Publisher verification scope must not overstate app trust
+
+A single \`publisher.verificationStatus\` boolean-like value is insufficient to communicate what was verified. The Developer Platform Contract states that verifying an account does not automatically verify ownership of every submitted app.
+
+The public projection and UI must distinguish, where applicable:
+- publisher identity/legal-entity verification;
+- publisher authorization to distribute this specific app/IP;
+- package identity and signer/provenance validation;
+- artifact security scan result and independent release approval.
+
+These are separate trust facts. A verified publisher badge must not imply that every app, package or release is verified. Define a minimal public-safe \`verificationScope\`/trust-summary vocabulary and wording before rendering a badge. Never expose identity documents, private evidence, reviewer notes or scanner internals.
+
+### 8.3 Distribution selection and authorization behavior
+
+The current web detail implementation chooses the first distribution link across all latest versions and renders it as one generic external link. That behavior is not an acceptable cross-platform distribution contract.
+
+The public projection and web page must:
+- group available distribution choices by platform and version;
+- distinguish official store, verified publisher destination and Globe-hosted verified APK;
+- show compatibility and region eligibility before presenting an action;
+- never choose a source by array order or silently hide other valid platforms;
+- never render a hosted artifact as a permanent public URL;
+- route Globe-hosted APK actions through a separately specified, live authorization endpoint that checks current release/artifact approval, user/request policy, region eligibility and takedown/revocation state before issuing a short-lived object-specific URL;
+- show a safe unavailable state when no eligible source exists for the selected platform/region.
+
+The exact download-authorization request/response, anonymous versus authenticated policy, rate limits, audit event, URL expiry, range/resume behavior and revocation semantics must be defined in the distribution API contract before implementation. Public app detail projections must contain no R2 object key, private object version, long-lived signed URL or reusable download token.
+
+### 8.4 Version history completeness
+
+The current detail response contains \`latestVersions\`, while the Master and Discovery contracts require version/release history. Define whether V1 exposes a bounded history in the detail response or a separate cursor-paginated public endpoint.
+
+Whichever shape is approved must:
+- include only approved, publicly released versions;
+- preserve platform and release-track distinctions without exposing internal/beta-only tracks;
+- include version name/code only where safe, release date, notes, compatibility and public distribution availability;
+- exclude draft, scanning, rejected, withdrawn and security-revoked artifacts;
+- use deterministic ordering and bounded pagination;
+- update cache tags on release activation, withdrawal and takedown.
+
+Do not label a latest-version summary as complete version history.
+
+### 8.5 Web rendering and failure semantics
+
+The web data helper must preserve the distinction between:
+- confirmed public 404 (unknown, unpublished or non-public resource);
+- upstream 5xx/timeout/network failure;
+- missing or invalid API origin/configuration;
+- invalid JSON/schema version or malformed projection.
+
+Only a confirmed public 404 may become a not-found page. Temporary upstream failure must render a retryable service-unavailable state and must not be converted into a false SEO 404 or cached as a permanent absence. Configuration details and private upstream responses must never be shown to visitors.
+
+For reviews, the web route must expose the public API's cursor pagination with an accessible load-more/page-navigation interaction, preserve locale and app scope in the cursor flow, and keep paginated review URLs noindex unless separately approved. The app detail page must either render a bounded selection of actual published review excerpts from the approved projection or remove any presentation that implies reviews are shown there.
+
+### 8.6 Explicit public-page acceptance cases
+
+Add automated and Staging acceptance for:
+- a verified publisher whose specific app authorization is not verified;
+- an approved app with no eligible download source for the visitor's platform/region;
+- an app with multiple platforms and multiple distribution choices;
+- a Globe-hosted APK before and after takedown, including expired and replayed authorization;
+- missing content-rating/privacy disclosure and region-limited availability;
+- app with multiple published locales and a visitor selecting another UI locale;
+- app with multiple historical releases and one withdrawn version;
+- a genuine 404 versus API outage versus invalid projection;
+- reviews with more than one page, empty reviews and a temporary API failure.
+
+These tests validate public-safe presentation and state mapping; they do not replace the security, release, legal or Staging gates in the Master Contract.
+
+### 8.7 Findings classification
+
+The following are source-audit observations, not claims that the whole repository lacks these capabilities:
+- \`PublicAppDetail\` and the public detail contract example omit content-rating/privacy-disclosure and explicit region/language availability fields even though source-schema and Master Contract requirements exist.
+- The detail page currently renders a single distribution action by taking the first eligible link, rather than selecting by platform/region.
+- The publisher badge does not display a verification scope and can be misread as app/package approval.
+- The current public detail response provides \`latestVersions\`; a complete version-history API/UI contract is not specified here.
+- The web API helper collapses non-404 failures and invalid configuration into \`null\`, which the detail route treats as not-found.
+- The reviews page fetches one page but does not expose its returned cursor.
+
+No runtime implementation or migration is authorized by this amendment.

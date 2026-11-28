@@ -25,7 +25,7 @@ CREATE TABLE marketplace.app_listing_submissions (
   CONSTRAINT app_listing_submissions_status_check CHECK (status IN ('submitted','in_review','changes_requested','approved','rejected','withdrawn')),
   CONSTRAINT app_listing_submissions_checksum_check CHECK (snapshot_checksum ~ '^[a-f0-9]{64}$'),
   CONSTRAINT app_listing_submissions_revision_count_check CHECK (revision_count BETWEEN 1 AND 8),
-  CONSTRAINT app_listing_submissions_snapshot_shape_check CHECK (jsonb_typeof(snapshot->'revisions') = 'array' AND jsonb_array_length(snapshot->'revisions') = revision_count),
+  CONSTRAINT app_listing_submissions_snapshot_shape_check CHECK (jsonb_typeof(snapshot) = 'object' AND snapshot ? 'revisions' AND jsonb_typeof(snapshot->'revisions') = 'array' AND jsonb_array_length(snapshot->'revisions') = revision_count),
   CONSTRAINT app_listing_submissions_idempotency_check CHECK (length(btrim(idempotency_key)) BETWEEN 16 AND 128),
   CONSTRAINT app_listing_submissions_app_number_uidx UNIQUE (app_id, submission_number),
   CONSTRAINT app_listing_submissions_app_idempotency_uidx UNIQUE (app_id, idempotency_key)

@@ -16,7 +16,11 @@ BEGIN
      OR has_table_privilege(v_role, 'marketplace.app_listing_submission_revisions', 'DELETE') THEN
     RAISE EXCEPTION 'submission revision membership must be immutable to developer role';
   END IF;
-  IF NOT has_column_privilege(v_role, 'marketplace.apps', 'slug', 'UPDATE')
+  IF NOT has_table_privilege(v_role, 'marketplace.apps', 'SELECT')
+     OR NOT has_column_privilege(v_role, 'marketplace.apps', 'id', 'INSERT')
+     OR NOT has_table_privilege(v_role, 'marketplace.app_listing_revisions', 'SELECT')
+     OR NOT has_column_privilege(v_role, 'marketplace.app_listing_revisions', 'id', 'INSERT')
+     OR NOT has_column_privilege(v_role, 'marketplace.apps', 'slug', 'UPDATE')
      OR NOT has_column_privilege(v_role, 'marketplace.apps', 'aggregate_version', 'UPDATE')
      OR has_column_privilege(v_role, 'marketplace.apps', 'status', 'UPDATE') THEN
     RAISE EXCEPTION 'developer role app updates must exclude app lifecycle state';

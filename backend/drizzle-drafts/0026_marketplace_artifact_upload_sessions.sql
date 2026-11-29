@@ -62,6 +62,8 @@ DECLARE
   v_platform varchar(24);
   v_app_id uuid;
   v_app_developer_id uuid;
+  v_developer_status varchar(24);
+  v_verification_status varchar(24);
   v_version_status varchar(20);
 BEGIN
   IF NEW.status <> 'uploading' OR NEW.object_etag IS NOT NULL
@@ -70,15 +72,18 @@ BEGIN
       USING ERRCODE = '23514';
   END IF;
 
-  SELECT v.platform, v.app_id, a.developer_id, v.status
-    INTO v_platform, v_app_id, v_app_developer_id, v_version_status
+  SELECT v.platform, v.app_id, a.developer_id, v.status, d.status, d.verification_status
+    INTO v_platform, v_app_id, v_app_developer_id, v_version_status, v_developer_status, v_verification_status
     FROM marketplace.app_versions v
     JOIN marketplace.apps a ON a.id = v.app_id
+    JOIN marketplace.developers d ON d.id = a.developer_id
     WHERE v.id = NEW.app_version_id;
 
   IF NOT FOUND OR v_platform IS DISTINCT FROM 'android'
      OR v_app_developer_id IS DISTINCT FROM NEW.developer_id
-     OR v_version_status IS DISTINCT FROM 'draft' THEN
+     OR v_version_status IS DISTINCT FROM 'draft'
+     OR v_developer_status IS DISTINCT FROM 'active'
+     OR v_verification_status IS DISTINCT FROM 'verified' THEN
     RAISE EXCEPTION 'artifact intake requires a draft Android version belonging to the selected publisher'
       USING ERRCODE = '23514';
   END IF;
@@ -140,8 +145,10 @@ BEGIN
   END IF;
   IF NOT EXISTS (
     SELECT 1 FROM marketplace.apps a
+    JOIN marketplace.developers d ON d.id = a.developer_id
     JOIN marketplace.developer_memberships m ON m.developer_id = a.developer_id
     WHERE a.id = NEW.app_id AND a.status IN ('draft','published')
+      AND d.status = 'active' AND d.verification_status = 'verified'
       AND m.canonical_user_id = NEW.created_by_canonical_user_id
       AND m.status = 'active' AND m.role IN ('owner','admin','release_manager')
   ) THEN

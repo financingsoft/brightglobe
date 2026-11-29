@@ -390,3 +390,8 @@ A comprehensive field and capability audit baseline is now recorded in `docs/con
 **Stage acceptance remains blocked** until concrete source mapping (schema property, API operation/DTO, UI route/form, validation/permission, test) is documented for each required field and all P0 gaps are implemented or explicitly deferred with a decision record. PC/mobile parity must be evidenced with round-trip/browser tests. Vendor differences must be mapped rather than incorrectly treated as identical requirements. Official Apple/Google reference URLs are recorded in the audit baseline.
 
 This baseline does not authorize Neon migrations, cloud provisioning, Worker deployment, DNS, R2/Queue binding changes, secrets, signing, or Production operations. It does not authorize PR merging.
+
+
+## 9. Source inspection gap evidence
+
+The inspected source mapping and concrete gaps are tracked in `docs/contracts/GLOBE_PLAY_V1_CANONICAL_FIELD_SOURCE_MAP.md`. This snapshot explicitly marks partial and unverified source status, separating code presence from end-to-end completion. The next implementation stage must close the hard gaps listed there and produce cross-layer evidence. It is not an accepted field-complete state.

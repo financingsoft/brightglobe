@@ -446,6 +446,16 @@ type AppDetail = {
   id: string; developerId: string; slug: string; appType: "app" | "game"; status: string;
   slugLockedAt: string | null; createdAt: string; updatedAt: string; localizations: AppLocalization[];
 };
+type AppVersion = {
+  id: string; platform: string; versionName: string; packageIdentifier: string | null; versionCode: string | null;
+  status: string; createdAt: string; updatedAt: string;
+};
+type UploadedArtifactPart = { partNumber: number; etag: string; sizeBytes: number };
+type ArtifactUploadSession = {
+  id: string; status: string; originalFileName: string; expectedSizeBytes: number;
+  claimedSha256: string | null; uploadedSizeBytes: number | null;
+  expiresAt: string; completedAt: string | null; createdAt: string;
+};
 const appPlatforms: AppPlatform[] = ["android", "ios", "web", "windows", "macos", "linux"];
 
 async function loadCategories(developerId: string, locale: string) {
@@ -599,12 +609,26 @@ export function EditAppForm({ developerId, appId }: { developerId: string; appId
   const [name, setName] = useState(""); const [tagline, setTagline] = useState(""); const [description, setDescription] = useState("");
   const [websiteUrl, setWebsiteUrl] = useState(""); const [privacyPolicyUrl, setPrivacyPolicyUrl] = useState(""); const [supportUrl, setSupportUrl] = useState("");
   const [platforms, setPlatforms] = useState<AppPlatform[]>([]); const [categoryIds, setCategoryIds] = useState<string[]>([]);
+  const [versions, setVersions] = useState<AppVersion[]>([]);
+  const [selectedVersionId, setSelectedVersionId] = useState("");
+  const [uploads, setUploads] = useState<ArtifactUploadSession[]>([]);
+  const [versionName, setVersionName] = useState("");
+  const [packageIdentifier, setPackageIdentifier] = useState("");
+  const [versionCode, setVersionCode] = useState("");
+  const [releaseNotes, setReleaseNotes] = useState("");
+  const [artifactFile, setArtifactFile] = useState<File | null>(null);
+  const [uploadProgress, setUploadProgress] = useState("");
   const [busy, setBusy] = useState(false); const [loading, setLoading] = useState(true); const [error, setError] = useState(""); const [notice, setNotice] = useState("");
   async function load() {
     setLoading(true); setError("");
     try {
-      const detail = await developerApi<AppDetail>("/developers/" + encodeURIComponent(developerId) + "/apps/" + encodeURIComponent(appId));
-      setApp(detail); setSlug(detail.slug);
+      const [detail, versionRows] = await Promise.all([
+        developerApi<AppDetail>("/developers/" + encodeURIComponent(developerId) + "/apps/" + encodeURIComponent(appId)),
+        developerApi<AppVersion[]>("/developers/" + encodeURIComponent(developerId) + "/apps/" + encodeURIComponent(appId) + "/versions")
+      ]);
+      setApp(detail); setSlug(detail.slug); setVersions(versionRows);
+      setPackageIdentifier(versionRows.find((item) => item.packageIdentifier)?.packageIdentifier ?? "");
+      setSelectedVersionId((current) => versionRows.some((item) => item.id === current) ? current : versionRows[0]?.id ?? "");
       const chosen = detail.localizations.find((item) => item.locale === selectedLocale) ?? detail.localizations[0];
       if (chosen) {
         setSelectedLocale(chosen.locale); setName(chosen.name); setTagline(chosen.tagline ?? ""); setDescription(chosen.description);
@@ -636,6 +660,100 @@ export function EditAppForm({ developerId, appId }: { developerId: string; appId
     } catch (caught) { setError(friendlyError(caught)); }
     finally { setBusy(false); }
   }
+  async function createVersion(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setBusy(true); setError(""); setNotice("");
+    try {
+      const created = await developerApi<AppVersion>("/developers/" + encodeURIComponent(developerId) + "/apps/" + encodeURIComponent(appId) + "/versions", {
+        method: "POST", body: JSON.stringify({ versionName, packageIdentifier, versionCode, releaseNotes: releaseNotes || null })
+      });
+      setVersionName(""); setVersionCode(""); setReleaseNotes("");
+      const next = await developerApi<AppVersion[]>("/developers/" + encodeURIComponent(developerId) + "/apps/" + encodeURIComponent(appId) + "/versions");
+      setVersions(next); setSelectedVersionId(created.id);
+      setNotice(tx(locale, "Android version created. Upload its APK to private quarantine.", "Android 版本已创建。请将 APK 上传到私有隔离区。"));
+    } catch (caught) { setError(friendlyError(caught)); }
+    finally { setBusy(false); }
+  }
+
+  async function loadUploads(versionId: string) {
+    if (!versionId) { setUploads([]); return; }
+    try {
+      const rows = await developerApi<ArtifactUploadSession[]>("/developers/" + encodeURIComponent(developerId) + "/apps/" + encodeURIComponent(appId) + "/versions/" + encodeURIComponent(versionId) + "/artifact-uploads");
+      setUploads(rows);
+    } catch (caught) { setError(friendlyError(caught)); }
+  }
+
+  useEffect(() => {
+    if (!session?.user?.id || !selectedVersionId) { setUploads([]); return; }
+    let active = true;
+    const path = "/developers/" + encodeURIComponent(developerId) + "/apps/" + encodeURIComponent(appId) + "/versions/" + encodeURIComponent(selectedVersionId) + "/artifact-uploads";
+    void developerApi<ArtifactUploadSession[]>(path).then((rows) => {
+      if (active) setUploads(rows);
+    }).catch((caught) => {
+      if (active) setError(friendlyError(caught));
+    });
+    return () => { active = false; };
+  }, [session?.user?.id, developerId, appId, selectedVersionId]);
+
+  async function abortUpload(uploadId: string) {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const versionPath = "/developers/" + encodeURIComponent(developerId) + "/apps/" + encodeURIComponent(appId) + "/versions/" + encodeURIComponent(selectedVersionId);
+      await developerApi(versionPath + "/artifact-uploads/" + encodeURIComponent(uploadId) + "/abort", {
+        method: "POST", body: JSON.stringify({})
+      });
+      setNotice(tx(locale, "The incomplete upload was aborted.", "未完成的上传已中止。"));
+      await loadUploads(selectedVersionId);
+    } catch (caught) { setError(friendlyError(caught)); }
+    finally { setBusy(false); }
+  }
+
+  async function uploadApk(file: File, existingUploadId?: string) {
+    if (!selectedVersionId) { setError(tx(locale, "Create or select an Android version first.", "请先创建或选择 Android 版本。")); return; }
+    if (!file.name.toLowerCase().endsWith(".apk") || file.size < 1 || file.size > 2 * 1024 * 1024 * 1024) {
+      setError(tx(locale, "Choose an APK file no larger than 2 GiB.", "请选择不超过 2 GiB 的 APK 文件。")); return;
+    }
+    setBusy(true); setError(""); setNotice(""); setUploadProgress("");
+    const versionPath = "/developers/" + encodeURIComponent(developerId) + "/apps/" + encodeURIComponent(appId) + "/versions/" + encodeURIComponent(selectedVersionId);
+    try {
+      let upload: { id: string; status: string; expectedPartCount: number; partSizeBytes: number; expectedSizeBytes: number; uploadedParts: UploadedArtifactPart[] };
+      if (existingUploadId) {
+        upload = await developerApi<typeof upload>(versionPath + "/artifact-uploads/" + encodeURIComponent(existingUploadId));
+        if (upload.status !== "uploading" || upload.expectedSizeBytes !== file.size) {
+          throw new Error("The selected file does not match this resumable upload session.");
+        }
+      } else {
+        upload = await developerApi<typeof upload>(versionPath + "/artifact-uploads", {
+          method: "POST",
+          headers: { "Idempotency-Key": crypto.randomUUID() },
+          body: JSON.stringify({ fileName: file.name, sizeBytes: file.size, contentType: "application/vnd.android.package-archive" })
+        });
+      }
+      const parts: Array<{ partNumber: number; etag: string }> = upload.uploadedParts.map(({ partNumber, etag }) => ({ partNumber, etag }));
+      const uploadedPartNumbers = new Set(parts.map((part) => part.partNumber));
+      for (let partNumber = 1; partNumber <= upload.expectedPartCount; partNumber += 1) {
+        if (uploadedPartNumbers.has(partNumber)) continue;
+        const start = (partNumber - 1) * upload.partSizeBytes;
+        const chunk = file.slice(start, Math.min(file.size, start + upload.partSizeBytes));
+        const part = await developerApi<{ partNumber: number; etag: string }>(
+          versionPath + "/artifact-uploads/" + encodeURIComponent(upload.id) + "/parts/" + partNumber,
+          { method: "PUT", body: chunk, headers: { "Content-Type": "application/octet-stream" } }
+        );
+        parts.push(part);
+        setUploadProgress(tx(locale, "Uploading part ", "正在上传分片 ") + partNumber + "/" + upload.expectedPartCount);
+      }
+      parts.sort((a, b) => a.partNumber - b.partNumber);
+      await developerApi(versionPath + "/artifact-uploads/" + encodeURIComponent(upload.id) + "/complete", {
+        method: "POST", body: JSON.stringify({ parts })
+      });
+      setNotice(tx(locale, "APK uploaded to private quarantine. Security scanning is pending; this package is not approved or downloadable.", "APK 已上传至私有隔离区。安全扫描尚未完成，当前不能批准或下载。"));
+      setArtifactFile(null); setUploadProgress("");
+      await loadUploads(selectedVersionId);
+    } catch (caught) {
+      setError(friendlyError(caught));
+      await loadUploads(selectedVersionId);
+    } finally { setBusy(false); }
+  }
+
   const revision = app?.localizations.find((item) => item.locale === selectedLocale);
   const editable = app?.status === "draft" && revision?.status === "draft";
   return <PortalShell><main className="container narrow">
@@ -663,6 +781,35 @@ export function EditAppForm({ developerId, appId }: { developerId: string; appId
           <div className="inline-actions end"><Link className="btn secondary" href={"/organizations/" + developerId}>{tx(locale, "Back", "返回")}</Link><button className="btn" disabled={busy}>{busy ? tx(locale, "Saving…", "正在保存…") : tx(locale, "Save draft", "保存草稿")}</button></div>
         </section>
       </form>}
+      <section className="card stack" style={{ marginTop: 22 }}>
+        <div><div className="eyebrow">Android publishing</div><h2>{tx(locale, "Versions & APK uploads", "版本与 APK 上传")}</h2><p className="muted">{tx(locale, "Create Android version metadata, then upload the APK in resumable 8 MiB parts to private quarantine. Upload completion is not security approval or distribution authorization.", "创建 Android 版本信息，然后以可续传的 8 MiB 分片上传 APK 到私有隔离区。上传完成不代表安全批准或允许分发。")}</p></div>
+        <form className="form" onSubmit={createVersion}>
+          <div className="form-row">
+            <div className="field"><label htmlFor="android-version-name">{tx(locale, "Version name", "版本名称")}</label><input id="android-version-name" required maxLength={80} placeholder="1.0.0" value={versionName} onChange={(event) => setVersionName(event.target.value)} /></div>
+            <div className="field"><label htmlFor="android-package-identifier">{tx(locale, "Android package identifier", "Android 包名")}</label><input id="android-package-identifier" required maxLength={255} pattern="[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+" placeholder="com.example.app" value={packageIdentifier} disabled={versions.some((item) => Boolean(item.packageIdentifier))} onChange={(event) => setPackageIdentifier(event.target.value)} /></div>
+            <div className="field"><label htmlFor="android-version-code">{tx(locale, "Version code", "版本代码")}</label><input id="android-version-code" required inputMode="numeric" pattern="[0-9]{1,10}" value={versionCode} onChange={(event) => setVersionCode(event.target.value)} /></div>
+          </div>
+          <div className="field"><label htmlFor="android-release-notes">{tx(locale, "Release notes", "版本说明")}</label><textarea id="android-release-notes" maxLength={20000} value={releaseNotes} onChange={(event) => setReleaseNotes(event.target.value)} /></div>
+          <div className="inline-actions end"><button className="btn secondary" disabled={busy}>{tx(locale, "Create Android version", "创建 Android 版本")}</button></div>
+        </form>
+        {versions.length ? <>
+          <div className="field"><label htmlFor="android-version-select">{tx(locale, "Select version", "选择版本")}</label><select id="android-version-select" value={selectedVersionId} onChange={(event) => setSelectedVersionId(event.target.value)}>{versions.map((item) => <option key={item.id} value={item.id}>{item.versionName} · {item.versionCode ?? "—"} · {item.status}</option>)}</select></div>
+          <div className="form-row">
+            <div className="field"><label htmlFor="apk-file">{tx(locale, "Android APK (max 2 GiB)", "Android APK（最大 2 GiB）")}</label><input id="apk-file" type="file" accept=".apk,application/vnd.android.package-archive" onChange={(event) => setArtifactFile(event.target.files?.[0] ?? null)} /></div>
+            <div className="field" style={{ alignContent: "end" }}><button type="button" className="btn" disabled={busy || !artifactFile} onClick={() => artifactFile && void uploadApk(artifactFile)}>{busy ? tx(locale, "Uploading…", "正在上传…") : tx(locale, "Upload to quarantine", "上传至隔离区")}</button></div>
+          </div>
+          {uploadProgress ? <p className="muted" role="status">{uploadProgress}</p> : null}
+          <div className="list">
+            {uploads.map((item) => <div className="list-item" key={item.id}>
+              <div><div className="item-title">{item.originalFileName}</div><div className="item-meta">{(item.expectedSizeBytes / 1024 / 1024).toFixed(1)} MiB · {new Date(item.createdAt).toLocaleString()}</div></div>
+              <div className="inline-actions"><span className="pill gray">{item.status}</span>{item.status === "uploading" && artifactFile ? <button type="button" className="btn secondary small" disabled={busy} onClick={() => void uploadApk(artifactFile, item.id)}>{tx(locale, "Resume", "继续上传")}</button> : null}{item.status === "uploading" ? <button type="button" className="btn danger small" disabled={busy} onClick={() => void abortUpload(item.id)}>{tx(locale, "Abort", "中止")}</button> : null}</div>
+            </div>)}
+          </div>
+          <p className="muted">{tx(locale, "uploaded_quarantined means the object is private and awaiting a trusted security scanner. It is not an approved artifact and cannot be downloaded.", "uploaded_quarantined 表示文件仍处于私有隔离状态，等待可信安全扫描。它不是已批准的安装包，不能下载。")}</p>
+        </> : <div className="empty">{tx(locale, "Create an Android version to start APK intake.", "创建 Android 版本后即可上传 APK。")}</div>}
+        {error ? <div className="error" role="alert">{error}</div> : null}
+        {notice ? <div className="notice" role="status">{notice}</div> : null}
+      </section>
     </> : null}
   </main></PortalShell>;
 }

@@ -1,0 +1,135 @@
+-- Behavioral assertions for the artifact upload quarantine migration.
+-- Requires the fixtures created by 0022_marketplace_source_schema.behavior.sql.
+DO $behavior$
+DECLARE
+  v_unauthorized_rejected boolean := false;
+  v_ios_rejected boolean := false;
+  v_provenance_mutation_rejected boolean := false;
+  v_invalid_transition_rejected boolean := false;
+  v_size_mismatch_rejected boolean := false;
+BEGIN
+  -- Owner transferred to canonical user 2 by the preceding fixture.
+  INSERT INTO marketplace.app_versions(
+    id, app_id, platform, version_name, version_code, status, created_by_canonical_user_id
+  ) VALUES (
+    '60000000-0000-4000-8000-000000000003',
+    '30000000-0000-4000-8000-000000000001',
+    'android', '1.1.0', '2', 'draft',
+    '00000000-0000-4000-8000-000000000002'
+  );
+
+  BEGIN
+    INSERT INTO marketplace.app_versions(
+      id, app_id, platform, version_name, version_code, status, created_by_canonical_user_id
+    ) VALUES (
+      '60000000-0000-4000-8000-000000000004',
+      '30000000-0000-4000-8000-000000000001',
+      'ios', '1.1.0', '2', 'draft',
+      '00000000-0000-4000-8000-000000000002'
+    );
+  EXCEPTION WHEN check_violation THEN
+    v_ios_rejected := true;
+  END;
+  IF NOT v_ios_rejected THEN RAISE EXCEPTION 'V1 hosted version intake accepted iOS'; END IF;
+
+  BEGIN
+    INSERT INTO marketplace.app_versions(
+      id, app_id, platform, version_name, version_code, status, created_by_canonical_user_id
+    ) VALUES (
+      '60000000-0000-4000-8000-000000000005',
+      '30000000-0000-4000-8000-000000000001',
+      'android', '1.2.0', '3', 'draft',
+      '00000000-0000-4000-8000-000000000001'
+    );
+  EXCEPTION WHEN check_violation THEN
+    v_unauthorized_rejected := true;
+  END;
+  IF NOT v_unauthorized_rejected THEN RAISE EXCEPTION 'inactive/non-owner publisher member created a version'; END IF;
+
+  INSERT INTO marketplace.app_artifact_upload_sessions(
+    id, app_version_id, developer_id, uploaded_by_canonical_user_id,
+    object_key, r2_upload_id, storage_object_version_id, original_file_name,
+    declared_mime, expected_size_bytes, expected_sha256, part_size_bytes,
+    expected_part_count, expires_at
+  ) VALUES (
+    '72000000-0000-4000-8000-000000000001',
+    '60000000-0000-4000-8000-000000000003',
+    '10000000-0000-4000-8000-000000000001',
+    '00000000-0000-4000-8000-000000000002',
+    'quarantine/ci/app/version/upload.apk',
+    'ci-r2-multipart-upload',
+    '73000000-0000-4000-8000-000000000001',
+    'release.apk',
+    'application/vnd.android.package-archive',
+    1,
+    repeat('c', 64),
+    8388608,
+    1,
+    now() + interval '24 hours'
+  );
+
+  UPDATE marketplace.app_artifact_upload_sessions
+  SET status = 'uploaded_quarantined', object_etag = 'ci-object-etag',
+      uploaded_size_bytes = 1, completed_at = now()
+  WHERE id = '72000000-0000-4000-8000-000000000001';
+
+  BEGIN
+    UPDATE marketplace.app_artifact_upload_sessions
+    SET expected_sha256 = repeat('d', 64)
+    WHERE id = '72000000-0000-4000-8000-000000000001';
+  EXCEPTION WHEN check_violation THEN
+    v_provenance_mutation_rejected := true;
+  END;
+  IF NOT v_provenance_mutation_rejected THEN
+    RAISE EXCEPTION 'artifact upload provenance mutation was accepted';
+  END IF;
+
+  BEGIN
+    UPDATE marketplace.app_artifact_upload_sessions
+    SET status = 'approved'
+    WHERE id = '72000000-0000-4000-8000-000000000001';
+  EXCEPTION WHEN check_violation THEN
+    v_invalid_transition_rejected := true;
+  END;
+  IF NOT v_invalid_transition_rejected THEN
+    RAISE EXCEPTION 'artifact upload session accepted an approval shortcut';
+  END IF;
+
+  BEGIN
+    INSERT INTO marketplace.app_artifact_upload_sessions(
+      id, app_version_id, developer_id, uploaded_by_canonical_user_id,
+      object_key, r2_upload_id, storage_object_version_id, original_file_name,
+      declared_mime, expected_size_bytes, expected_sha256, part_size_bytes,
+      expected_part_count, expires_at
+    ) VALUES (
+      '72000000-0000-4000-8000-000000000002',
+      '60000000-0000-4000-8000-000000000003',
+      '10000000-0000-4000-8000-000000000001',
+      '00000000-0000-4000-8000-000000000002',
+      'quarantine/ci/app/version/wrong-size.apk',
+      'ci-r2-multipart-upload-2',
+      '73000000-0000-4000-8000-000000000002',
+      'wrong-size.apk',
+      'application/vnd.android.package-archive',
+      1,
+      repeat('e', 64),
+      8388608,
+      2,
+      now() + interval '24 hours'
+    );
+  EXCEPTION WHEN check_violation THEN
+    v_size_mismatch_rejected := true;
+  END;
+  IF NOT v_size_mismatch_rejected THEN
+    RAISE EXCEPTION 'inconsistent expected part count was accepted';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM marketplace.app_artifacts
+    WHERE storage_object_version_id = '73000000-0000-4000-8000-000000000001'
+  ) THEN
+    RAISE EXCEPTION 'quarantine upload created an app_artifacts approval record prematurely';
+  END IF;
+  RAISE NOTICE 'Marketplace artifact intake behavioral assertions passed.';
+END;
+$behavior$;

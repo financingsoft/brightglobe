@@ -104,7 +104,7 @@ test("creates Android version metadata and initiates a private multipart quarant
   const uploadResponse = await app.request(
     "/developers/" + developerId + "/apps/" + appId + "/versions/" + versionId + "/artifact-uploads",
     {
-      method: "POST", headers: { "Content-Type": "application/json" },
+      method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": "artifact-upload-key-0001" },
       body: JSON.stringify({ fileName: "release.apk", sizeBytes: 1, sha256: "a".repeat(64), contentType: "application/vnd.android.package-archive" })
     }
   );

@@ -1,5 +1,6 @@
 import { Hono, type Context } from "hono";
 import { z } from "zod";
+import { createUuidV7 } from "../identity/ids.js";
 import type {
   MarketplaceArtifactError
 } from "../services/marketplace-artifacts.js";
@@ -167,8 +168,8 @@ export function createDeveloperArtifactRoutes(dependencies: DeveloperArtifactRou
     const bucket = dependencies.quarantineBucket;
     if (!bucket) return unavailable(context);
 
-    const uploadId = crypto.randomUUID();
-    const storageObjectVersionId = crypto.randomUUID();
+    const uploadId = createUuidV7();
+    const storageObjectVersionId = createUuidV7();
     const objectKey = "quarantine/" + developerId + "/" + appId + "/" + appVersionId + "/" + uploadId + ".apk";
     const expectedPartCount = Math.ceil(parsed.data.sizeBytes / PART_SIZE_BYTES);
     const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);

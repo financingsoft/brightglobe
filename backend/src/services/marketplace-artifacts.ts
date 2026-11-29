@@ -184,7 +184,7 @@ export async function createMarketplaceArtifactUploadSession(db: Database, input
       input.expectedPartCount < 1 || input.expectedPartCount > 256 ||
       !/^[A-Za-z0-9._:-]{16,128}$/.test(input.idempotencyKey) ||
       !input.objectKey.startsWith("quarantine/") || !input.r2UploadId ||
-      !/^[^\\x00-\\x1f\\x7f/\\\\]+\\.apk$/i.test(input.originalFileName)) {
+      !/^[^\x00-\x1f\x7f/\\]+\.apk$/i.test(input.originalFileName)) {
     throw new MarketplaceArtifactError("INVALID_INPUT", "Artifact upload metadata is invalid.");
   }
   return db.transaction(async (tx) => {

@@ -141,6 +141,14 @@ The developer listing submission slice is implemented in the current review bran
 
 This does not close Round 6 in full: artifact intake, package metadata and upload quarantine remain outstanding. It does not start or complete Round 7: reviewer queues, findings, decisions, changes-requested revision creation, appeals and staff review Worker/DB-role isolation remain outstanding. Do not mark Globe Play V1 launch-ready based on this stage.
 
+### Round 6 execution record — private Android artifact intake (implementation in progress)
+
+The follow-on artifact intake implementation is being developed on `feat/play-v1-artifact-intake`, stacked on the Revision 1.1 contract branch. It introduces draft Android version metadata, tenant-scoped resumable APK multipart intake to a private R2 quarantine binding, immutable upload-session provenance, idempotency, bounded 8 MiB parts, 2 GiB maximum object size, expiry and abort handling, audit/outbox events, and PostgreSQL role/behavior assertions.
+
+This stage deliberately does not create `app_artifacts` records at upload completion, does not set scan or approval verdicts, and does not authorize distribution. A publisher-provided SHA-256 is only a claim; the trusted scanner must independently hash and inspect the package before an approved artifact can exist. Scanner provider selection and integration remain separate, explicit gates. No R2 bucket resource has been created, no binding/secrets have been applied to Cloudflare, no Neon migration has been run, and no Worker has been deployed.
+
+The stage is not complete until backend TypeScript, route tests, disposable PostgreSQL migration assertions, OpenAPI validation, Worker dry-run build and Developer Web upload workflow all pass on the exact PR head. No Staging/Production acceptance is claimed.
+
 ### Cross-round gates
 - Round 3 may inspect infrastructure read-only before approval, but no cloud resource creation, secrets, DNS, public R2 exposure, Staging migration or Production action is inferred from this plan.
 - No PR is merged without explicit user authorization. Never merge another engineer's PR.

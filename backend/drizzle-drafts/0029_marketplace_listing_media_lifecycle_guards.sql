@@ -150,6 +150,8 @@ CREATE TRIGGER listing_media_upload_sessions_guard
 
 ALTER TABLE marketplace.listing_media_upload_parts
   ADD COLUMN uploaded_by_canonical_user_id uuid REFERENCES public.canonical_users(id) ON DELETE RESTRICT;
+ALTER TABLE marketplace.listing_media_upload_parts
+  ALTER COLUMN uploaded_by_canonical_user_id SET NOT NULL;
 
 CREATE OR REPLACE FUNCTION marketplace.guard_listing_media_upload_part()
 RETURNS trigger LANGUAGE plpgsql AS $function$

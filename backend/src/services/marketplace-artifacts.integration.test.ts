@@ -48,6 +48,7 @@ test("artifact upload session is tenant-scoped, immutable and remains quarantine
       developerId: organization.id, appId: app.id, actorCanonicalUserId: ownerId,
       versionName: "1.0.0", versionCode: "1", now
     });
+    assert.ok(version);
     assert.equal(version.platform, "android");
     assert.equal(version.status, "draft");
     const listedVersions = await listMarketplaceAppVersions(db, {
@@ -80,7 +81,7 @@ test("artifact upload session is tenant-scoped, immutable and remains quarantine
       storageObjectVersionId: createUuidV7(now.getTime()),
       originalFileName: "release.apk",
       declaredMime: "application/vnd.android.package-archive",
-      expectedSizeBytes: 1, expectedSha256: "a".repeat(64),
+      expectedSizeBytes: 1, claimedSha256: "a".repeat(64),
       partSizeBytes: 8 * 1024 * 1024, expectedPartCount: 1,
       expiresAt: new Date(now.getTime() + 60 * 60 * 1000), now
     });
@@ -94,6 +95,7 @@ test("artifact upload session is tenant-scoped, immutable and remains quarantine
     const receipt = await recordMarketplaceArtifactUploadPart(db, {
       uploadId, actorCanonicalUserId: ownerId, partNumber: 1, etag: "part-etag", sizeBytes: 1, now
     });
+    assert.ok(receipt);
     assert.equal(receipt.etag, "part-etag");
     const resumable = await getMarketplaceArtifactUploadSession(db, {
       developerId: organization.id, appId: app.id, appVersionId: version.id,

@@ -50,7 +50,7 @@ BEGIN
   INSERT INTO marketplace.app_artifact_upload_sessions(
     id, app_version_id, developer_id, uploaded_by_canonical_user_id, idempotency_key,
     object_key, r2_upload_id, storage_object_version_id, original_file_name,
-    declared_mime, expected_size_bytes, expected_sha256, part_size_bytes,
+    declared_mime, expected_size_bytes, claimed_sha256, part_size_bytes,
     expected_part_count, expires_at
   ) VALUES (
     '72000000-0000-4000-8000-000000000001',

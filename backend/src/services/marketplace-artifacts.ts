@@ -2,6 +2,7 @@ import { and, asc, desc, eq } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import {
   appArtifactUploadParts, appArtifactUploadSessions, appVersions, apps, auditEvents, developerMemberships,
+  storageObjectVersions,
   developers, domainOutbox
 } from "../db/marketplace-schema.js";
 import { createUuidV7 } from "../identity/ids.js";
@@ -169,7 +170,7 @@ export async function createMarketplaceAppVersion(db: Database, input: {
 
 export async function createMarketplaceArtifactUploadSession(db: Database, input: {
   id: string; appId: string; appVersionId: string; developerId: string; actorCanonicalUserId: string; idempotencyKey: string;
-  objectKey: string; r2UploadId: string; storageObjectVersionId: string;
+  bucketName: string; objectKey: string; r2UploadId: string; storageObjectVersionId: string;
   originalFileName: string; declaredMime: string; expectedSizeBytes: number;
   claimedSha256?: string | null; partSizeBytes: number; expectedPartCount: number;
   expiresAt: Date; now?: Date;
@@ -239,6 +240,11 @@ export async function createMarketplaceArtifactUploadSession(db: Database, input
         .orderBy(asc(appArtifactUploadParts.partNumber));
       return { ...existing, uploadedParts, idempotentReplay: true };
     }
+    await tx.insert(storageObjectVersions).values({
+      id: input.storageObjectVersionId, storageProvider: "r2", bucketName: input.bucketName,
+      objectKey: input.objectKey, expectedSizeBytes: input.expectedSizeBytes,
+      contentType: input.declaredMime, status: "uploading", createdAt: now, updatedAt: now
+    });
     const [session] = await tx.insert(appArtifactUploadSessions).values({
       id: input.id, appVersionId: input.appVersionId, developerId: input.developerId,
       uploadedByCanonicalUserId: input.actorCanonicalUserId, idempotencyKey: input.idempotencyKey, objectKey: input.objectKey,
@@ -308,6 +314,8 @@ export async function getMarketplaceArtifactUploadSession(db: Database, input: {
         eq(appArtifactUploadSessions.status, "uploading")
       )).returning({ id: appArtifactUploadSessions.id });
       if (expired) {
+        await tx.update(storageObjectVersions).set({ status: "expired", updatedAt: now })
+          .where(eq(storageObjectVersions.id, row.storageObjectVersionId));
         await tx.insert(auditEvents).values(audit({
           id: createUuidV7(now.getTime()), actorId: input.actorCanonicalUserId,
           action: "artifact.upload.expired", targetId: input.uploadId, now
@@ -407,6 +415,10 @@ export async function completeMarketplaceArtifactUpload(db: Database, input: {
       completedAt: appArtifactUploadSessions.completedAt
     });
     if (!updated) throw new MarketplaceArtifactError("CONFLICT", "The artifact upload was completed by another request.");
+    await tx.update(storageObjectVersions).set({
+      status: "quarantined", objectEtag: input.objectEtag,
+      sizeBytes: input.uploadedSizeBytes, updatedAt: now
+    }).where(eq(storageObjectVersions.id, updated.storageObjectVersionId));
     await tx.insert(auditEvents).values(audit({
       id: createUuidV7(now.getTime()), actorId: input.actorCanonicalUserId,
       action: "artifact.upload.quarantined", targetId: input.uploadId, now,
@@ -447,6 +459,8 @@ export async function abortMarketplaceArtifactUpload(db: Database, input: {
     if (current.status !== "uploading") throw new MarketplaceArtifactError("CONFLICT", "Only an active upload can be aborted.");
     await tx.update(appArtifactUploadSessions).set({ status: "aborted", updatedAt: now })
       .where(and(eq(appArtifactUploadSessions.id, input.uploadId), eq(appArtifactUploadSessions.status, "uploading")));
+    await tx.update(storageObjectVersions).set({ status: "aborted", updatedAt: now })
+      .where(eq(storageObjectVersions.id, current.storageObjectVersionId));
     await tx.insert(auditEvents).values(audit({
       id: createUuidV7(now.getTime()), actorId: input.actorCanonicalUserId,
       action: "artifact.upload.aborted", targetId: input.uploadId, now
@@ -467,6 +481,8 @@ export async function rejectMarketplaceArtifactUpload(db: Database, input: {
     }
     await tx.update(appArtifactUploadSessions).set({ status: "rejected", updatedAt: now })
       .where(eq(appArtifactUploadSessions.id, input.uploadId));
+    await tx.update(storageObjectVersions).set({ status: "rejected", updatedAt: now })
+      .where(eq(storageObjectVersions.id, current.storageObjectVersionId));
     await tx.insert(auditEvents).values(audit({
       id: createUuidV7(now.getTime()), actorId: input.actorCanonicalUserId,
       action: "artifact.upload.rejected", targetId: input.uploadId, now,

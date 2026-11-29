@@ -124,6 +124,7 @@ export async function createMarketplaceAppVersion(db: Database, input: {
   appId: string;
   actorCanonicalUserId: string;
   versionName: string;
+  packageIdentifier: string;
   versionCode: string;
   releaseNotes?: string | null;
   now?: Date;
@@ -131,7 +132,8 @@ export async function createMarketplaceAppVersion(db: Database, input: {
   const now = input.now ?? new Date();
   const versionName = input.versionName.trim();
   const versionCode = input.versionCode.trim();
-  if (!versionName || versionName.length > 80 || !/^\d{1,10}$/.test(versionCode) ||
+  const packageIdentifier = input.packageIdentifier.trim();
+  if (!versionName || versionName.length > 80 || !/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/.test(packageIdentifier) || !/^\d{1,10}$/.test(versionCode) ||
       Number(versionCode) < 1 || Number(versionCode) > 2_100_000_000 ||
       (input.releaseNotes?.length ?? 0) > 20_000) {
     throw new MarketplaceArtifactError("INVALID_INPUT", "Android version metadata is invalid.");
@@ -149,9 +151,14 @@ export async function createMarketplaceAppVersion(db: Database, input: {
     if (app.developerStatus !== "active" || app.verificationStatus !== "verified") {
       throw new MarketplaceArtifactError("FORBIDDEN", "Publisher verification is required before uploading Android artifacts.");
     }
+    const [existingPackage] = await tx.select({ packageIdentifier: appVersions.packageIdentifier })
+      .from(appVersions).where(and(eq(appVersions.appId, input.appId), eq(appVersions.platform, "android"))).limit(1);
+    if (existingPackage?.packageIdentifier && existingPackage.packageIdentifier !== packageIdentifier) {
+      throw new MarketplaceArtifactError("CONFLICT", "The Android package identifier cannot change between app versions.");
+    }
     const id = createUuidV7(now.getTime());
     const [version] = await tx.insert(appVersions).values({
-      id, appId: input.appId, platform: "android", versionName, versionCode,
+      id, appId: input.appId, platform: "android", versionName, packageIdentifier, versionCode,
       releaseNotes: input.releaseNotes?.trim() || null, status: "draft",
       createdByCanonicalUserId: input.actorCanonicalUserId, createdAt: now, updatedAt: now
     }).returning({

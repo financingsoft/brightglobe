@@ -59,7 +59,7 @@ export interface DeveloperArtifactTransactionService {
   completeUpload(input: {
     uploadId: string; actorCanonicalUserId: string; objectEtag: string; uploadedSizeBytes: number;
   }): Promise<unknown>;
-  abortUpload(input: { uploadId: string; actorCanonicalUserId: string }): Promise<unknown>;
+  abortUpload(input: { uploadId: string; developerId: string; actorCanonicalUserId: string }): Promise<unknown>;
   rejectUpload(input: { uploadId: string; actorCanonicalUserId: string; reasonCode: string }): Promise<unknown>;
 }
 
@@ -333,12 +333,12 @@ export function createDeveloperArtifactRoutes(dependencies: DeveloperArtifactRou
     try {
       const session = await dependencies.artifacts.getUploadSession({
         developerId, appId, appVersionId, uploadId,
-        actorCanonicalUserId: currentActor.canonicalUserId, uploaderOnly: true
+        actorCanonicalUserId: currentActor.canonicalUserId
       });
       if (session.status === "uploading") {
         await bucket.resumeMultipartUpload(session.objectKey, session.r2UploadId).abort();
       }
-      const data = await dependencies.artifacts.abortUpload({ uploadId, actorCanonicalUserId: currentActor.canonicalUserId });
+      const data = await dependencies.artifacts.abortUpload({ uploadId, developerId, actorCanonicalUserId: currentActor.canonicalUserId });
       return respond(context, { data });
     } catch (error) {
       const mapped = mappedError(error);

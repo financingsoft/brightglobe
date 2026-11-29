@@ -219,6 +219,21 @@ export async function getMarketplaceArtifactUploadSession(db: Database, input: {
     throw new MarketplaceArtifactError("NOT_FOUND", "The artifact upload session was not found.");
   }
   if (row.status === "uploading" && row.expiresAt.getTime() <= (input.now ?? new Date()).getTime()) {
+    const now = input.now ?? new Date();
+    await db.transaction(async (tx) => {
+      const [expired] = await tx.update(appArtifactUploadSessions).set({
+        status: "expired", updatedAt: now
+      }).where(and(
+        eq(appArtifactUploadSessions.id, input.uploadId),
+        eq(appArtifactUploadSessions.status, "uploading")
+      )).returning({ id: appArtifactUploadSessions.id });
+      if (expired) {
+        await tx.insert(auditEvents).values(audit({
+          id: createUuidV7(now.getTime()), actorId: input.actorCanonicalUserId,
+          action: "artifact.upload.expired", targetId: input.uploadId, now
+        }));
+      }
+    });
     throw new MarketplaceArtifactError("CONFLICT", "The artifact upload session has expired.");
   }
   return row;
@@ -281,13 +296,15 @@ export async function completeMarketplaceArtifactUpload(db: Database, input: {
 }
 
 export async function abortMarketplaceArtifactUpload(db: Database, input: {
-  uploadId: string; actorCanonicalUserId: string; now?: Date;
+  uploadId: string; developerId: string; actorCanonicalUserId: string; now?: Date;
 }) {
   const now = input.now ?? new Date();
   return db.transaction(async (tx) => {
     const [current] = await tx.select().from(appArtifactUploadSessions)
-      .where(eq(appArtifactUploadSessions.id, input.uploadId)).for("update").limit(1);
-    if (!current || current.uploadedByCanonicalUserId !== input.actorCanonicalUserId) {
+      .where(and(eq(appArtifactUploadSessions.id, input.uploadId), eq(appArtifactUploadSessions.developerId, input.developerId))).for("update").limit(1);
+    if (!current) throw new MarketplaceArtifactError("NOT_FOUND", "The artifact upload session was not found.");
+    const role = await requireUploadRole(tx, input.developerId, input.actorCanonicalUserId);
+    if (current.uploadedByCanonicalUserId !== input.actorCanonicalUserId && !["owner", "admin"].includes(role)) {
       throw new MarketplaceArtifactError("NOT_FOUND", "The artifact upload session was not found.");
     }
     if (current.status === "aborted") return { id: current.id, status: current.status, idempotentReplay: true };

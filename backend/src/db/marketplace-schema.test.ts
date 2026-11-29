@@ -18,6 +18,7 @@ const expectedTables = [
   "appVersions",
   "appArtifacts",
   "appArtifactUploadSessions",
+  "appArtifactUploadParts",
   "distributionSources",
   "reviews",
   "reviewRevisions",

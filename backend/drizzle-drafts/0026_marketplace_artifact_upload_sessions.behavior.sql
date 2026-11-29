@@ -3,6 +3,7 @@
 DO $behavior$
 DECLARE
   v_unauthorized_rejected boolean := false;
+  v_package_change_rejected boolean := false;
   v_provenance_mutation_rejected boolean := false;
   v_invalid_transition_rejected boolean := false;
   v_size_mismatch_rejected boolean := false;
@@ -21,6 +22,20 @@ BEGIN
     '00000000-0000-4000-8000-000000000002'
   );
 
+
+  BEGIN
+    INSERT INTO marketplace.app_versions(
+      id, app_id, platform, version_name, package_identifier, version_code, status, created_by_canonical_user_id
+    ) VALUES (
+      '60000000-0000-4000-8000-000000000004',
+      '30000000-0000-4000-8000-000000000001',
+      'android', '1.2.0', 'com.example.changed', '3', 'draft',
+      '00000000-0000-4000-8000-000000000002'
+    );
+  EXCEPTION WHEN check_violation THEN
+    v_package_change_rejected := true;
+  END;
+  IF NOT v_package_change_rejected THEN RAISE EXCEPTION 'Android package identifier changed across versions'; END IF;
 
   BEGIN
     INSERT INTO marketplace.app_versions(

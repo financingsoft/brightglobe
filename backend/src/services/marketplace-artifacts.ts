@@ -107,7 +107,7 @@ export async function createMarketplaceAppVersion(db: Database, input: {
 }
 
 export async function createMarketplaceArtifactUploadSession(db: Database, input: {
-  id: string; appId: string; appVersionId: string; developerId: string; actorCanonicalUserId: string;
+  id: string; appId: string; appVersionId: string; developerId: string; actorCanonicalUserId: string; idempotencyKey: string;
   objectKey: string; r2UploadId: string; storageObjectVersionId: string;
   originalFileName: string; declaredMime: string; expectedSizeBytes: number;
   expectedSha256: string; partSizeBytes: number; expectedPartCount: number;
@@ -120,7 +120,10 @@ export async function createMarketplaceArtifactUploadSession(db: Database, input
       !/^[a-f0-9]{64}$/.test(input.expectedSha256) ||
       input.partSizeBytes !== 8 * 1024 * 1024 ||
       input.expectedPartCount !== Math.ceil(input.expectedSizeBytes / input.partSizeBytes) ||
-      input.expectedPartCount < 1 || input.expectedPartCount > 256) {
+      input.expectedPartCount < 1 || input.expectedPartCount > 256 ||
+      !/^[A-Za-z0-9._:-]{16,128}$/.test(input.idempotencyKey) ||
+      !input.objectKey.startsWith("quarantine/") || !input.r2UploadId ||
+      !/^[^/\\\\]+\\.apk$/i.test(input.originalFileName)) {
     throw new MarketplaceArtifactError("INVALID_INPUT", "Artifact upload metadata is invalid.");
   }
   return db.transaction(async (tx) => {
@@ -137,9 +140,30 @@ export async function createMarketplaceArtifactUploadSession(db: Database, input
     if (!version || version.platform !== "android" || version.status !== "draft") {
       throw new MarketplaceArtifactError("NOT_FOUND", "The Android app version was not found.");
     }
+    const [existing] = await tx.select({
+      id: appArtifactUploadSessions.id, appVersionId: appArtifactUploadSessions.appVersionId,
+      status: appArtifactUploadSessions.status, expectedSizeBytes: appArtifactUploadSessions.expectedSizeBytes,
+      expectedSha256: appArtifactUploadSessions.expectedSha256, originalFileName: appArtifactUploadSessions.originalFileName,
+      expectedPartCount: appArtifactUploadSessions.expectedPartCount, partSizeBytes: appArtifactUploadSessions.partSizeBytes,
+      expiresAt: appArtifactUploadSessions.expiresAt
+    }).from(appArtifactUploadSessions).where(and(
+      eq(appArtifactUploadSessions.developerId, input.developerId),
+      eq(appArtifactUploadSessions.appVersionId, input.appVersionId),
+      eq(appArtifactUploadSessions.uploadedByCanonicalUserId, input.actorCanonicalUserId),
+      eq(appArtifactUploadSessions.idempotencyKey, input.idempotencyKey)
+    )).limit(1);
+    if (existing) {
+      if (existing.expectedSizeBytes !== input.expectedSizeBytes ||
+          existing.expectedSha256 !== input.expectedSha256 ||
+          existing.originalFileName !== input.originalFileName ||
+          existing.expectedPartCount !== input.expectedPartCount) {
+        throw new MarketplaceArtifactError("CONFLICT", "The idempotency key was already used with different upload metadata.");
+      }
+      return { ...existing, idempotentReplay: true };
+    }
     const [session] = await tx.insert(appArtifactUploadSessions).values({
       id: input.id, appVersionId: input.appVersionId, developerId: input.developerId,
-      uploadedByCanonicalUserId: input.actorCanonicalUserId, objectKey: input.objectKey,
+      uploadedByCanonicalUserId: input.actorCanonicalUserId, idempotencyKey: input.idempotencyKey, objectKey: input.objectKey,
       r2UploadId: input.r2UploadId, storageObjectVersionId: input.storageObjectVersionId,
       originalFileName: input.originalFileName, declaredMime: input.declaredMime,
       expectedSizeBytes: input.expectedSizeBytes, expectedSha256: input.expectedSha256,
@@ -156,7 +180,7 @@ export async function createMarketplaceArtifactUploadSession(db: Database, input
       action: "artifact.upload.started", targetId: input.id, now,
       metadata: { appVersionId: input.appVersionId, developerId: input.developerId, expectedSizeBytes: input.expectedSizeBytes, expectedPartCount: input.expectedPartCount }
     }));
-    return session;
+    return { ...session, idempotentReplay: false };
   }).catch(translateDatabaseError);
 }
 

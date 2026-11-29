@@ -380,6 +380,16 @@ export async function completeMarketplaceArtifactUpload(db: Database, input: {
         input.uploadedSizeBytes !== current.expectedSizeBytes || !input.objectEtag) {
       throw new MarketplaceArtifactError("CONFLICT", "The artifact upload cannot be completed in its current state.");
     }
+    const recordedParts = await tx.select({
+      partNumber: appArtifactUploadParts.partNumber, sizeBytes: appArtifactUploadParts.sizeBytes
+    }).from(appArtifactUploadParts)
+      .where(eq(appArtifactUploadParts.uploadSessionId, input.uploadId))
+      .orderBy(asc(appArtifactUploadParts.partNumber));
+    if (recordedParts.length !== current.expectedPartCount ||
+        recordedParts.reduce((total, part) => total + part.sizeBytes, 0) !== current.expectedSizeBytes ||
+        recordedParts.some((part, index) => part.partNumber !== index + 1)) {
+      throw new MarketplaceArtifactError("CONFLICT", "All expected APK parts must be recorded before quarantine completion.");
+    }
     const [updated] = await tx.update(appArtifactUploadSessions).set({
       status: "uploaded_quarantined", objectEtag: input.objectEtag,
       uploadedSizeBytes: input.uploadedSizeBytes, completedAt: now, updatedAt: now

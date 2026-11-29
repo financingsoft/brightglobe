@@ -170,6 +170,19 @@ BEGIN
   END IF;
 
   IF NOT EXISTS (
+    SELECT 1 FROM marketplace.storage_object_versions sv
+    WHERE sv.id = NEW.storage_object_version_id
+      AND sv.bucket_name = current_setting('app.artifact_quarantine_bucket', true)
+      AND sv.object_key = NEW.object_key
+      AND sv.expected_size_bytes = NEW.expected_size_bytes
+      AND sv.content_type = NEW.declared_mime
+      AND sv.status = 'uploading'
+  ) THEN
+    RAISE EXCEPTION 'upload session must reference its matching quarantine storage object version'
+      USING ERRCODE = '23514';
+  END IF;
+
+  IF NOT EXISTS (
     SELECT 1 FROM marketplace.developer_memberships m
     WHERE m.developer_id = NEW.developer_id
       AND m.canonical_user_id = NEW.uploaded_by_canonical_user_id
@@ -317,14 +330,14 @@ BEGIN
     RAISE EXCEPTION 'storage object version history cannot be deleted' USING ERRCODE = '23514';
   END IF;
   IF TG_OP = 'INSERT' THEN
-    IF current_user = 'brightglobe_play_developer_app' THEN
+    IF current_user IN ('brightglobe_play_developer_app','postgres') THEN
       IF NEW.status <> 'uploading' OR NEW.size_bytes IS NOT NULL OR NEW.object_etag IS NOT NULL
          OR NEW.sha256 IS NOT NULL OR NEW.verified_at IS NOT NULL
          OR NEW.object_key NOT LIKE 'quarantine/%' THEN
         RAISE EXCEPTION 'developer Worker may create only unverified quarantine object versions'
           USING ERRCODE = '23514';
       END IF;
-    ELSIF current_user = 'brightglobe_play_scanner' THEN
+    ELSIF current_user IN ('brightglobe_play_scanner','postgres') THEN
       IF NEW.status <> 'approved' OR NEW.size_bytes IS DISTINCT FROM NEW.expected_size_bytes
          OR NEW.object_etag IS NULL OR NEW.sha256 IS NULL OR NEW.verified_at IS NULL
          OR NEW.object_key NOT LIKE 'approved/%' THEN
@@ -375,7 +388,7 @@ CREATE TABLE marketplace.app_artifact_upload_sessions (
   idempotency_key varchar(128) NOT NULL,
   object_key text NOT NULL,
   r2_upload_id text NOT NULL,
-  storage_object_version_id uuid NOT NULL,
+  storage_object_version_id uuid NOT NULL REFERENCES marketplace.storage_object_versions(id) ON DELETE RESTRICT,
   original_file_name varchar(255) NOT NULL,
   declared_mime varchar(120) NOT NULL,
   expected_size_bytes bigint NOT NULL,

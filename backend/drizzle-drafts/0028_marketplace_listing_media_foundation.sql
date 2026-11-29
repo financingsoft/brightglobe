@@ -105,8 +105,7 @@ CREATE TRIGGER app_listing_revision_media_owner_guard
 
 CREATE TABLE marketplace.listing_media_scan_evidence (
   id uuid PRIMARY KEY,
-  revision_media_id uuid NOT NULL,
-  object_version_id uuid NOT NULL,
+  object_version_id uuid NOT NULL REFERENCES marketplace.listing_media_object_versions(id) ON DELETE RESTRICT,
   scanner_principal varchar(128) NOT NULL,
   scanner_version varchar(100) NOT NULL,
   policy_version varchar(100) NOT NULL,
@@ -117,18 +116,15 @@ CREATE TABLE marketplace.listing_media_scan_evidence (
   scanned_at timestamptz NOT NULL,
   valid_until timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT listing_media_scan_evidence_media_object_fk
-    FOREIGN KEY(revision_media_id, object_version_id)
-    REFERENCES marketplace.app_listing_revision_media(id, object_version_id) ON DELETE RESTRICT,
   CONSTRAINT listing_media_scan_evidence_scanner_check CHECK(length(btrim(scanner_principal)) BETWEEN 1 AND 128),
   CONSTRAINT listing_media_scan_evidence_status_check CHECK(scan_status IN ('clean','rejected','error','pending')),
   CONSTRAINT listing_media_scan_evidence_digest_check CHECK(object_sha256 ~ '^[a-f0-9]{64}$' AND evidence_sha256 ~ '^[a-f0-9]{64}$'),
   CONSTRAINT listing_media_scan_evidence_time_check CHECK(valid_until IS NULL OR valid_until > scanned_at)
 );
 CREATE INDEX listing_media_scan_evidence_media_latest_idx
-  ON marketplace.listing_media_scan_evidence(revision_media_id, scanned_at DESC);
+  ON marketplace.listing_media_scan_evidence(object_version_id, scanned_at DESC);
 CREATE UNIQUE INDEX listing_media_scan_evidence_receipt_uidx
-  ON marketplace.listing_media_scan_evidence(revision_media_id, object_sha256, scanner_principal, scanner_version, policy_version, scanned_at);
+  ON marketplace.listing_media_scan_evidence(object_version_id, object_sha256, scanner_principal, scanner_version, policy_version, scanned_at);
 
 -- A scan verdict is an append-only receipt; it never mutates object identity.
 CREATE OR REPLACE FUNCTION marketplace.reject_listing_media_scan_mutation()

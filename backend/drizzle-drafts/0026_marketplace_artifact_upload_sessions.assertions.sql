@@ -6,6 +6,19 @@ BEGIN
   IF to_regclass('marketplace.app_artifact_upload_sessions') IS NULL THEN
     RAISE EXCEPTION 'artifact upload session table is missing';
   END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'marketplace' AND table_name = 'app_versions'
+      AND column_name = 'package_identifier'
+  ) THEN
+    RAISE EXCEPTION 'Android package identifier declaration column is missing';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'app_versions_package_identifier_check'
+  ) THEN
+    RAISE EXCEPTION 'Android package identifier constraint is missing';
+  END IF;
   IF to_regclass('marketplace.storage_object_versions') IS NULL THEN
     RAISE EXCEPTION 'storage object version registry is missing';
   END IF;

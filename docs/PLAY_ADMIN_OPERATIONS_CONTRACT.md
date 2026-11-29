@@ -1,6 +1,6 @@
 # Globe Play — Admin, Trust Operations & Support Contract
 
-**Status:** Draft · V1 launch blocker
+**Status:** Supporting V1 operations contract · implementation remains a launch blocker
 
 ## 1. Purpose
 
@@ -52,18 +52,16 @@ All required queues exist; assignments and SLA aging work; reviewer permissions 
 
 **Status:** Proposed · Security and Product approval required · V1 launch blocker remains
 
-### 9.1 Staff identity is separate from tenant and CMS identity
+### 9.1 Canonical staff identity and role mapping — superseding clarification
 
-Use the staff role vocabulary proposed by `PLAY_LISTING_SUBMISSION_V1_DECISIONS.md`:
-- `app_reviewer`
-- `trust_safety_reviewer`
-- `security_reviewer`
-- `support_readonly`
-- `super_admin` for tightly controlled exceptional administration only.
+Staff authority is separate from developer-organization membership and Payload CMS editorial roles, but it must reuse the existing BrightGlobe canonical staff principal, RBAC, access-governance and Better Auth session foundation. Do not create a parallel staff identity or a second authentication system. Better Auth authentication alone does not grant staff authority. Every privileged request resolves the active staff principal and current server-side capability grants; no client-supplied role, permission, principal ID or reviewer claim is authoritative.
 
-These are platform capabilities, not developer organization membership roles and not Payload CMS roles. Better Auth authentication alone does not grant staff authority. The server must resolve an active staff membership and evaluate the action-specific capability and scope on every privileged request.
+The merged Globe Play RBAC foundation (PR #83) currently defines these permission keys and role seeds:
+- `globe_play_listing_reviewer`: `globe.play.listing.read`, `globe.play.listing.review`, `globe.play.artifact.review`.
+- `globe_play_security_reviewer`: `globe.play.listing.read`, `globe.play.artifact.review`.
+- `globe_play_release_approver`: `globe.play.listing.read`, `globe.play.listing.approve`, `globe.play.release.approve`, `globe.play.distribution.revoke`.
 
-Staff provisioning, suspension, revocation, MFA/step-up, emergency access, dual approval and audit of privileged reads must be defined before Admin routes are implemented. No client-supplied role or staff claim is authoritative.
+This seed matrix is a foundation, not a complete approved operating role matrix. In particular, listing approval must not be implicitly coupled to release approval. Before Staff Review workflow acceptance, define and seed a dedicated listing-approver role (or an equally explicit separate grant) and test that listing approval does not confer release approval and vice versa. Support, editorial, policy, security, system administration and break-glass capabilities remain separately governed. Provisioning and assignment use the existing dual-control staff access governance workflow.
 
 ### 9.2 Case data must support the required operating model
 
@@ -90,3 +88,15 @@ The case record is operational workflow. It references immutable listing revisio
 - Support read-only access is minimum-necessary and cannot mutate trust, review, artifact or release state.
 
 No staff table, grants, route, secret or production control is created by this proposed amendment.
+
+## 10. Contract closeout — role and review operating model
+
+1. Existing BrightGlobe staff principal/RBAC/access governance is the sole staff identity authority. It is logically separate from tenant membership and CMS roles, not a second identity store.
+2. PR #83 merged the Globe Play permission catalog and three initial role seeds. It did not deliver queues, review cases, decisions, reviewer UI or Staff Review Worker.
+3. The current seed assigning `globe.play.listing.approve` to `globe_play_release_approver` is provisional and must be corrected before Round 7 acceptance. Listing decision authority and release approval authority are distinct capabilities and distinct grants.
+4. Assignment/claim is not decision authority. Reviewer must have the action-specific permission, be the active assigned reviewer, and pass conflict-of-interest checks.
+5. Submitter cannot review their own submission or any submission belonging to their publisher organization. The rule is checked against canonical identity and tenant membership in the transaction.
+6. TOTP action-bound step-up is mandatory for configured high-risk actions; two-person approval remains separately required for four-eyes actions. A single person's step-up does not satisfy dual control.
+7. Queue reads and sensitive evidence access must be audited. Findings, decisions and audit history are append-only. Private evidence is referenced through restricted object storage and access checks, not embedded as unbounded JSON.
+8. Staff Review Worker receives a separate database credential/role from Developer Worker. No migration is applied to shared Neon until separately approved and rehearsed.
+9. The admin console is not accepted until all required queues (verification, listing, artifact/security, release, moderation, IP/takedown, appeals, incidents, support) and their assignment/SLA/escalation/decision/audit paths are tested. A listing review queue alone is not the complete operations console.

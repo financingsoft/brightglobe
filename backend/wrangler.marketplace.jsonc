@@ -20,7 +20,8 @@
     "APP_ORIGINS": "https://open.globeapps.com",
     "DEVELOPER_PORTAL_ORIGINS": "https://open.globeapps.com",
     "DEVELOPER_API_PATH_PREFIX": "/play-private",
-    "DEVELOPER_INVITATION_LINK_ORIGIN": "https://open.globeapps.com"
+    "DEVELOPER_INVITATION_LINK_ORIGIN": "https://open.globeapps.com",
+    "ARTIFACT_QUARANTINE_BUCKET_NAME": "globe-play-artifacts-quarantine"
   },
   "env": {
     "staging": {
@@ -42,7 +43,8 @@
         "APP_ORIGINS": "https://open-staging.globeapps.com",
         "DEVELOPER_PORTAL_ORIGINS": "https://open-staging.globeapps.com",
         "DEVELOPER_API_PATH_PREFIX": "/staging/play-private",
-        "DEVELOPER_INVITATION_LINK_ORIGIN": "https://open-staging.globeapps.com"
+        "DEVELOPER_INVITATION_LINK_ORIGIN": "https://open-staging.globeapps.com",
+        "ARTIFACT_QUARANTINE_BUCKET_NAME": "globe-play-artifacts-quarantine-staging"
       }
     }
   },

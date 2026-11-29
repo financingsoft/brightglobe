@@ -217,7 +217,7 @@ export const listingMediaObjectVersions = marketplace.table("listing_media_objec
   id: uuid("id").primaryKey(),
   revisionId: uuid("revision_id").notNull().references(() => appListingRevisions.id, { onDelete: "restrict" }),
   mediaType: varchar("media_type", { length: 24 }).notNull(),
-  objectVersionId: uuid("object_version_id").notNull(),
+  objectVersionId: uuid("object_version_id").notNull().references(() => listingMediaObjectVersions.id, { onDelete: "restrict" }),
   altText: varchar("alt_text", { length: 240 }).notNull(),
   sortOrder: integer("sort_order").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()

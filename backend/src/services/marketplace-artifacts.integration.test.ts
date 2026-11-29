@@ -46,7 +46,7 @@ test("artifact upload session is tenant-scoped, immutable and remains quarantine
     });
     const version = await createMarketplaceAppVersion(db, {
       developerId: organization.id, appId: app.id, actorCanonicalUserId: ownerId,
-      versionName: "1.0.0", versionCode: "1", now
+      versionName: "1.0.0", packageIdentifier: "com.example.artifacttest", versionCode: "1", now
     });
     assert.ok(version);
     assert.equal(version.platform, "android");
@@ -60,7 +60,7 @@ test("artifact upload session is tenant-scoped, immutable and remains quarantine
     const objectVersionId = createUuidV7(now.getTime());
     const session = await createMarketplaceArtifactUploadSession(db, {
       id: uploadId, appId: app.id, appVersionId: version.id,
-      developerId: organization.id, actorCanonicalUserId: ownerId, idempotencyKey: "artifact-upload-key-0001",
+      developerId: organization.id, actorCanonicalUserId: ownerId, idempotencyKey: "artifact-upload-key-0001", bucketName: "globe-play-artifacts-quarantine-test",
       objectKey: "quarantine/" + organization.id + "/" + app.id + "/" + uploadId + ".apk",
       r2UploadId: "integration-r2-upload-" + uploadId,
       storageObjectVersionId: objectVersionId,

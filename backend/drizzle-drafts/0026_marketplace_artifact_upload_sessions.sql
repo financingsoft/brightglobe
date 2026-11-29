@@ -376,6 +376,7 @@ GRANT INSERT ON marketplace.audit_events, marketplace.domain_outbox
 
 -- Developer intake may register an unverified quarantine object and complete its
 -- upload lifecycle, but must never write the trusted digest or approval timestamp.
+REVOKE UPDATE ON marketplace.storage_object_versions FROM brightglobe_play_developer_app;
 GRANT SELECT, INSERT ON marketplace.storage_object_versions TO brightglobe_play_developer_app;
 GRANT UPDATE (status, size_bytes, object_etag, updated_at)
   ON marketplace.storage_object_versions TO brightglobe_play_developer_app;

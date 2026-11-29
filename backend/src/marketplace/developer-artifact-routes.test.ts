@@ -16,13 +16,20 @@ const versionId = "018f47b2-5c20-7a00-8000-000000000004";
 function setup(options: { authenticated?: boolean; bucket?: boolean } = {}) {
   const calls: string[] = [];
   let sessionId = "018f47b2-5c20-7a00-8000-000000000005";
-  const session = {
+  const session: {
+    id: string; appVersionId: string; developerId: string; uploadedByCanonicalUserId: string;
+    objectKey: string; r2UploadId: string; storageObjectVersionId: string;
+    expectedSizeBytes: number; claimedSha256: string | null; partSizeBytes: number;
+    expectedPartCount: number; status: string; expiresAt: Date;
+    objectEtag: string | null; uploadedSizeBytes: number | null; completedAt: Date | null;
+    appId: string; uploadedParts: Array<{ partNumber: number; etag: string; sizeBytes: number }>;
+  } = {
     id: sessionId, appVersionId: versionId, developerId, uploadedByCanonicalUserId: user.canonicalUserId,
     objectKey: "quarantine/private.apk", r2UploadId: "r2-upload-1",
     storageObjectVersionId: "018f47b2-5c20-7a00-8000-000000000006",
     expectedSizeBytes: 1, claimedSha256: "a".repeat(64), partSizeBytes: 8 * 1024 * 1024,
     expectedPartCount: 1, status: "uploading", expiresAt: new Date(Date.now() + 60_000),
-    objectEtag: null, uploadedSizeBytes: null, completedAt: null, appId
+    objectEtag: null, uploadedSizeBytes: null, completedAt: null, appId, uploadedParts: []
   };
   let completed = false;
   const multipart: R2MultipartUploadBinding = {

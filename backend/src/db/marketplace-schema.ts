@@ -228,7 +228,8 @@ export const appVersions = marketplace.table("app_versions", {
   uniqueIndex("app_versions_app_platform_code_uidx").on(t.appId, t.platform, t.versionCode).where(sql.raw("version_code IS NOT NULL")),
   index("app_versions_app_platform_status_idx").on(t.appId, t.platform, t.status),
   check("app_versions_platform_check", sql.raw("platform IN ('android','ios','web','windows','macos','linux')")),
-  check("app_versions_status_check", sql.raw("status IN ('draft','submitted','scanning','approved','rejected','withdrawn')"))
+  check("app_versions_status_check", sql.raw("status IN ('draft','submitted','scanning','approved','rejected','withdrawn')")),
+  check("app_versions_package_identifier_check", sql.raw("package_identifier IS NULL OR (package_identifier = lower(package_identifier) AND package_identifier LIKE '%.%')"))
 ]);
 
 
@@ -363,6 +364,7 @@ export const appArtifacts = marketplace.table("app_artifacts", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
 }, (t) => [
   uniqueIndex("app_artifacts_object_version_uidx").on(t.storageObjectVersionId),
+  uniqueIndex("app_artifacts_upload_session_uidx").on(t.uploadSessionId),
   uniqueIndex("app_artifacts_sha_version_uidx").on(t.appVersionId, t.sha256),
   index("app_artifacts_scan_approval_idx").on(t.scanStatus, t.approvalStatus),
   check("app_artifacts_format_check", sql.raw("artifact_format = 'apk'")),

@@ -679,7 +679,17 @@ export function EditAppForm({ developerId, appId }: { developerId: string; appId
     } catch (caught) { setError(friendlyError(caught)); }
   }
 
-  useEffect(() => { if (session?.user?.id && selectedVersionId) void loadUploads(selectedVersionId); }, [session?.user?.id, developerId, appId, selectedVersionId]);
+  useEffect(() => {
+    if (!session?.user?.id || !selectedVersionId) { setUploads([]); return; }
+    let active = true;
+    const path = "/developers/" + encodeURIComponent(developerId) + "/apps/" + encodeURIComponent(appId) + "/versions/" + encodeURIComponent(selectedVersionId) + "/artifact-uploads";
+    void developerApi<ArtifactUploadSession[]>(path).then((rows) => {
+      if (active) setUploads(rows);
+    }).catch((caught) => {
+      if (active) setError(friendlyError(caught));
+    });
+    return () => { active = false; };
+  }, [session?.user?.id, developerId, appId, selectedVersionId]);
 
   async function abortUpload(uploadId: string) {
     setBusy(true); setError(""); setNotice("");

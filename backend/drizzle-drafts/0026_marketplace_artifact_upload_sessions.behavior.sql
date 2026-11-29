@@ -50,6 +50,13 @@ BEGIN
   END;
   IF NOT v_unauthorized_rejected THEN RAISE EXCEPTION 'inactive/non-owner publisher member created a version'; END IF;
 
+  INSERT INTO marketplace.storage_object_versions(
+    id, storage_provider, bucket_name, object_key, expected_size_bytes, content_type, status
+  ) VALUES (
+    '72000000-0000-4000-8000-000000000006', 'r2', 'globe-play-artifacts-quarantine-ci',
+    'quarantine/ci.apk', 1, 'application/vnd.android.package-archive', 'uploading'
+  );
+
   INSERT INTO marketplace.app_artifact_upload_sessions(
     id, app_version_id, developer_id, uploaded_by_canonical_user_id, idempotency_key,
     object_key, r2_upload_id, storage_object_version_id, original_file_name,
@@ -107,6 +114,9 @@ BEGIN
   END;
   IF NOT v_wrong_part_uploader_rejected THEN RAISE EXCEPTION 'part receipt accepted a different uploader'; END IF;
 
+  UPDATE marketplace.storage_object_versions
+  SET status = 'quarantined', object_etag = 'ci-object-etag', size_bytes = 1, updated_at = now()
+  WHERE id = '72000000-0000-4000-8000-000000000006';
   UPDATE marketplace.app_artifact_upload_sessions
   SET status = 'uploaded_quarantined', object_etag = 'ci-object-etag',
       uploaded_size_bytes = 1, completed_at = now()

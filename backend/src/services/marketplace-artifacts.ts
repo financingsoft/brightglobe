@@ -175,6 +175,9 @@ export async function createMarketplaceArtifactUploadSession(db: Database, input
   expiresAt: Date; now?: Date;
 }) {
   const now = input.now ?? new Date();
+  const safeFileName = input.originalFileName.toLowerCase().endsWith(".apk") &&
+    !input.originalFileName.includes("/") && !input.originalFileName.includes("\\") &&
+    !Array.from(input.originalFileName).some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127);
   if (input.declaredMime !== "application/vnd.android.package-archive" ||
       !Number.isSafeInteger(input.expectedSizeBytes) || input.expectedSizeBytes < 1 ||
       input.expectedSizeBytes > 2_147_483_648 ||
@@ -184,7 +187,7 @@ export async function createMarketplaceArtifactUploadSession(db: Database, input
       input.expectedPartCount < 1 || input.expectedPartCount > 256 ||
       !/^[A-Za-z0-9._:-]{16,128}$/.test(input.idempotencyKey) ||
       !input.objectKey.startsWith("quarantine/") || !input.r2UploadId ||
-      !/^[^\x00-\x1f\x7f/\\]+\.apk$/i.test(input.originalFileName)) {
+      !safeFileName) {
     throw new MarketplaceArtifactError("INVALID_INPUT", "Artifact upload metadata is invalid.");
   }
   return db.transaction(async (tx) => {

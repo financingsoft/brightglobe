@@ -20,11 +20,11 @@ A developer creates an `app_versions` row for one Android app version, then crea
 - app/version/developer/tenant and uploader canonical identity;
 - R2 multipart upload ID;
 - original filename as display-only untrusted metadata;
-- declared APK MIME, expected byte length and publisher-claimed SHA-256;
+- declared APK MIME, expected byte length and an optional publisher-claimed SHA-256;
 - fixed part size, expected part count, expiry, status and completion metadata;
 - immutable object-version identity and R2 ETag after completion.
 
-The publisher-claimed SHA-256 is not a verified digest. It must never be used as provenance proof or approval evidence. A trusted scanner/metadata processor must independently hash the completed object before an `app_artifacts` row is created.
+The publisher-claimed SHA-256 is optional and is not a verified digest. It must never be used as provenance proof or approval evidence. The browser is not required to buffer a multi-gigabyte APK to calculate it. A trusted scanner/metadata processor must independently hash the completed object before an `app_artifacts` row is created.
 
 ## 3. Upload protocol
 

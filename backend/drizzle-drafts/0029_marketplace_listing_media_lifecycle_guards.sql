@@ -44,6 +44,13 @@ BEGIN
      (to_jsonb(OLD) - ARRAY['status','size_bytes','object_etag','sha256','detected_mime','updated_at','verified_at']) THEN
     RAISE EXCEPTION 'Listing media object identity and provenance are immutable' USING ERRCODE = '23514';
   END IF;
+  IF NEW.status IS NOT DISTINCT FROM OLD.status AND (
+    NEW.size_bytes IS DISTINCT FROM OLD.size_bytes OR NEW.object_etag IS DISTINCT FROM OLD.object_etag
+    OR NEW.sha256 IS DISTINCT FROM OLD.sha256 OR NEW.detected_mime IS DISTINCT FROM OLD.detected_mime
+    OR NEW.verified_at IS DISTINCT FROM OLD.verified_at
+  ) THEN
+    RAISE EXCEPTION 'Listing media verification metadata may change only during a lifecycle transition' USING ERRCODE = '23514';
+  END IF;
   IF NEW.status IS DISTINCT FROM OLD.status THEN
     IF current_user = 'brightglobe_play_developer_app' AND NOT (
       OLD.status = 'uploading' AND NEW.status IN ('quarantined','aborted','expired')
@@ -141,6 +148,9 @@ CREATE TRIGGER listing_media_upload_sessions_guard
   BEFORE INSERT OR UPDATE OR DELETE ON marketplace.listing_media_upload_sessions
   FOR EACH ROW EXECUTE FUNCTION marketplace.guard_listing_media_upload_session();
 
+ALTER TABLE marketplace.listing_media_upload_parts
+  ADD COLUMN uploaded_by_canonical_user_id uuid REFERENCES public.canonical_users(id) ON DELETE RESTRICT;
+
 CREATE OR REPLACE FUNCTION marketplace.guard_listing_media_upload_part()
 RETURNS trigger LANGUAGE plpgsql AS $function$
 DECLARE v_size bigint; v_count integer; v_part_size integer; v_uploader uuid;
@@ -152,14 +162,16 @@ BEGIN
   IF TG_OP = 'UPDATE' THEN
     RAISE EXCEPTION 'Listing media part receipts are immutable' USING ERRCODE = '23514';
   END IF;
+  IF NEW.uploaded_by_canonical_user_id IS NULL THEN
+    RAISE EXCEPTION 'Listing media part receipt requires an authenticated uploader' USING ERRCODE = '23514';
+  END IF;
   SELECT expected_size_bytes, expected_part_count, part_size_bytes,
          uploaded_by_canonical_user_id, status, expires_at
     INTO v_size, v_count, v_part_size, v_uploader, v_status, v_expires
     FROM marketplace.listing_media_upload_sessions WHERE id = NEW.upload_session_id FOR UPDATE;
   IF NOT FOUND OR v_status <> 'uploading' OR v_expires <= now()
-     OR v_uploader IS DISTINCT FROM (
-       SELECT uploaded_by_canonical_user_id FROM marketplace.listing_media_upload_sessions WHERE id = NEW.upload_session_id
-     ) OR NEW.part_number > v_count THEN
+     OR v_uploader IS DISTINCT FROM NEW.uploaded_by_canonical_user_id
+     OR NEW.part_number > v_count THEN
     RAISE EXCEPTION 'part receipt does not match an active Listing media upload session' USING ERRCODE = '23514';
   END IF;
   IF NEW.part_number < v_count THEN
@@ -181,3 +193,29 @@ CREATE TRIGGER listing_media_upload_parts_guard
 -- NOTE: scanner role grants and exact scanner identity must be provisioned
 -- separately. Trigger checks are defense-in-depth, not a substitute for
 -- role-specific column grants and authenticated service-to-service identity.
+
+CREATE OR REPLACE FUNCTION marketplace.guard_listing_media_scan_evidence()
+RETURNS trigger LANGUAGE plpgsql AS $function$
+BEGIN
+  IF TG_OP <> 'INSERT' THEN
+    RAISE EXCEPTION 'Listing media scan evidence is append-only' USING ERRCODE = '23514';
+  END IF;
+  IF current_user NOT IN ('brightglobe_play_scanner','postgres') THEN
+    RAISE EXCEPTION 'only the authenticated Listing media scanner may create scan evidence' USING ERRCODE = '42501';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM marketplace.listing_media_object_versions o
+    JOIN marketplace.app_listing_revision_media m ON m.object_version_id = o.id
+    WHERE m.id = NEW.revision_media_id AND o.id = NEW.object_version_id
+      AND o.sha256 = NEW.object_sha256 AND o.detected_mime = NEW.detected_mime
+      AND o.status IN ('clean','rejected')
+  ) THEN
+    RAISE EXCEPTION 'scan evidence must match the exact verified media object digest and MIME' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$function$;
+
+CREATE TRIGGER listing_media_scan_evidence_guard
+  BEFORE INSERT OR UPDATE OR DELETE ON marketplace.listing_media_scan_evidence
+  FOR EACH ROW EXECUTE FUNCTION marketplace.guard_listing_media_scan_evidence();

@@ -1,0 +1,298 @@
+import { and, eq } from "drizzle-orm";
+import type { Database } from "../db/client.js";
+import {
+  appArtifactUploadSessions, appVersions, apps, auditEvents, developerMemberships,
+  developers, domainOutbox
+} from "../db/marketplace-schema.js";
+import { createUuidV7 } from "../identity/ids.js";
+
+export class MarketplaceArtifactError extends Error {
+  constructor(readonly code: "INVALID_INPUT" | "NOT_FOUND" | "FORBIDDEN" | "CONFLICT", message: string) {
+    super(message);
+    this.name = "MarketplaceArtifactError";
+  }
+}
+
+const UPLOAD_ROLES = ["owner", "admin", "release_manager"] as const;
+
+async function requireUploadRole(
+  db: Pick<Database, "select">,
+  developerId: string,
+  actorCanonicalUserId: string
+) {
+  const [membership] = await db.select({ role: developerMemberships.role, status: developerMemberships.status })
+    .from(developerMemberships)
+    .where(and(
+      eq(developerMemberships.developerId, developerId),
+      eq(developerMemberships.canonicalUserId, actorCanonicalUserId)
+    )).limit(1);
+  if (!membership || membership.status !== "active" || !UPLOAD_ROLES.includes(membership.role as typeof UPLOAD_ROLES[number])) {
+    throw new MarketplaceArtifactError("NOT_FOUND", "The publisher organization or app was not found.");
+  }
+  return membership.role;
+}
+
+function translateDatabaseError(error: unknown): never {
+  let current: unknown = error;
+  for (let depth = 0; depth < 4 && current && typeof current === "object"; depth += 1) {
+    const candidate = current as { code?: unknown; cause?: unknown };
+    if (candidate.code === "23505") {
+      throw new MarketplaceArtifactError("CONFLICT", "The app version or upload session already exists.");
+    }
+    if (candidate.code === "23514") {
+      throw new MarketplaceArtifactError("CONFLICT", "The requested artifact transition violates the upload lifecycle.");
+    }
+    current = candidate.cause;
+  }
+  throw error;
+}
+
+function audit(input: {
+  id: string; actorId: string; action: string; targetId: string; now: Date; metadata?: Record<string, unknown>;
+}) {
+  return {
+    id: input.id,
+    actorCanonicalUserId: input.actorId,
+    actorType: "user" as const,
+    action: input.action,
+    targetType: "artifact_upload_session",
+    targetId: input.targetId,
+    correlationId: crypto.randomUUID(),
+    metadata: input.metadata ?? {},
+    createdAt: input.now
+  };
+}
+
+export async function createMarketplaceAppVersion(db: Database, input: {
+  developerId: string;
+  appId: string;
+  actorCanonicalUserId: string;
+  versionName: string;
+  versionCode: string;
+  releaseNotes?: string | null;
+  now?: Date;
+}) {
+  const now = input.now ?? new Date();
+  const versionName = input.versionName.trim();
+  const versionCode = input.versionCode.trim();
+  if (!versionName || versionName.length > 80 || !/^\\d{1,10}$/.test(versionCode) ||
+      Number(versionCode) < 1 || Number(versionCode) > 2_100_000_000 ||
+      (input.releaseNotes?.length ?? 0) > 20_000) {
+    throw new MarketplaceArtifactError("INVALID_INPUT", "Android version metadata is invalid.");
+  }
+  return db.transaction(async (tx) => {
+    await requireUploadRole(tx, input.developerId, input.actorCanonicalUserId);
+    const [app] = await tx.select({ id: apps.id, status: apps.status, developerId: apps.developerId })
+      .from(apps).where(and(eq(apps.id, input.appId), eq(apps.developerId, input.developerId))).for("update").limit(1);
+    if (!app || !["draft", "published"].includes(app.status)) {
+      throw new MarketplaceArtifactError("NOT_FOUND", "The app was not found.");
+    }
+    const id = createUuidV7(now.getTime());
+    const [version] = await tx.insert(appVersions).values({
+      id, appId: input.appId, platform: "android", versionName, versionCode,
+      releaseNotes: input.releaseNotes?.trim() || null, status: "draft",
+      createdByCanonicalUserId: input.actorCanonicalUserId, createdAt: now, updatedAt: now
+    }).returning({
+      id: appVersions.id, appId: appVersions.appId, platform: appVersions.platform,
+      versionName: appVersions.versionName, versionCode: appVersions.versionCode,
+      status: appVersions.status, createdAt: appVersions.createdAt
+    });
+    await tx.insert(auditEvents).values(audit({
+      id: createUuidV7(now.getTime()), actorId: input.actorCanonicalUserId,
+      action: "app.version.created", targetId: id, now,
+      metadata: { appId: input.appId, developerId: input.developerId, platform: "android" }
+    }));
+    return version;
+  }).catch(translateDatabaseError);
+}
+
+export async function createMarketplaceArtifactUploadSession(db: Database, input: {
+  id: string; appVersionId: string; developerId: string; actorCanonicalUserId: string;
+  objectKey: string; r2UploadId: string; storageObjectVersionId: string;
+  originalFileName: string; declaredMime: string; expectedSizeBytes: number;
+  expectedSha256: string; partSizeBytes: number; expectedPartCount: number;
+  expiresAt: Date; now?: Date;
+}) {
+  const now = input.now ?? new Date();
+  if (input.declaredMime !== "application/vnd.android.package-archive" ||
+      !Number.isSafeInteger(input.expectedSizeBytes) || input.expectedSizeBytes < 1 ||
+      input.expectedSizeBytes > 2_147_483_648 ||
+      !/^[a-f0-9]{64}$/.test(input.expectedSha256) ||
+      input.partSizeBytes !== 8 * 1024 * 1024 ||
+      input.expectedPartCount !== Math.ceil(input.expectedSizeBytes / input.partSizeBytes) ||
+      input.expectedPartCount < 1 || input.expectedPartCount > 256) {
+    throw new MarketplaceArtifactError("INVALID_INPUT", "Artifact upload metadata is invalid.");
+  }
+  return db.transaction(async (tx) => {
+    await requireUploadRole(tx, input.developerId, input.actorCanonicalUserId);
+    const [version] = await tx.select({
+      id: appVersions.id, platform: appVersions.platform, status: appVersions.status,
+      appId: appVersions.appId
+    }).from(appVersions).innerJoin(apps, eq(appVersions.appId, apps.id))
+      .where(and(
+        eq(appVersions.id, input.appVersionId),
+        eq(apps.id, input.appVersionId ? apps.id : apps.id),
+        eq(apps.developerId, input.developerId)
+      )).for("update").limit(1);
+    if (!version || version.platform !== "android" || version.status !== "draft") {
+      throw new MarketplaceArtifactError("NOT_FOUND", "The Android app version was not found.");
+    }
+    const [session] = await tx.insert(appArtifactUploadSessions).values({
+      id: input.id, appVersionId: input.appVersionId, developerId: input.developerId,
+      uploadedByCanonicalUserId: input.actorCanonicalUserId, objectKey: input.objectKey,
+      r2UploadId: input.r2UploadId, storageObjectVersionId: input.storageObjectVersionId,
+      originalFileName: input.originalFileName, declaredMime: input.declaredMime,
+      expectedSizeBytes: input.expectedSizeBytes, expectedSha256: input.expectedSha256,
+      partSizeBytes: input.partSizeBytes, expectedPartCount: input.expectedPartCount,
+      status: "uploading", expiresAt: input.expiresAt, createdAt: now, updatedAt: now
+    }).returning({
+      id: appArtifactUploadSessions.id, appVersionId: appArtifactUploadSessions.appVersionId,
+      status: appArtifactUploadSessions.status, expectedSizeBytes: appArtifactUploadSessions.expectedSizeBytes,
+      expectedPartCount: appArtifactUploadSessions.expectedPartCount, partSizeBytes: appArtifactUploadSessions.partSizeBytes,
+      expiresAt: appArtifactUploadSessions.expiresAt
+    });
+    await tx.insert(auditEvents).values(audit({
+      id: createUuidV7(now.getTime()), actorId: input.actorCanonicalUserId,
+      action: "artifact.upload.started", targetId: input.id, now,
+      metadata: { appVersionId: input.appVersionId, developerId: input.developerId, expectedSizeBytes: input.expectedSizeBytes, expectedPartCount: input.expectedPartCount }
+    }));
+    return session;
+  }).catch(translateDatabaseError);
+}
+
+export async function getMarketplaceArtifactUploadSession(db: Database, input: {
+  developerId: string; appId: string; appVersionId: string; uploadId: string;
+  actorCanonicalUserId: string; uploaderOnly?: boolean; now?: Date;
+}) {
+  const [row] = await db.select({
+    id: appArtifactUploadSessions.id, appVersionId: appArtifactUploadSessions.appVersionId,
+    developerId: appArtifactUploadSessions.developerId,
+    uploadedByCanonicalUserId: appArtifactUploadSessions.uploadedByCanonicalUserId,
+    objectKey: appArtifactUploadSessions.objectKey, r2UploadId: appArtifactUploadSessions.r2UploadId,
+    storageObjectVersionId: appArtifactUploadSessions.storageObjectVersionId,
+    expectedSizeBytes: appArtifactUploadSessions.expectedSizeBytes,
+    expectedSha256: appArtifactUploadSessions.expectedSha256,
+    partSizeBytes: appArtifactUploadSessions.partSizeBytes,
+    expectedPartCount: appArtifactUploadSessions.expectedPartCount,
+    status: appArtifactUploadSessions.status, expiresAt: appArtifactUploadSessions.expiresAt,
+    objectEtag: appArtifactUploadSessions.objectEtag, uploadedSizeBytes: appArtifactUploadSessions.uploadedSizeBytes,
+    completedAt: appArtifactUploadSessions.completedAt,
+    appId: appVersions.appId
+  }).from(appArtifactUploadSessions)
+    .innerJoin(appVersions, eq(appArtifactUploadSessions.appVersionId, appVersions.id))
+    .where(and(
+      eq(appArtifactUploadSessions.id, input.uploadId),
+      eq(appArtifactUploadSessions.developerId, input.developerId),
+      eq(appArtifactUploadSessions.appVersionId, input.appVersionId),
+      eq(appVersions.appId, input.appId)
+    )).limit(1);
+  if (!row) throw new MarketplaceArtifactError("NOT_FOUND", "The artifact upload session was not found.");
+  const role = await requireUploadRole(db, input.developerId, input.actorCanonicalUserId);
+  if (input.uploaderOnly && row.uploadedByCanonicalUserId !== input.actorCanonicalUserId) {
+    throw new MarketplaceArtifactError("NOT_FOUND", "The artifact upload session was not found.");
+  }
+  if (!input.uploaderOnly && row.uploadedByCanonicalUserId !== input.actorCanonicalUserId && !["owner", "admin"].includes(role)) {
+    throw new MarketplaceArtifactError("NOT_FOUND", "The artifact upload session was not found.");
+  }
+  if (row.status === "uploading" && row.expiresAt.getTime() <= (input.now ?? new Date()).getTime()) {
+    throw new MarketplaceArtifactError("CONFLICT", "The artifact upload session has expired.");
+  }
+  return row;
+}
+
+export async function completeMarketplaceArtifactUpload(db: Database, input: {
+  uploadId: string; actorCanonicalUserId: string; objectEtag: string; uploadedSizeBytes: number; now?: Date;
+}) {
+  const now = input.now ?? new Date();
+  return db.transaction(async (tx) => {
+    const [current] = await tx.select().from(appArtifactUploadSessions)
+      .where(eq(appArtifactUploadSessions.id, input.uploadId)).for("update").limit(1);
+    if (!current || current.uploadedByCanonicalUserId !== input.actorCanonicalUserId) {
+      throw new MarketplaceArtifactError("NOT_FOUND", "The artifact upload session was not found.");
+    }
+    if (current.status === "uploaded_quarantined" && current.objectEtag === input.objectEtag &&
+        current.uploadedSizeBytes === input.uploadedSizeBytes) {
+      return { id: current.id, status: current.status, uploadedSizeBytes: current.uploadedSizeBytes, completedAt: current.completedAt, idempotentReplay: true };
+    }
+    if (current.status !== "uploading" || current.expiresAt.getTime() <= now.getTime() ||
+        input.uploadedSizeBytes !== current.expectedSizeBytes || !input.objectEtag) {
+      throw new MarketplaceArtifactError("CONFLICT", "The artifact upload cannot be completed in its current state.");
+    }
+    const [updated] = await tx.update(appArtifactUploadSessions).set({
+      status: "uploaded_quarantined", objectEtag: input.objectEtag,
+      uploadedSizeBytes: input.uploadedSizeBytes, completedAt: now, updatedAt: now
+    }).where(and(
+      eq(appArtifactUploadSessions.id, input.uploadId),
+      eq(appArtifactUploadSessions.status, "uploading")
+    )).returning({
+      id: appArtifactUploadSessions.id, appVersionId: appArtifactUploadSessions.appVersionId,
+      developerId: appArtifactUploadSessions.developerId, storageObjectVersionId: appArtifactUploadSessions.storageObjectVersionId,
+      expectedSha256: appArtifactUploadSessions.expectedSha256, expectedSizeBytes: appArtifactUploadSessions.expectedSizeBytes,
+      status: appArtifactUploadSessions.status, uploadedSizeBytes: appArtifactUploadSessions.uploadedSizeBytes,
+      completedAt: appArtifactUploadSessions.completedAt
+    });
+    if (!updated) throw new MarketplaceArtifactError("CONFLICT", "The artifact upload was completed by another request.");
+    await tx.insert(auditEvents).values(audit({
+      id: createUuidV7(now.getTime()), actorId: input.actorCanonicalUserId,
+      action: "artifact.upload.quarantined", targetId: input.uploadId, now,
+      metadata: { appVersionId: updated.appVersionId, developerId: updated.developerId, sizeBytes: updated.uploadedSizeBytes }
+    }));
+    await tx.insert(domainOutbox).values({
+      eventId: createUuidV7(now.getTime()), eventType: "artifact.upload.quarantined.v1",
+      schemaVersion: 1, aggregateType: "artifact_upload_session", aggregateId: input.uploadId,
+      aggregateVersion: 1,
+      payload: {
+        uploadSessionId: input.uploadId, appVersionId: updated.appVersionId,
+        developerId: updated.developerId, storageObjectVersionId: updated.storageObjectVersionId,
+        claimedSha256: updated.expectedSha256, sizeBytes: updated.expectedSizeBytes
+      },
+      invalidationTags: ["app:" + (await tx.select({ appId: appVersions.appId }).from(appVersions).where(eq(appVersions.id, updated.appVersionId)).then((rows) => rows[0]?.appId ?? updated.appVersionId)),
+        "developer:" + updated.developerId],
+      occurredAt: now, createdAt: now
+    });
+    return { id: updated.id, status: updated.status, uploadedSizeBytes: updated.uploadedSizeBytes, completedAt: updated.completedAt, idempotentReplay: false };
+  }).catch(translateDatabaseError);
+}
+
+export async function abortMarketplaceArtifactUpload(db: Database, input: {
+  uploadId: string; actorCanonicalUserId: string; now?: Date;
+}) {
+  const now = input.now ?? new Date();
+  return db.transaction(async (tx) => {
+    const [current] = await tx.select().from(appArtifactUploadSessions)
+      .where(eq(appArtifactUploadSessions.id, input.uploadId)).for("update").limit(1);
+    if (!current || current.uploadedByCanonicalUserId !== input.actorCanonicalUserId) {
+      throw new MarketplaceArtifactError("NOT_FOUND", "The artifact upload session was not found.");
+    }
+    if (current.status === "aborted") return { id: current.id, status: current.status, idempotentReplay: true };
+    if (current.status !== "uploading") throw new MarketplaceArtifactError("CONFLICT", "Only an active upload can be aborted.");
+    await tx.update(appArtifactUploadSessions).set({ status: "aborted", updatedAt: now })
+      .where(and(eq(appArtifactUploadSessions.id, input.uploadId), eq(appArtifactUploadSessions.status, "uploading")));
+    await tx.insert(auditEvents).values(audit({
+      id: createUuidV7(now.getTime()), actorId: input.actorCanonicalUserId,
+      action: "artifact.upload.aborted", targetId: input.uploadId, now
+    }));
+    return { id: current.id, status: "aborted", idempotentReplay: false };
+  }).catch(translateDatabaseError);
+}
+
+export async function rejectMarketplaceArtifactUpload(db: Database, input: {
+  uploadId: string; actorCanonicalUserId: string; reasonCode: string; now?: Date;
+}) {
+  const now = input.now ?? new Date();
+  return db.transaction(async (tx) => {
+    const [current] = await tx.select().from(appArtifactUploadSessions)
+      .where(eq(appArtifactUploadSessions.id, input.uploadId)).for("update").limit(1);
+    if (!current || current.uploadedByCanonicalUserId !== input.actorCanonicalUserId || current.status !== "uploading") {
+      throw new MarketplaceArtifactError("CONFLICT", "The artifact upload cannot be rejected in its current state.");
+    }
+    await tx.update(appArtifactUploadSessions).set({ status: "rejected", updatedAt: now })
+      .where(eq(appArtifactUploadSessions.id, input.uploadId));
+    await tx.insert(auditEvents).values(audit({
+      id: createUuidV7(now.getTime()), actorId: input.actorCanonicalUserId,
+      action: "artifact.upload.rejected", targetId: input.uploadId, now,
+      metadata: { reasonCode: input.reasonCode }
+    }));
+    return { id: current.id, status: "rejected" };
+  }).catch(translateDatabaseError);
+}

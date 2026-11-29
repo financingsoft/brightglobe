@@ -1124,6 +1124,7 @@ export const listingMediaUploadSessions = marketplace.table("listing_media_uploa
     name: "listing_media_upload_sessions_object_tenant_uploader_fk"
   }).onDelete("restrict"),
   check("listing_media_upload_sessions_key_check", sql.raw("length(btrim(idempotency_key)) BETWEEN 16 AND 128")),
+  check("listing_media_upload_sessions_r2_upload_id_check", sql.raw("r2_upload_id IS NOT NULL AND length(btrim(r2_upload_id)) > 0")),
   check("listing_media_upload_sessions_size_check", sql.raw("expected_size_bytes BETWEEN 1 AND 524288000")),
   check("listing_media_upload_sessions_parts_check", sql.raw("part_size_bytes = 8388608 AND expected_part_count = ceil(expected_size_bytes::numeric / part_size_bytes)::integer AND expected_part_count BETWEEN 1 AND 64")),
   check("listing_media_upload_sessions_status_check", sql.raw("status IN ('uploading','uploaded_quarantined','aborted','expired','rejected')")),

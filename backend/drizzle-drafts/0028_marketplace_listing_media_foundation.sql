@@ -39,7 +39,7 @@ CREATE INDEX listing_media_object_versions_developer_status_idx
 
 CREATE TABLE marketplace.listing_media_upload_sessions (
   id uuid PRIMARY KEY,
-  object_version_id uuid NOT NULL UNIQUE REFERENCES marketplace.listing_media_object_versions(id) ON DELETE RESTRICT,
+  object_version_id uuid NOT NULL REFERENCES marketplace.listing_media_object_versions(id) ON DELETE RESTRICT,
   developer_id uuid NOT NULL REFERENCES marketplace.developers(id) ON DELETE RESTRICT,
   uploaded_by_canonical_user_id uuid NOT NULL REFERENCES public.canonical_users(id) ON DELETE RESTRICT,
   idempotency_key varchar(128) NOT NULL,
@@ -52,6 +52,7 @@ CREATE TABLE marketplace.listing_media_upload_sessions (
   completed_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT listing_media_upload_sessions_object_version_id_uidx UNIQUE(object_version_id),
   CONSTRAINT listing_media_upload_sessions_idempotency_uidx UNIQUE(developer_id, uploaded_by_canonical_user_id, idempotency_key),
   CONSTRAINT listing_media_upload_sessions_key_check CHECK(length(btrim(idempotency_key)) BETWEEN 16 AND 128),
   CONSTRAINT listing_media_upload_sessions_size_check CHECK(expected_size_bytes BETWEEN 1 AND 524288000),

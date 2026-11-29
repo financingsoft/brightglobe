@@ -157,6 +157,13 @@ CREATE INDEX app_artifact_upload_sessions_uploader_status_idx
   ON marketplace.app_artifact_upload_sessions(uploaded_by_canonical_user_id, status, expires_at);
 
 
+-- Link a trusted artifact record back to the quarantined upload that produced it.
+-- This column is nullable for legacy artifacts created before hosted APK intake.
+ALTER TABLE marketplace.app_artifacts
+  ADD COLUMN upload_session_id uuid REFERENCES marketplace.app_artifact_upload_sessions(id) ON DELETE RESTRICT;
+CREATE UNIQUE INDEX app_artifacts_upload_session_uidx
+  ON marketplace.app_artifacts(upload_session_id);
+
 CREATE TABLE marketplace.app_artifact_upload_parts (
   upload_session_id uuid NOT NULL REFERENCES marketplace.app_artifact_upload_sessions(id) ON DELETE RESTRICT,
   part_number integer NOT NULL,

@@ -51,3 +51,13 @@ Deliver a dedicated, tenant-isolated Listing media object/version and upload evi
 
 ## Status
 Draft foundation only. No application route/service integration, Drizzle model, tests, role grants, R2 configuration, Neon migration or deployment is included yet.
+
+
+## Migration compatibility blocker
+The existing `app_listing_revision_media` table may already contain rows. Adding a non-null semantic FK from its current `object_version_id` values to the new table will fail unless every existing reference is reconciled. Before any migration is promoted:
+- inventory row counts and distinct object-version IDs in a disposable clone;
+- identify whether those IDs refer to any existing authoritative object system;
+- provide an explicit, auditable backfill or quarantine/cleanup plan for every existing row;
+- prove no orphan rows remain before adding/enabling the FK;
+- use a staged nullable-column / dual-write / validation / constraint-enforcement rollout if existing data cannot be safely backfilled atomically.
+Never fabricate object records or mark historical media clean merely to satisfy the FK. If no recoverable source object exists, preserve the reference as unresolved and require re-upload/re-attestation under a reviewed data-repair plan.

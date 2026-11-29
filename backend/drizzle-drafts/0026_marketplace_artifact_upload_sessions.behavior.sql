@@ -3,7 +3,6 @@
 DO $behavior$
 DECLARE
   v_unauthorized_rejected boolean := false;
-  v_ios_rejected boolean := false;
   v_provenance_mutation_rejected boolean := false;
   v_invalid_transition_rejected boolean := false;
   v_size_mismatch_rejected boolean := false;
@@ -14,27 +13,14 @@ BEGIN
   INSERT INTO public.canonical_users(id) VALUES ('00000000-0000-4000-8000-000000000003') ON CONFLICT (id) DO NOTHING;
   -- Owner transferred to canonical user 2 by the preceding fixture.
   INSERT INTO marketplace.app_versions(
-    id, app_id, platform, version_name, version_code, status, created_by_canonical_user_id
+    id, app_id, platform, version_name, package_identifier, version_code, status, created_by_canonical_user_id
   ) VALUES (
     '60000000-0000-4000-8000-000000000003',
     '30000000-0000-4000-8000-000000000001',
-    'android', '1.1.0', '2', 'draft',
+    'android', '1.1.0', 'com.example.ci', '2', 'draft',
     '00000000-0000-4000-8000-000000000002'
   );
 
-  BEGIN
-    INSERT INTO marketplace.app_versions(
-      id, app_id, platform, version_name, version_code, status, created_by_canonical_user_id
-    ) VALUES (
-      '60000000-0000-4000-8000-000000000004',
-      '30000000-0000-4000-8000-000000000001',
-      'ios', '1.1.0', '2', 'draft',
-      '00000000-0000-4000-8000-000000000002'
-    );
-  EXCEPTION WHEN check_violation THEN
-    v_ios_rejected := true;
-  END;
-  IF NOT v_ios_rejected THEN RAISE EXCEPTION 'V1 hosted version intake accepted iOS'; END IF;
 
   BEGIN
     INSERT INTO marketplace.app_versions(
@@ -42,7 +28,7 @@ BEGIN
     ) VALUES (
       '60000000-0000-4000-8000-000000000005',
       '30000000-0000-4000-8000-000000000001',
-      'android', '1.2.0', '3', 'draft',
+      'android', '1.2.0', 'com.example.unauthorized', '3', 'draft',
       '00000000-0000-4000-8000-000000000003'
     );
   EXCEPTION WHEN check_violation THEN

@@ -18,7 +18,8 @@ import {
   abortMarketplaceArtifactUpload, completeMarketplaceArtifactUpload,
   createMarketplaceAppVersion, createMarketplaceArtifactUploadSession,
   getMarketplaceArtifactUploadSession, listMarketplaceAppVersions,
-  listMarketplaceArtifactUploadSessions, rejectMarketplaceArtifactUpload
+  listMarketplaceArtifactUploadSessions, recordMarketplaceArtifactUploadPart,
+  rejectMarketplaceArtifactUpload
 } from "./services/marketplace-artifacts.js";
 
 interface MarketplacePrivateBindings extends WorkerBindings {
@@ -110,6 +111,7 @@ const worker = {
             createVersion: (input) => createMarketplaceAppVersion(db, input),
             createUploadSession: (input) => createMarketplaceArtifactUploadSession(db, input),
             getUploadSession: (input) => getMarketplaceArtifactUploadSession(db, input),
+            recordUploadPart: (input) => recordMarketplaceArtifactUploadPart(db, input),
             completeUpload: (input) => completeMarketplaceArtifactUpload(db, input),
             abortUpload: (input) => abortMarketplaceArtifactUpload(db, input),
             rejectUpload: (input) => rejectMarketplaceArtifactUpload(db, input)

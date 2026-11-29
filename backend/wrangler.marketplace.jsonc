@@ -5,6 +5,13 @@
   "compatibility_date": "2026-11-17",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": false,
+  "r2_buckets": [
+    {
+      "binding": "ARTIFACT_QUARANTINE",
+      "bucket_name": "globe-play-artifacts-quarantine",
+      "preview_bucket_name": "globe-play-artifacts-quarantine-preview"
+    }
+  ],
   "vars": {
     "NODE_ENV": "production",
     "SMS_ENABLED": "false",
@@ -19,6 +26,13 @@
     "staging": {
       "name": "globe-play-private-staging",
       "workers_dev": false,
+      "r2_buckets": [
+        {
+          "binding": "ARTIFACT_QUARANTINE",
+          "bucket_name": "globe-play-artifacts-quarantine-staging",
+          "preview_bucket_name": "globe-play-artifacts-quarantine-staging-preview"
+        }
+      ],
       "vars": {
         "NODE_ENV": "production",
         "BETTER_AUTH_URL": "https://api.globeapps.com/staging/api/auth",

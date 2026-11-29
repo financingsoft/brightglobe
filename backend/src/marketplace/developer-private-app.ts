@@ -46,7 +46,7 @@ export function createDeveloperPrivateApp(options: DeveloperPrivateAppOptions) {
 
   app.use("*", cors({
     origin: (origin) => origin && origins.has(origin) ? origin : "",
-    allowHeaders: ["Content-Type", "Authorization", "X-Request-Id"],
+    allowHeaders: ["Content-Type", "Authorization", "X-Request-Id", "Idempotency-Key"],
     allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     credentials: true,
     maxAge: 600

@@ -88,7 +88,7 @@ export async function listMarketplaceAppVersions(db: Database, input: {
   if (!app) throw new MarketplaceArtifactError("NOT_FOUND", "The app was not found.");
   return db.select({
     id: appVersions.id, platform: appVersions.platform, versionName: appVersions.versionName,
-    versionCode: appVersions.versionCode, status: appVersions.status,
+    versionCode: appVersions.versionCode, packageIdentifier: appVersions.packageIdentifier, status: appVersions.status,
     createdAt: appVersions.createdAt, updatedAt: appVersions.updatedAt
   }).from(appVersions).where(eq(appVersions.appId, input.appId))
     .orderBy(desc(appVersions.createdAt), desc(appVersions.id)).limit(50);
@@ -164,7 +164,7 @@ export async function createMarketplaceAppVersion(db: Database, input: {
     }).returning({
       id: appVersions.id, appId: appVersions.appId, platform: appVersions.platform,
       versionName: appVersions.versionName, versionCode: appVersions.versionCode,
-      status: appVersions.status, createdAt: appVersions.createdAt
+      packageIdentifier: appVersions.packageIdentifier, status: appVersions.status, createdAt: appVersions.createdAt
     });
     await tx.insert(auditEvents).values(audit({
       id: createUuidV7(now.getTime()), actorId: input.actorCanonicalUserId,

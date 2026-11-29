@@ -521,6 +521,23 @@ export const appArtifactUploadSessions = marketplace.table("app_artifact_upload_
   check("app_artifact_upload_sessions_completion_check", sql.raw("(status = 'uploaded_quarantined' AND object_etag IS NOT NULL AND uploaded_size_bytes = expected_size_bytes AND completed_at IS NOT NULL) OR (status <> 'uploaded_quarantined' AND completed_at IS NULL)"))
 ]);
 
+
+export const appArtifactUploadParts = marketplace.table("app_artifact_upload_parts", {
+  uploadSessionId: uuid("upload_session_id").notNull().references(() => appArtifactUploadSessions.id, { onDelete: "restrict" }),
+  partNumber: integer("part_number").notNull(),
+  uploadedByCanonicalUserId: uuid("uploaded_by_canonical_user_id").notNull().references(() => canonicalUsers.id, { onDelete: "restrict" }),
+  etag: varchar("etag", { length: 255 }).notNull(),
+  sizeBytes: integer("size_bytes").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
+}, (t) => [
+  primaryKey({ columns: [t.uploadSessionId, t.partNumber], name: "app_artifact_upload_parts_pk" }),
+  index("app_artifact_upload_parts_uploader_idx").on(t.uploadedByCanonicalUserId, t.createdAt),
+  check("app_artifact_upload_parts_number_check", sql.raw("part_number BETWEEN 1 AND 256")),
+  check("app_artifact_upload_parts_etag_check", sql.raw("length(btrim(etag)) BETWEEN 1 AND 255")),
+  check("app_artifact_upload_parts_size_check", sql.raw("size_bytes BETWEEN 1 AND 8388608"))
+]);
+
 export const marketplaceSchema = {
   developers,
   developerMemberships,
@@ -537,6 +554,7 @@ export const marketplaceSchema = {
   appVersions,
   appArtifacts,
   appArtifactUploadSessions,
+  appArtifactUploadParts,
   distributionSources,
   reviews,
   reviewRevisions,

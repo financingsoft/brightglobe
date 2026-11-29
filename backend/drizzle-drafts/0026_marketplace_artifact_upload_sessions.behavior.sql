@@ -71,7 +71,7 @@ BEGIN
     'ci-artifact-upload-key-0001',
     'quarantine/ci/app/version/upload.apk',
     'ci-r2-multipart-upload',
-    '73000000-0000-4000-8000-000000000001',
+    '72000000-0000-4000-8000-000000000006',
     'release.apk',
     'application/vnd.android.package-archive',
     1,
@@ -194,7 +194,7 @@ BEGIN
 
   IF EXISTS (
     SELECT 1 FROM marketplace.app_artifacts
-    WHERE storage_object_version_id = '73000000-0000-4000-8000-000000000001'
+    WHERE storage_object_version_id = '72000000-0000-4000-8000-000000000006'
   ) THEN
     RAISE EXCEPTION 'quarantine upload created an app_artifacts approval record prematurely';
   END IF;

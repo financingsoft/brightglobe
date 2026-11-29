@@ -2224,6 +2224,7 @@
                 "additionalProperties": false,
                 "required": [
                   "versionName",
+                  "packageIdentifier",
                   "versionCode"
                 ],
                 "properties": {
@@ -2243,6 +2244,13 @@
                       "null"
                     ],
                     "maxLength": 20000
+                  },
+                  "packageIdentifier": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 255,
+                    "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$",
+                    "description": "Stable reverse-DNS Android applicationId. It cannot change between versions."
                   }
                 }
               }

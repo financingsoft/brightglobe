@@ -702,10 +702,10 @@ export function EditAppForm({ developerId, appId }: { developerId: string; appId
     setBusy(true); setError(""); setNotice(""); setUploadProgress("");
     const versionPath = "/developers/" + encodeURIComponent(developerId) + "/apps/" + encodeURIComponent(appId) + "/versions/" + encodeURIComponent(selectedVersionId);
     try {
-      let upload: { id: string; status: string; expectedPartCount: number; partSizeBytes: number };
+      let upload: { id: string; status: string; expectedPartCount: number; partSizeBytes: number; expectedSizeBytes: number };
       if (existingUploadId) {
         upload = await developerApi<typeof upload>(versionPath + "/artifact-uploads/" + encodeURIComponent(existingUploadId));
-        if (upload.status !== "uploading" || (await developerApi<{ expectedSizeBytes: number }>(versionPath + "/artifact-uploads/" + encodeURIComponent(existingUploadId))).expectedSizeBytes !== file.size) {
+        if (upload.status !== "uploading" || upload.expectedSizeBytes !== file.size) {
           throw new Error("The selected file does not match this resumable upload session.");
         }
       } else {

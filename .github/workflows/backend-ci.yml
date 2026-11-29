@@ -98,7 +98,10 @@ jobs:
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle-drafts/0024_marketplace_listing_submissions.sql
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle-drafts/0024_marketplace_listing_submissions.assertions.sql
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle-drafts/0024_marketplace_listing_submissions.behavior.sql
-          psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'SET ROLE brightglobe_play_developer_app; BEGIN; SELECT id FROM marketplace.developers FOR UPDATE; SELECT developer_id FROM marketplace.developer_memberships FOR UPDATE; SELECT id FROM marketplace.developer_invitations FOR UPDATE; SELECT id FROM marketplace.apps FOR UPDATE; SELECT id FROM marketplace.app_listing_revisions FOR UPDATE; ROLLBACK;'
+          psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle-drafts/0026_marketplace_artifact_upload_sessions.sql
+          psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle-drafts/0026_marketplace_artifact_upload_sessions.assertions.sql
+          psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle-drafts/0026_marketplace_artifact_upload_sessions.behavior.sql
+          psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'SET ROLE brightglobe_play_developer_app; BEGIN; SELECT id FROM marketplace.developers FOR UPDATE; SELECT developer_id FROM marketplace.developer_memberships FOR UPDATE; SELECT id FROM marketplace.developer_invitations FOR UPDATE; SELECT id FROM marketplace.apps FOR UPDATE; SELECT id FROM marketplace.app_listing_revisions FOR UPDATE; SELECT id FROM marketplace.app_artifact_upload_sessions FOR UPDATE; ROLLBACK;'
 
       - name: Unit and PostgreSQL integration tests
         env:

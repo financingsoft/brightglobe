@@ -168,6 +168,10 @@ export function createDeveloperArtifactRoutes(dependencies: DeveloperArtifactRou
     const bucket = dependencies.quarantineBucket;
     if (!bucket) return unavailable(context);
 
+    const idempotencyKey = context.req.header("Idempotency-Key") ?? "";
+    if (!/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) {
+      return respond(context, { error: { code: "INVALID_INPUT", message: "A valid Idempotency-Key header is required." } }, 400);
+    }
     const uploadId = createUuidV7();
     const storageObjectVersionId = createUuidV7();
     const objectKey = "quarantine/" + developerId + "/" + appId + "/" + appVersionId + "/" + uploadId + ".apk";
@@ -185,12 +189,14 @@ export function createDeveloperArtifactRoutes(dependencies: DeveloperArtifactRou
       });
       const data = await dependencies.artifacts.createUploadSession({
         id: uploadId, appId, appVersionId, developerId,
-        actorCanonicalUserId: currentActor.canonicalUserId, objectKey,
+        actorCanonicalUserId: currentActor.canonicalUserId, idempotencyKey, objectKey,
         r2UploadId: multipart.uploadId, storageObjectVersionId,
         originalFileName: parsed.data.fileName, declaredMime: APK_MIME,
         expectedSizeBytes: parsed.data.sizeBytes, expectedSha256: parsed.data.sha256,
         partSizeBytes: PART_SIZE_BYTES, expectedPartCount, expiresAt
       });
+      const created = data as { idempotentReplay?: boolean };
+      if (created.idempotentReplay) await multipart.abort().catch(() => undefined);
       return respond(context, { data: { ...data as object, partSizeBytes: PART_SIZE_BYTES } }, 201);
     } catch (error) {
       if (multipart) await multipart.abort().catch(() => undefined);

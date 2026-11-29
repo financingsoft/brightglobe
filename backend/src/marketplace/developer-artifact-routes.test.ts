@@ -69,6 +69,12 @@ function setup(options: { authenticated?: boolean; bucket?: boolean } = {}) {
         return { id: input.id, status: "uploading", expectedSizeBytes: input.expectedSizeBytes, expectedPartCount: input.expectedPartCount, expiresAt: input.expiresAt };
       },
       getUploadSession: async () => session,
+      recordUploadPart: async (input) => {
+        const receipt = { partNumber: input.partNumber, etag: input.etag, sizeBytes: input.sizeBytes };
+        session.uploadedParts = [receipt];
+        calls.push("record-part:" + input.partNumber);
+        return receipt;
+      },
       completeUpload: async (input) => {
         calls.push("db-complete:" + input.uploadId);
         session.status = "uploaded_quarantined";
@@ -147,6 +153,7 @@ test("uploads bounded binary parts and completes only into quarantine, never app
   assert.equal(partResponse.status, 200);
   assert.deepEqual(await partResponse.json(), { data: { partNumber: 1, etag: "part-etag" } });
   assert.ok(calls.includes("part:1:1"));
+  assert.ok(calls.includes("record-part:1"));
 
   const sessionId = "018f47b2-5c20-7a00-8000-000000000005";
   const completeResponse = await app.request(

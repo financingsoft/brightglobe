@@ -107,7 +107,7 @@ export async function createMarketplaceAppVersion(db: Database, input: {
 }
 
 export async function createMarketplaceArtifactUploadSession(db: Database, input: {
-  id: string; appVersionId: string; developerId: string; actorCanonicalUserId: string;
+  id: string; appId: string; appVersionId: string; developerId: string; actorCanonicalUserId: string;
   objectKey: string; r2UploadId: string; storageObjectVersionId: string;
   originalFileName: string; declaredMime: string; expectedSizeBytes: number;
   expectedSha256: string; partSizeBytes: number; expectedPartCount: number;
@@ -131,7 +131,7 @@ export async function createMarketplaceArtifactUploadSession(db: Database, input
     }).from(appVersions).innerJoin(apps, eq(appVersions.appId, apps.id))
       .where(and(
         eq(appVersions.id, input.appVersionId),
-        eq(apps.id, input.appVersionId ? apps.id : apps.id),
+        eq(apps.id, input.appId),
         eq(apps.developerId, input.developerId)
       )).for("update").limit(1);
     if (!version || version.platform !== "android" || version.status !== "draft") {
@@ -237,6 +237,9 @@ export async function completeMarketplaceArtifactUpload(db: Database, input: {
       action: "artifact.upload.quarantined", targetId: input.uploadId, now,
       metadata: { appVersionId: updated.appVersionId, developerId: updated.developerId, sizeBytes: updated.uploadedSizeBytes }
     }));
+    const [version] = await tx.select({ appId: appVersions.appId }).from(appVersions)
+      .where(eq(appVersions.id, updated.appVersionId)).limit(1);
+    if (!version) throw new MarketplaceArtifactError("NOT_FOUND", "The app version was not found.");
     await tx.insert(domainOutbox).values({
       eventId: createUuidV7(now.getTime()), eventType: "artifact.upload.quarantined.v1",
       schemaVersion: 1, aggregateType: "artifact_upload_session", aggregateId: input.uploadId,
@@ -246,8 +249,7 @@ export async function completeMarketplaceArtifactUpload(db: Database, input: {
         developerId: updated.developerId, storageObjectVersionId: updated.storageObjectVersionId,
         claimedSha256: updated.expectedSha256, sizeBytes: updated.expectedSizeBytes
       },
-      invalidationTags: ["app:" + (await tx.select({ appId: appVersions.appId }).from(appVersions).where(eq(appVersions.id, updated.appVersionId)).then((rows) => rows[0]?.appId ?? updated.appVersionId)),
-        "developer:" + updated.developerId],
+      invalidationTags: ["app:" + version.appId, "developer:" + updated.developerId],
       occurredAt: now, createdAt: now
     });
     return { id: updated.id, status: updated.status, uploadedSizeBytes: updated.uploadedSizeBytes, completedAt: updated.completedAt, idempotentReplay: false };

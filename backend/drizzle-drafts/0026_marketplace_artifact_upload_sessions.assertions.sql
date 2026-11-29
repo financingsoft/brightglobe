@@ -8,6 +8,17 @@ BEGIN
   END IF;
   IF NOT EXISTS (
     SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'marketplace' AND table_name = 'app_artifacts'
+      AND column_name = 'upload_session_id'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'marketplace.app_artifacts'::regclass
+      AND conname = 'app_artifacts_upload_session_id_fkey'
+  ) THEN
+    RAISE EXCEPTION 'trusted artifact upload-session provenance link is missing';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
     WHERE table_schema = 'marketplace' AND table_name = 'app_versions'
       AND column_name = 'package_identifier'
   ) THEN

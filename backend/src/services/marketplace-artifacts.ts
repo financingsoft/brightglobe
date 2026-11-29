@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import {
   appArtifactUploadSessions, appVersions, apps, auditEvents, developerMemberships,
@@ -61,6 +61,61 @@ function audit(input: {
     metadata: input.metadata ?? {},
     createdAt: input.now
   };
+}
+
+const VERSION_READ_ROLES = [...UPLOAD_ROLES, "analyst", "support_readonly"];
+
+async function requireVersionReadRole(db: Pick<Database, "select">, developerId: string, actorCanonicalUserId: string) {
+  const [membership] = await db.select({ role: developerMemberships.role, status: developerMemberships.status })
+    .from(developerMemberships)
+    .where(and(
+      eq(developerMemberships.developerId, developerId),
+      eq(developerMemberships.canonicalUserId, actorCanonicalUserId)
+    )).limit(1);
+  if (!membership || membership.status !== "active" || !VERSION_READ_ROLES.includes(membership.role)) {
+    throw new MarketplaceArtifactError("NOT_FOUND", "The publisher organization or app was not found.");
+  }
+  return membership.role;
+}
+
+export async function listMarketplaceAppVersions(db: Database, input: {
+  developerId: string; appId: string; actorCanonicalUserId: string;
+}) {
+  await requireVersionReadRole(db, input.developerId, input.actorCanonicalUserId);
+  const [app] = await db.select({ id: apps.id }).from(apps)
+    .where(and(eq(apps.id, input.appId), eq(apps.developerId, input.developerId))).limit(1);
+  if (!app) throw new MarketplaceArtifactError("NOT_FOUND", "The app was not found.");
+  return db.select({
+    id: appVersions.id, platform: appVersions.platform, versionName: appVersions.versionName,
+    versionCode: appVersions.versionCode, status: appVersions.status,
+    createdAt: appVersions.createdAt, updatedAt: appVersions.updatedAt
+  }).from(appVersions).where(eq(appVersions.appId, input.appId))
+    .orderBy(desc(appVersions.createdAt), desc(appVersions.id)).limit(50);
+}
+
+export async function listMarketplaceArtifactUploadSessions(db: Database, input: {
+  developerId: string; appId: string; appVersionId: string; actorCanonicalUserId: string;
+}) {
+  await requireVersionReadRole(db, input.developerId, input.actorCanonicalUserId);
+  const [version] = await db.select({ id: appVersions.id }).from(appVersions)
+    .innerJoin(apps, eq(appVersions.appId, apps.id))
+    .where(and(
+      eq(appVersions.id, input.appVersionId), eq(apps.id, input.appId), eq(apps.developerId, input.developerId)
+    )).limit(1);
+  if (!version) throw new MarketplaceArtifactError("NOT_FOUND", "The Android app version was not found.");
+  return db.select({
+    id: appArtifactUploadSessions.id, status: appArtifactUploadSessions.status,
+    originalFileName: appArtifactUploadSessions.originalFileName,
+    expectedSizeBytes: appArtifactUploadSessions.expectedSizeBytes,
+    claimedSha256: appArtifactUploadSessions.claimedSha256,
+    uploadedSizeBytes: appArtifactUploadSessions.uploadedSizeBytes,
+    expiresAt: appArtifactUploadSessions.expiresAt,
+    completedAt: appArtifactUploadSessions.completedAt,
+    createdAt: appArtifactUploadSessions.createdAt
+  }).from(appArtifactUploadSessions).where(and(
+    eq(appArtifactUploadSessions.developerId, input.developerId),
+    eq(appArtifactUploadSessions.appVersionId, input.appVersionId)
+  )).orderBy(desc(appArtifactUploadSessions.createdAt)).limit(50);
 }
 
 export async function createMarketplaceAppVersion(db: Database, input: {

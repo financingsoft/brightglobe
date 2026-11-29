@@ -2137,10 +2137,10 @@
       }
     },
     "/api/v1/play/developers/{developerId}/apps/{appId}/versions": {
-      "post": {
-        "operationId": "createAndroidAppVersion",
-        "summary": "Create Android app version metadata",
-        "description": "Creates a draft Android version for an app in the authenticated publisher organization. No binary is uploaded by this operation.",
+      "get": {
+        "operationId": "listAndroidAppVersions",
+        "summary": "List app versions",
+        "description": "Returns version metadata for the authenticated publisher organization. No binary or approval authority is implied.",
         "parameters": [
           {
             "name": "developerId",
@@ -2162,8 +2162,8 @@
           }
         ],
         "responses": {
-          "201": {
-            "description": "Create Android app version metadata succeeded",
+          "200": {
+            "description": "Private data returned",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -2180,57 +2180,14 @@
               }
             }
           },
-          "400": {
-            "description": "Invalid input"
-          },
           "401": {
             "description": "Authentication required"
-          },
-          "403": {
-            "description": "Origin or authorization denied"
           },
           "404": {
             "description": "Resource not found"
           },
-          "409": {
-            "description": "Lifecycle conflict"
-          },
-          "503": {
-            "description": "Storage or service unavailable"
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "additionalProperties": false,
-                "required": [
-                  "versionName",
-                  "versionCode"
-                ],
-                "properties": {
-                  "versionName": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 80
-                  },
-                  "versionCode": {
-                    "type": "string",
-                    "pattern": "^[0-9]{1,10}$",
-                    "description": "Android versionCode; 1–2,100,000,000."
-                  },
-                  "releaseNotes": {
-                    "type": [
-                      "string",
-                      "null"
-                    ],
-                    "maxLength": 20000
-                  }
-                }
-              }
-            }
+          "500": {
+            "description": "Safe internal error"
           }
         }
       }
@@ -2326,6 +2283,69 @@
                 }
               }
             }
+          }
+        }
+      },
+      "get": {
+        "operationId": "listAndroidArtifactUploadSessions",
+        "summary": "List artifact upload history",
+        "description": "Returns private upload status for a version. Object keys and R2 multipart identifiers are never exposed.",
+        "parameters": [
+          {
+            "name": "developerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "appId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private data returned",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "example": "private, no-store, max-age=0"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Resource not found"
+          },
+          "500": {
+            "description": "Safe internal error"
           }
         }
       }

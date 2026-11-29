@@ -43,7 +43,7 @@ BEGIN
     ) VALUES (
       '60000000-0000-4000-8000-000000000005',
       '30000000-0000-4000-8000-000000000001',
-      'android', '1.2.0', 'com.example.unauthorized', '3', 'draft',
+      'android', '1.2.1', 'com.example.ci', '4', 'draft',
       '00000000-0000-4000-8000-000000000003'
     );
   EXCEPTION WHEN check_violation THEN

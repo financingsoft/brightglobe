@@ -79,7 +79,7 @@ const versionSchema = z.object({
 const uploadSchema = z.object({
   fileName: z.string().trim().min(5).max(255).regex(/^[^/\\\\]+\\.apk$/i),
   sizeBytes: z.number().int().safe().min(1).max(MAX_SIZE_BYTES),
-  sha256: z.string().regex(/^[a-f0-9]{64}$/),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   contentType: z.literal(APK_MIME)
 }).strict();
 const completeSchema = z.object({
@@ -192,7 +192,7 @@ export function createDeveloperArtifactRoutes(dependencies: DeveloperArtifactRou
         actorCanonicalUserId: currentActor.canonicalUserId, idempotencyKey, objectKey,
         r2UploadId: multipart.uploadId, storageObjectVersionId,
         originalFileName: parsed.data.fileName, declaredMime: APK_MIME,
-        expectedSizeBytes: parsed.data.sizeBytes, expectedSha256: parsed.data.sha256,
+        expectedSizeBytes: parsed.data.sizeBytes, claimedSha256: parsed.data.sha256 ?? null,
         partSizeBytes: PART_SIZE_BYTES, expectedPartCount, expiresAt
       });
       const created = data as { idempotentReplay?: boolean };
@@ -366,7 +366,7 @@ export function createDeveloperArtifactRoutes(dependencies: DeveloperArtifactRou
       });
       return respond(context, { data: {
         id: session.id, appVersionId: session.appVersionId, status: session.status,
-        expectedSizeBytes: session.expectedSizeBytes, expectedSha256: session.expectedSha256,
+        expectedSizeBytes: session.expectedSizeBytes, claimedSha256: session.claimedSha256,
         partSizeBytes: session.partSizeBytes, expectedPartCount: session.expectedPartCount,
         expiresAt: session.expiresAt, uploadedSizeBytes: session.uploadedSizeBytes,
         completedAt: session.completedAt, distributionEligible: false

@@ -2,7 +2,7 @@
 
 **Audit stage:** Field parity baseline (large-stage audit deliverable)  
 **Date:** 2026-11-29  
-**Base:** `feat/play-v1-artifact-intake` (PR #86 remains unmerged)  
+**Base:** `feat/play-v1-artifact-intake` (PR #86 merged to `main`; this audit retains its original source snapshot for traceability).  
 **Status:** Contract proposal; source inventory audit is not yet end-to-end implementation acceptance.
 
 ## 1. Objective and method
@@ -87,8 +87,8 @@ The matrix below is the complete audit coverage inventory for the field-parity s
 
 - Public app detail and review read APIs exist, but public search, catalogue, category, publisher, collections, user library and review lifecycle are not proven complete in the audit.
 - Developer organization/team and draft listing operations exist; developer DTOs are handwritten/generic and are not mechanically generated from the API schema.
-- PR #84 proposes immutable localized submission snapshots but is unmerged.
-- PR #86 proposes private Android APK intake and quarantine, but remains Draft/unmerged; scanning, approval, distribution and download authorization remain subsequent work.
+- PR #84's immutable localized submission snapshot workflow is merged; its integration and full end-to-end acceptance still require the later-stage evidence listed in this audit.
+- PR #86's private Android APK intake and quarantine foundation is merged; scanning, approval, distribution and download authorization remain subsequent work.
 - Reviewer permission foundation is not equivalent to a complete review queue/decision service.
 - Responsive styling is not evidence of PC/mobile feature parity.
 - No Staging acceptance or launch readiness is asserted.

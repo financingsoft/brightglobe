@@ -613,6 +613,7 @@ export function EditAppForm({ developerId, appId }: { developerId: string; appId
   const [selectedVersionId, setSelectedVersionId] = useState("");
   const [uploads, setUploads] = useState<ArtifactUploadSession[]>([]);
   const [versionName, setVersionName] = useState("");
+  const [packageIdentifier, setPackageIdentifier] = useState("");
   const [versionCode, setVersionCode] = useState("");
   const [releaseNotes, setReleaseNotes] = useState("");
   const [artifactFile, setArtifactFile] = useState<File | null>(null);
@@ -626,6 +627,7 @@ export function EditAppForm({ developerId, appId }: { developerId: string; appId
         developerApi<AppVersion[]>("/developers/" + encodeURIComponent(developerId) + "/apps/" + encodeURIComponent(appId) + "/versions")
       ]);
       setApp(detail); setSlug(detail.slug); setVersions(versionRows);
+      setPackageIdentifier(versionRows.find((item) => item.packageIdentifier)?.packageIdentifier ?? "");
       setSelectedVersionId((current) => versionRows.some((item) => item.id === current) ? current : versionRows[0]?.id ?? "");
       const chosen = detail.localizations.find((item) => item.locale === selectedLocale) ?? detail.localizations[0];
       if (chosen) {
@@ -662,7 +664,7 @@ export function EditAppForm({ developerId, appId }: { developerId: string; appId
     event.preventDefault(); setBusy(true); setError(""); setNotice("");
     try {
       const created = await developerApi<AppVersion>("/developers/" + encodeURIComponent(developerId) + "/apps/" + encodeURIComponent(appId) + "/versions", {
-        method: "POST", body: JSON.stringify({ versionName, versionCode, releaseNotes: releaseNotes || null })
+        method: "POST", body: JSON.stringify({ versionName, packageIdentifier, versionCode, releaseNotes: releaseNotes || null })
       });
       setVersionName(""); setVersionCode(""); setReleaseNotes("");
       const next = await developerApi<AppVersion[]>("/developers/" + encodeURIComponent(developerId) + "/apps/" + encodeURIComponent(appId) + "/versions");
@@ -784,6 +786,7 @@ export function EditAppForm({ developerId, appId }: { developerId: string; appId
         <form className="form" onSubmit={createVersion}>
           <div className="form-row">
             <div className="field"><label htmlFor="android-version-name">{tx(locale, "Version name", "版本名称")}</label><input id="android-version-name" required maxLength={80} placeholder="1.0.0" value={versionName} onChange={(event) => setVersionName(event.target.value)} /></div>
+            <div className="field"><label htmlFor="android-package-identifier">{tx(locale, "Android package identifier", "Android 包名")}</label><input id="android-package-identifier" required maxLength={255} pattern="[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+" placeholder="com.example.app" value={packageIdentifier} disabled={versions.some((item) => Boolean(item.packageIdentifier))} onChange={(event) => setPackageIdentifier(event.target.value)} /></div>
             <div className="field"><label htmlFor="android-version-code">{tx(locale, "Version code", "版本代码")}</label><input id="android-version-code" required inputMode="numeric" pattern="[0-9]{1,10}" value={versionCode} onChange={(event) => setVersionCode(event.target.value)} /></div>
           </div>
           <div className="field"><label htmlFor="android-release-notes">{tx(locale, "Release notes", "版本说明")}</label><textarea id="android-release-notes" maxLength={20000} value={releaseNotes} onChange={(event) => setReleaseNotes(event.target.value)} /></div>

@@ -81,6 +81,7 @@ export interface DeveloperArtifactRouteDependencies {
 const uuid = z.string().uuid();
 const versionSchema = z.object({
   versionName: z.string().trim().min(1).max(80),
+  packageIdentifier: z.string().trim().regex(/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/),
   versionCode: z.string().trim().regex(/^\d{1,10}$/),
   releaseNotes: z.string().trim().max(20_000).nullable().optional()
 }).strict();

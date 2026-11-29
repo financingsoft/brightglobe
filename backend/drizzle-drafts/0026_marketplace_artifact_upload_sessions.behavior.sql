@@ -7,6 +7,9 @@ DECLARE
   v_provenance_mutation_rejected boolean := false;
   v_invalid_transition_rejected boolean := false;
   v_size_mismatch_rejected boolean := false;
+  v_wrong_part_size_rejected boolean := false;
+  v_wrong_part_uploader_rejected boolean := false;
+  v_part_after_complete_rejected boolean := false;
 BEGIN
   INSERT INTO public.canonical_users(id) VALUES ('00000000-0000-4000-8000-000000000003') ON CONFLICT (id) DO NOTHING;
   -- Owner transferred to canonical user 2 by the preceding fixture.
@@ -70,6 +73,40 @@ BEGIN
     now() + interval '24 hours'
   );
 
+  INSERT INTO marketplace.app_artifact_upload_parts(
+    upload_session_id, part_number, uploaded_by_canonical_user_id, etag, size_bytes
+  ) VALUES (
+    '72000000-0000-4000-8000-000000000001', 1,
+    '00000000-0000-4000-8000-000000000002', 'ci-part-etag', 1
+  );
+  UPDATE marketplace.app_artifact_upload_parts
+  SET etag = 'ci-retried-part-etag', updated_at = now()
+  WHERE upload_session_id = '72000000-0000-4000-8000-000000000001' AND part_number = 1;
+
+  BEGIN
+    INSERT INTO marketplace.app_artifact_upload_parts(
+      upload_session_id, part_number, uploaded_by_canonical_user_id, etag, size_bytes
+    ) VALUES (
+      '72000000-0000-4000-8000-000000000001', 1,
+      '00000000-0000-4000-8000-000000000002', 'wrong-size-etag', 2
+    );
+  EXCEPTION WHEN check_violation THEN
+    v_wrong_part_size_rejected := true;
+  END;
+  IF NOT v_wrong_part_size_rejected THEN RAISE EXCEPTION 'incorrect multipart part size was accepted'; END IF;
+
+  BEGIN
+    INSERT INTO marketplace.app_artifact_upload_parts(
+      upload_session_id, part_number, uploaded_by_canonical_user_id, etag, size_bytes
+    ) VALUES (
+      '72000000-0000-4000-8000-000000000001', 1,
+      '00000000-0000-4000-8000-000000000001', 'wrong-uploader-etag', 1
+    );
+  EXCEPTION WHEN check_violation THEN
+    v_wrong_part_uploader_rejected := true;
+  END;
+  IF NOT v_wrong_part_uploader_rejected THEN RAISE EXCEPTION 'part receipt accepted a different uploader'; END IF;
+
   UPDATE marketplace.app_artifact_upload_sessions
   SET status = 'uploaded_quarantined', object_etag = 'ci-object-etag',
       uploaded_size_bytes = 1, completed_at = now()
@@ -84,6 +121,17 @@ BEGIN
   END;
   IF NOT v_provenance_mutation_rejected THEN
     RAISE EXCEPTION 'artifact upload provenance mutation was accepted';
+  END IF;
+
+  BEGIN
+    UPDATE marketplace.app_artifact_upload_parts
+    SET etag = 'late-part-mutation'
+    WHERE upload_session_id = '72000000-0000-4000-8000-000000000001' AND part_number = 1;
+  EXCEPTION WHEN check_violation THEN
+    v_part_after_complete_rejected := true;
+  END;
+  IF NOT v_part_after_complete_rejected THEN
+    RAISE EXCEPTION 'multipart part receipt remained mutable after quarantine completion';
   END IF;
 
   BEGIN
@@ -125,6 +173,12 @@ BEGIN
   END;
   IF NOT v_size_mismatch_rejected THEN
     RAISE EXCEPTION 'inconsistent expected part count was accepted';
+  END IF;
+
+  IF (SELECT etag FROM marketplace.app_artifact_upload_parts
+      WHERE upload_session_id = '72000000-0000-4000-8000-000000000001' AND part_number = 1)
+      <> 'ci-retried-part-etag' THEN
+    RAISE EXCEPTION 'part retry did not replace the previous R2 ETag';
   END IF;
 
   IF EXISTS (

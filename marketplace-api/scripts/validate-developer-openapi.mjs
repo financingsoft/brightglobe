@@ -17,6 +17,8 @@ const expected = [
   ["/api/v1/play/developers/{developerId}/apps/{appId}/localizations/{locale}", "patch", "200"],
   ["/api/v1/play/developers/{developerId}/apps/{appId}/submissions", "post", "202"],
   ["/api/v1/play/developers/{developerId}/apps/{appId}/versions", "post", "201"],
+  ["/api/v1/play/developers/{developerId}/apps/{appId}/versions", "get", "200"],
+  ["/api/v1/play/developers/{developerId}/apps/{appId}/versions/{versionId}/artifact-uploads", "get", "200"],
   ["/api/v1/play/developers/{developerId}/apps/{appId}/versions/{versionId}/artifact-uploads", "post", "201"],
   ["/api/v1/play/developers/{developerId}/apps/{appId}/versions/{versionId}/artifact-uploads/{uploadId}/parts/{partNumber}", "put", "200"],
   ["/api/v1/play/developers/{developerId}/apps/{appId}/versions/{versionId}/artifact-uploads/{uploadId}/complete", "post", "200"],

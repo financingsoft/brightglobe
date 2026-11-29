@@ -76,6 +76,7 @@ test("artifact upload session is tenant-scoped, immutable and remains quarantine
     const replaySession = await createMarketplaceArtifactUploadSession(db, {
       id: createUuidV7(now.getTime()), appId: app.id, appVersionId: version.id,
       developerId: organization.id, actorCanonicalUserId: ownerId, idempotencyKey: "artifact-upload-key-0001",
+      bucketName: "globe-play-artifacts-quarantine-test",
       objectKey: "quarantine/" + organization.id + "/" + app.id + "/duplicate.apk",
       r2UploadId: "integration-r2-upload-duplicate",
       storageObjectVersionId: createUuidV7(now.getTime()),

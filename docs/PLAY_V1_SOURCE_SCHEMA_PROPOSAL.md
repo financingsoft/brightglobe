@@ -545,3 +545,33 @@ The inspected Drizzle/SQL draft `moderation_cases` also includes `closed` status
 - Initial staff permission catalog/role seeds: PR #83 merged; reviewer workflow remains unimplemented.
 - Review and operations role boundary: `docs/PLAY_ADMIN_OPERATIONS_CONTRACT.md` Sections 9–10 and `docs/PLAY_RELEASE_LIFECYCLE_CONTRACT.md` Sections 9–10.
 - This document remains a logical schema proposal. No DDL, role grant or Neon migration is authorized by this contract amendment.
+
+## 14. Android artifact upload intake schema — Round 6 implementation alignment
+
+The Round 6 implementation adds two private intake tables; this remains a draft schema proposal until migration rehearsal and explicit Staging approval.
+
+### `marketplace.app_artifact_upload_sessions`
+
+- Primary key: server-generated upload session UUID.
+- References: app version, developer organization and canonical uploader identity.
+- Idempotency: unique on developer, app version, uploader and idempotency key.
+- Object identity: server-generated private `quarantine/` object key, R2 multipart upload ID and application-owned storage object version UUID.
+- Declared metadata: original APK filename, fixed APK MIME, expected byte size, optional untrusted publisher SHA-256 claim, fixed part size and expected part count.
+- Lifecycle: `uploading`, `uploaded_quarantined`, `aborted`, `expired`, `rejected`.
+- Completion evidence: R2 ETag, actual uploaded size and completion timestamp. Identity/provenance columns are immutable; only approved lifecycle columns may update.
+- Initial insert is guarded by a verified active publisher, active owner/admin/release_manager membership, a draft Android version and tenant/app/version identity.
+
+### `marketplace.app_artifact_upload_parts`
+
+- Composite primary key: `(upload_session_id, part_number)`.
+- Stores uploader canonical identity, exact byte length, latest R2 ETag and timestamps.
+- One part number may be retried while the session is uploading; retry replaces the latest ETag for that part number.
+- A trigger enforces the session uploader, expiry, status, part number and exact expected part size.
+- Part receipts become immutable after the upload session leaves `uploading`.
+- The upload session cannot transition to `uploaded_quarantined` unless every expected part receipt exists and the sum of part sizes equals the declared object size.
+
+### Privilege boundary
+
+The dedicated Developer Worker role may create Android version metadata, read/insert upload sessions, update only allowed session lifecycle fields, and read/insert/update only the latest part receipt fields. It receives no insert/update privileges on `app_artifacts` or `distribution_sources`, and no delete privilege on upload history or part receipts.
+
+Upload completion is not scanner approval. The optional publisher digest is not trusted; a future trusted scanner must independently hash and inspect the object before creating an `app_artifacts` record. No DDL application or shared Neon mutation is authorized by this proposal.

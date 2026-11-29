@@ -172,7 +172,6 @@ BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM marketplace.storage_object_versions sv
     WHERE sv.id = NEW.storage_object_version_id
-      AND sv.bucket_name = current_setting('app.artifact_quarantine_bucket', true)
       AND sv.object_key = NEW.object_key
       AND sv.expected_size_bytes = NEW.expected_size_bytes
       AND sv.content_type = NEW.declared_mime

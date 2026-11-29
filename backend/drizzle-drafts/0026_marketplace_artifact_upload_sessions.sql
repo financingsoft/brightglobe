@@ -253,6 +253,15 @@ BEGIN
   IF NEW.platform = 'android' AND (NEW.status <> 'draft' OR NEW.package_identifier IS NULL) THEN
     RAISE EXCEPTION 'Android versions require draft state and declared package identifier' USING ERRCODE = '23514';
   END IF;
+  IF NEW.platform = 'android' AND EXISTS (
+    SELECT 1 FROM marketplace.app_versions existing
+    WHERE existing.app_id = NEW.app_id AND existing.platform = 'android'
+      AND existing.package_identifier IS NOT NULL
+      AND existing.package_identifier <> NEW.package_identifier
+  ) THEN
+    RAISE EXCEPTION 'Android package identifier is immutable across app versions'
+      USING ERRCODE = '23514';
+  END IF;
   IF NOT EXISTS (
     SELECT 1 FROM marketplace.apps a
     JOIN marketplace.developers d ON d.id = a.developer_id

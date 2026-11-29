@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import { schema } from "../db/schema.js";
 import {
-  appArtifactUploadSessions, appArtifacts, domainOutbox, marketplaceSchema
+  appArtifactUploadSessions, appArtifacts, developers, domainOutbox, marketplaceSchema
 } from "../db/marketplace-schema.js";
 import { createUuidV7 } from "../identity/ids.js";
 import { createDeveloperOrganization } from "./marketplace-developers.js";
@@ -35,6 +35,8 @@ test("artifact upload session is tenant-scoped, immutable and remains quarantine
       slug: "artifact-publisher-" + ownerId.slice(-8),
       displayName: "Artifact Publisher"
     });
+    await db.update(developers).set({ status: "active", verificationStatus: "verified" })
+      .where(eq(developers.id, organization.id));
     const app = await createMarketplaceApp(db, {
       developerId: organization.id, actorCanonicalUserId: ownerId,
       slug: "artifact-app-" + ownerId.slice(-8), appType: "app",

@@ -47,7 +47,7 @@ export interface DeveloperArtifactTransactionService {
   }): Promise<unknown>;
   createUploadSession(input: {
     id: string; appId: string; appVersionId: string; developerId: string; actorCanonicalUserId: string; idempotencyKey: string;
-    bucketName: string; bucketName: string; objectKey: string; r2UploadId: string; storageObjectVersionId: string;
+    bucketName: string; objectKey: string; r2UploadId: string; storageObjectVersionId: string;
     originalFileName: string; declaredMime: string; expectedSizeBytes: number;
     claimedSha256: string | null; partSizeBytes: number; expectedPartCount: number; expiresAt: Date;
   }): Promise<unknown>;

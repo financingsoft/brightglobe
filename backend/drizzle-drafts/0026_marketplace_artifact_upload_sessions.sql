@@ -348,6 +348,9 @@ GRANT SELECT, INSERT ON marketplace.app_versions TO brightglobe_play_developer_a
 GRANT SELECT, INSERT ON marketplace.app_artifact_upload_sessions TO brightglobe_play_developer_app;
 GRANT UPDATE (status, object_etag, uploaded_size_bytes, completed_at, updated_at)
   ON marketplace.app_artifact_upload_sessions TO brightglobe_play_developer_app;
+GRANT SELECT, INSERT ON marketplace.storage_object_versions TO brightglobe_play_developer_app;
+GRANT UPDATE (status, object_etag, size_bytes, updated_at)
+  ON marketplace.storage_object_versions TO brightglobe_play_developer_app;
 GRANT SELECT, INSERT ON marketplace.app_artifact_upload_parts TO brightglobe_play_developer_app;
 GRANT UPDATE (etag, size_bytes, updated_at)
   ON marketplace.app_artifact_upload_parts TO brightglobe_play_developer_app;

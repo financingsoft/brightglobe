@@ -17,7 +17,8 @@ import type { ArtifactQuarantineBucket } from "./marketplace/developer-artifact-
 import {
   abortMarketplaceArtifactUpload, completeMarketplaceArtifactUpload,
   createMarketplaceAppVersion, createMarketplaceArtifactUploadSession,
-  getMarketplaceArtifactUploadSession, rejectMarketplaceArtifactUpload
+  getMarketplaceArtifactUploadSession, listMarketplaceAppVersions,
+  listMarketplaceArtifactUploadSessions, rejectMarketplaceArtifactUpload
 } from "./services/marketplace-artifacts.js";
 
 interface MarketplacePrivateBindings extends WorkerBindings {
@@ -104,6 +105,8 @@ const worker = {
         artifactDependencies: {
           resolveIdentity: (incomingRequest) => resolveDeveloperRequestIdentity(db, auth, incomingRequest),
           artifacts: {
+            listVersions: (input) => listMarketplaceAppVersions(db, input),
+            listUploadSessions: (input) => listMarketplaceArtifactUploadSessions(db, input),
             createVersion: (input) => createMarketplaceAppVersion(db, input),
             createUploadSession: (input) => createMarketplaceArtifactUploadSession(db, input),
             getUploadSession: (input) => getMarketplaceArtifactUploadSession(db, input),

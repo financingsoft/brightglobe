@@ -48,14 +48,14 @@ function translateDatabaseError(error: unknown): never {
 }
 
 function audit(input: {
-  id: string; actorId: string; action: string; targetId: string; now: Date; metadata?: Record<string, unknown>;
+  id: string; actorId: string; action: string; targetId: string; targetType?: string; now: Date; metadata?: Record<string, unknown>;
 }) {
   return {
     id: input.id,
     actorCanonicalUserId: input.actorId,
     actorType: "user" as const,
     action: input.action,
-    targetType: "artifact_upload_session",
+    targetType: input.targetType ?? "artifact_upload_session",
     targetId: input.targetId,
     correlationId: crypto.randomUUID(),
     metadata: input.metadata ?? {},
@@ -99,7 +99,7 @@ export async function createMarketplaceAppVersion(db: Database, input: {
     });
     await tx.insert(auditEvents).values(audit({
       id: createUuidV7(now.getTime()), actorId: input.actorCanonicalUserId,
-      action: "app.version.created", targetId: id, now,
+      action: "app.version.created", targetType: "app_version", targetId: id, now,
       metadata: { appId: input.appId, developerId: input.developerId, platform: "android" }
     }));
     return version;

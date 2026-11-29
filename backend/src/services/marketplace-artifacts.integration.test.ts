@@ -52,7 +52,7 @@ test("artifact upload session is tenant-scoped, immutable and remains quarantine
     const objectVersionId = createUuidV7(now.getTime());
     const session = await createMarketplaceArtifactUploadSession(db, {
       id: uploadId, appId: app.id, appVersionId: version.id,
-      developerId: organization.id, actorCanonicalUserId: ownerId,
+      developerId: organization.id, actorCanonicalUserId: ownerId, idempotencyKey: "artifact-upload-key-0001",
       objectKey: "quarantine/" + organization.id + "/" + app.id + "/" + uploadId + ".apk",
       r2UploadId: "integration-r2-upload-" + uploadId,
       storageObjectVersionId: objectVersionId,
@@ -64,6 +64,21 @@ test("artifact upload session is tenant-scoped, immutable and remains quarantine
     });
     assert.equal(session.status, "uploading");
     assert.equal(session.expectedPartCount, 1);
+    assert.equal(session.idempotentReplay, false);
+    const replaySession = await createMarketplaceArtifactUploadSession(db, {
+      id: createUuidV7(now.getTime()), appId: app.id, appVersionId: version.id,
+      developerId: organization.id, actorCanonicalUserId: ownerId, idempotencyKey: "artifact-upload-key-0001",
+      objectKey: "quarantine/" + organization.id + "/" + app.id + "/duplicate.apk",
+      r2UploadId: "integration-r2-upload-duplicate",
+      storageObjectVersionId: createUuidV7(now.getTime()),
+      originalFileName: "release.apk",
+      declaredMime: "application/vnd.android.package-archive",
+      expectedSizeBytes: 1, expectedSha256: "a".repeat(64),
+      partSizeBytes: 8 * 1024 * 1024, expectedPartCount: 1,
+      expiresAt: new Date(now.getTime() + 60 * 60 * 1000), now
+    });
+    assert.equal(replaySession.id, uploadId);
+    assert.equal(replaySession.idempotentReplay, true);
 
     await assert.rejects(
       () => getMarketplaceArtifactUploadSession(db, {

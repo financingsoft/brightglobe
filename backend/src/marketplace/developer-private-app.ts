@@ -15,7 +15,7 @@ export interface DeveloperRateLimitBinding {
 export interface DeveloperPrivateAppOptions {
   dependencies: DeveloperRouteDependencies;
   appDependencies: DeveloperAppRouteDependencies;
-  artifactDependencies: DeveloperArtifactRouteDependencies;
+  artifactDependencies?: DeveloperArtifactRouteDependencies;
   allowedOrigins: string[];
   rateLimiter: DeveloperRateLimitBinding;
 }
@@ -95,7 +95,7 @@ export function createDeveloperPrivateApp(options: DeveloperPrivateAppOptions) {
   app.get("/health/live", (context) => context.json({ status: "ok", service: "globe-play-private" }));
   app.route("/api/v1/play", createDeveloperRoutes(options.dependencies));
   app.route("/api/v1/play", createDeveloperAppRoutes(options.appDependencies));
-  app.route("/api/v1/play", createDeveloperArtifactRoutes(options.artifactDependencies));
+  if (options.artifactDependencies) app.route("/api/v1/play", createDeveloperArtifactRoutes(options.artifactDependencies));
 
   app.notFound((context) => privateError("NOT_FOUND", "The requested endpoint does not exist.", 404, crypto.randomUUID()));
   app.onError((error, context) => {

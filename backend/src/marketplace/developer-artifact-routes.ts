@@ -257,8 +257,9 @@ export function createDeveloperArtifactRoutes(dependencies: DeveloperArtifactRou
       const expectedLength = partNumber < session.expectedPartCount
         ? session.partSizeBytes
         : session.expectedSizeBytes - session.partSizeBytes * (session.expectedPartCount - 1);
-      const declaredLength = Number(context.req.header("Content-Length"));
-      if (!Number.isSafeInteger(declaredLength) || declaredLength !== expectedLength) {
+      const declaredHeader = context.req.header("Content-Length");
+      const declaredLength = declaredHeader === undefined ? null : Number(declaredHeader);
+      if (declaredLength !== null && (!Number.isSafeInteger(declaredLength) || declaredLength !== expectedLength)) {
         return respond(context, { error: { code: "INVALID_INPUT", message: "The part length does not match the upload session." } }, 400);
       }
       const bytes = await context.req.arrayBuffer();

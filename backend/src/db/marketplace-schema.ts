@@ -487,6 +487,7 @@ export const appArtifactUploadSessions = marketplace.table("app_artifact_upload_
   appVersionId: uuid("app_version_id").notNull().references(() => appVersions.id, { onDelete: "restrict" }),
   developerId: uuid("developer_id").notNull().references(() => developers.id, { onDelete: "restrict" }),
   uploadedByCanonicalUserId: uuid("uploaded_by_canonical_user_id").notNull().references(() => canonicalUsers.id, { onDelete: "restrict" }),
+  idempotencyKey: varchar("idempotency_key", { length: 128 }).notNull(),
   objectKey: text("object_key").notNull(),
   r2UploadId: text("r2_upload_id").notNull(),
   storageObjectVersionId: uuid("storage_object_version_id").notNull(),
@@ -505,10 +506,13 @@ export const appArtifactUploadSessions = marketplace.table("app_artifact_upload_
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
 }, (t) => [
   uniqueIndex("app_artifact_upload_sessions_object_key_uidx").on(t.objectKey),
+  uniqueIndex("app_artifact_upload_sessions_idempotency_uidx").on(t.developerId, t.appVersionId, t.uploadedByCanonicalUserId, t.idempotencyKey),
   uniqueIndex("app_artifact_upload_sessions_object_version_uidx").on(t.storageObjectVersionId),
   index("app_artifact_upload_sessions_version_status_idx").on(t.appVersionId, t.status, t.createdAt),
   index("app_artifact_upload_sessions_uploader_status_idx").on(t.uploadedByCanonicalUserId, t.status, t.expiresAt),
   check("app_artifact_upload_sessions_mime_check", sql.raw("declared_mime = 'application/vnd.android.package-archive'")),
+  check("app_artifact_upload_sessions_idempotency_check", sql.raw("length(btrim(idempotency_key)) BETWEEN 16 AND 128")),
+  check("app_artifact_upload_sessions_object_key_check", sql.raw("object_key LIKE 'quarantine/%'")),
   check("app_artifact_upload_sessions_size_check", sql.raw("expected_size_bytes BETWEEN 1 AND 2147483648")),
   check("app_artifact_upload_sessions_hash_check", sql.raw("expected_sha256 ~ '^[a-f0-9]{64}
   developers,

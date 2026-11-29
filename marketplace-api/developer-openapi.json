@@ -3,7 +3,7 @@
   "info": {
     "title": "Globe Play Private Developer API",
     "version": "1.0.0",
-    "description": "Authenticated developer organization workspace reads and invitation/ownership operations. All responses are private, no-store and noindex. Requests require a server-validated BrightGlobe canonical session. App management endpoints create, list and update private draft apps and localized listing revisions."
+    "description": "Authenticated developer organization workspace reads and invitation/ownership operations. All responses are private, no-store and noindex. Requests require a server-validated BrightGlobe canonical session. App management endpoints create, list and update private draft apps and localized listing revisions. Android version metadata and private resumable APK upload-to-quarantine operations are also documented. Upload completion does not create an approved artifact or authorize distribution."
   },
   "servers": [
     {
@@ -2132,6 +2132,622 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/play/developers/{developerId}/apps/{appId}/versions": {
+      "post": {
+        "operationId": "createAndroidAppVersion",
+        "summary": "Create Android app version metadata",
+        "description": "Creates a draft Android version for an app in the authenticated publisher organization. No binary is uploaded by this operation.",
+        "parameters": [
+          {
+            "name": "developerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "appId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Create Android app version metadata succeeded",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "example": "private, no-store, max-age=0"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Origin or authorization denied"
+          },
+          "404": {
+            "description": "Resource not found"
+          },
+          "409": {
+            "description": "Lifecycle conflict"
+          },
+          "503": {
+            "description": "Storage or service unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "versionName",
+                  "versionCode"
+                ],
+                "properties": {
+                  "versionName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "versionCode": {
+                    "type": "string",
+                    "pattern": "^[0-9]{1,10}$",
+                    "description": "Android versionCode; 1–2,100,000,000."
+                  },
+                  "releaseNotes": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 20000
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/play/developers/{developerId}/apps/{appId}/versions/{versionId}/artifact-uploads": {
+      "post": {
+        "operationId": "initiateAndroidArtifactUpload",
+        "summary": "Initiate private APK multipart upload",
+        "description": "Creates a server-owned R2 multipart upload in the private quarantine bucket. The response does not expose bucket credentials or object keys.",
+        "parameters": [
+          {
+            "name": "developerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "appId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Initiate private APK multipart upload succeeded",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "example": "private, no-store, max-age=0"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Origin or authorization denied"
+          },
+          "404": {
+            "description": "Resource not found"
+          },
+          "409": {
+            "description": "Lifecycle conflict"
+          },
+          "503": {
+            "description": "Storage or service unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "fileName",
+                  "sizeBytes",
+                  "sha256",
+                  "contentType"
+                ],
+                "properties": {
+                  "fileName": {
+                    "type": "string",
+                    "pattern": "^[^/\\\\\\\\]+\\\\.apk$",
+                    "maxLength": 255
+                  },
+                  "sizeBytes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483648
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$",
+                    "description": "Publisher-claimed digest; not trusted until independently verified."
+                  },
+                  "contentType": {
+                    "type": "string",
+                    "const": "application/vnd.android.package-archive"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/play/developers/{developerId}/apps/{appId}/versions/{versionId}/artifact-uploads/{uploadId}/parts/{partNumber}": {
+      "put": {
+        "operationId": "uploadAndroidArtifactPart",
+        "summary": "Upload one APK part",
+        "description": "Uploads a bounded binary part. Every non-final part is exactly 8 MiB; the final part is the remaining byte count.",
+        "parameters": [
+          {
+            "name": "developerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "appId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "uploadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "partNumber",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 256
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Upload one APK part succeeded",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "example": "private, no-store, max-age=0"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Origin or authorization denied"
+          },
+          "404": {
+            "description": "Resource not found"
+          },
+          "409": {
+            "description": "Lifecycle conflict"
+          },
+          "503": {
+            "description": "Storage or service unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/play/developers/{developerId}/apps/{appId}/versions/{versionId}/artifact-uploads/{uploadId}/complete": {
+      "post": {
+        "operationId": "completeAndroidArtifactUpload",
+        "summary": "Complete APK upload into quarantine",
+        "description": "Completes the exact R2 multipart object, verifies server-side size and metadata, and records uploaded_quarantined. It never approves the artifact or enables distribution.",
+        "parameters": [
+          {
+            "name": "developerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "appId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "uploadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Complete APK upload into quarantine succeeded",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "example": "private, no-store, max-age=0"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Origin or authorization denied"
+          },
+          "404": {
+            "description": "Resource not found"
+          },
+          "409": {
+            "description": "Lifecycle conflict"
+          },
+          "503": {
+            "description": "Storage or service unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "parts"
+                ],
+                "properties": {
+                  "parts": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 256,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "partNumber",
+                        "etag"
+                      ],
+                      "properties": {
+                        "partNumber": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 256
+                        },
+                        "etag": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/play/developers/{developerId}/apps/{appId}/versions/{versionId}/artifact-uploads/{uploadId}/abort": {
+      "post": {
+        "operationId": "abortAndroidArtifactUpload",
+        "summary": "Abort APK upload",
+        "description": "Aborts an active multipart upload. Repeated abort is idempotent.",
+        "parameters": [
+          {
+            "name": "developerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "appId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "uploadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Abort APK upload succeeded",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "example": "private, no-store, max-age=0"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Origin or authorization denied"
+          },
+          "404": {
+            "description": "Resource not found"
+          },
+          "409": {
+            "description": "Lifecycle conflict"
+          },
+          "503": {
+            "description": "Storage or service unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/play/developers/{developerId}/apps/{appId}/versions/{versionId}/artifact-uploads/{uploadId}": {
+      "get": {
+        "operationId": "getAndroidArtifactUploadStatus",
+        "summary": "Read APK upload status",
+        "description": "Returns private upload lifecycle metadata only. Object keys, R2 upload IDs and bucket credentials are never returned.",
+        "parameters": [
+          {
+            "name": "developerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "appId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "uploadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read APK upload status succeeded",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "example": "private, no-store, max-age=0"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Origin or authorization denied"
+          },
+          "404": {
+            "description": "Resource not found"
+          },
+          "409": {
+            "description": "Lifecycle conflict"
+          },
+          "503": {
+            "description": "Storage or service unavailable"
           }
         }
       }

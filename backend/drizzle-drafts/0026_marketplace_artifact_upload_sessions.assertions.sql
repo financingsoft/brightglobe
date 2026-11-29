@@ -6,6 +6,15 @@ BEGIN
   IF to_regclass('marketplace.app_artifact_upload_sessions') IS NULL THEN
     RAISE EXCEPTION 'artifact upload session table is missing';
   END IF;
+  IF to_regclass('marketplace.app_artifact_upload_parts') IS NULL THEN
+    RAISE EXCEPTION 'artifact upload part receipt table is missing';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_trigger
+    WHERE tgname = 'app_artifact_upload_parts_guard' AND NOT tgisinternal
+  ) THEN
+    RAISE EXCEPTION 'artifact upload part receipt guard is missing';
+  END IF;
   IF NOT EXISTS (
     SELECT 1 FROM pg_trigger
     WHERE tgname = 'app_artifact_upload_sessions_initial_state_guard'
@@ -29,6 +38,12 @@ BEGIN
      OR NOT has_column_privilege('brightglobe_play_developer_app', 'marketplace.app_artifact_upload_sessions', 'object_etag', 'UPDATE')
      OR NOT has_column_privilege('brightglobe_play_developer_app', 'marketplace.app_artifact_upload_sessions', 'completed_at', 'UPDATE') THEN
     RAISE EXCEPTION 'developer Worker lacks the narrow upload lifecycle update privileges';
+  END IF;
+  IF NOT has_table_privilege('brightglobe_play_developer_app', 'marketplace.app_artifact_upload_parts', 'SELECT')
+     OR NOT has_table_privilege('brightglobe_play_developer_app', 'marketplace.app_artifact_upload_parts', 'INSERT')
+     OR NOT has_column_privilege('brightglobe_play_developer_app', 'marketplace.app_artifact_upload_parts', 'etag', 'UPDATE')
+     OR has_table_privilege('brightglobe_play_developer_app', 'marketplace.app_artifact_upload_parts', 'DELETE') THEN
+    RAISE EXCEPTION 'developer Worker multipart part receipt privileges are incorrect';
   END IF;
   IF has_table_privilege('brightglobe_play_developer_app', 'marketplace.app_artifacts', 'INSERT')
      OR has_table_privilege('brightglobe_play_developer_app', 'marketplace.distribution_sources', 'INSERT')

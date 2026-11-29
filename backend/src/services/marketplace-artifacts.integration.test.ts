@@ -14,7 +14,7 @@ import { createMarketplaceApp } from "./marketplace-apps.js";
 import {
   abortMarketplaceArtifactUpload, completeMarketplaceArtifactUpload,
   createMarketplaceAppVersion, createMarketplaceArtifactUploadSession,
-  listMarketplaceAppVersions, listMarketplaceArtifactUploadSessions,
+  listMarketplaceAppVersions, listMarketplaceArtifactUploadSessions, recordMarketplaceArtifactUploadPart,
   getMarketplaceArtifactUploadSession, MarketplaceArtifactError
 } from "./marketplace-artifacts.js";
 
@@ -91,6 +91,15 @@ test("artifact upload session is tenant-scoped, immutable and remains quarantine
     });
     assert.equal(uploadHistory.length, 1);
     assert.equal(uploadHistory[0]?.id, uploadId);
+    const receipt = await recordMarketplaceArtifactUploadPart(db, {
+      uploadId, actorCanonicalUserId: ownerId, partNumber: 1, etag: "part-etag", sizeBytes: 1, now
+    });
+    assert.equal(receipt.etag, "part-etag");
+    const resumable = await getMarketplaceArtifactUploadSession(db, {
+      developerId: organization.id, appId: app.id, appVersionId: version.id,
+      uploadId, actorCanonicalUserId: ownerId, uploaderOnly: true, now
+    });
+    assert.deepEqual(resumable.uploadedParts.map((part) => part.partNumber), [1]);
 
     await assert.rejects(
       () => getMarketplaceArtifactUploadSession(db, {

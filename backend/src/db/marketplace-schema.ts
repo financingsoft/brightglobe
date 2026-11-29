@@ -494,7 +494,7 @@ export const appArtifactUploadSessions = marketplace.table("app_artifact_upload_
   originalFileName: varchar("original_file_name", { length: 255 }).notNull(),
   declaredMime: varchar("declared_mime", { length: 120 }).notNull(),
   expectedSizeBytes: bigint("expected_size_bytes", { mode: "number" }).notNull(),
-  expectedSha256: varchar("expected_sha256", { length: 64 }).notNull(),
+  claimedSha256: varchar("claimed_sha256", { length: 64 }),
   partSizeBytes: integer("part_size_bytes").notNull(),
   expectedPartCount: integer("expected_part_count").notNull(),
   status: varchar("status", { length: 24 }).notNull().default("uploading"),

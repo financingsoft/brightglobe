@@ -6,6 +6,12 @@ BEGIN
   IF to_regclass('marketplace.app_artifact_upload_sessions') IS NULL THEN
     RAISE EXCEPTION 'artifact upload session table is missing';
   END IF;
+  IF to_regclass('marketplace.storage_object_versions') IS NULL THEN
+    RAISE EXCEPTION 'storage object version registry is missing';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'storage_object_versions_guard' AND NOT tgisinternal) THEN
+    RAISE EXCEPTION 'storage object version guard is missing';
+  END IF;
   IF to_regclass('marketplace.app_artifact_upload_parts') IS NULL THEN
     RAISE EXCEPTION 'artifact upload part receipt table is missing';
   END IF;
@@ -38,6 +44,12 @@ BEGIN
      OR NOT has_column_privilege('brightglobe_play_developer_app', 'marketplace.app_artifact_upload_sessions', 'object_etag', 'UPDATE')
      OR NOT has_column_privilege('brightglobe_play_developer_app', 'marketplace.app_artifact_upload_sessions', 'completed_at', 'UPDATE') THEN
     RAISE EXCEPTION 'developer Worker lacks the narrow upload lifecycle update privileges';
+  END IF;
+  IF NOT has_table_privilege('brightglobe_play_developer_app', 'marketplace.storage_object_versions', 'SELECT')
+     OR NOT has_table_privilege('brightglobe_play_developer_app', 'marketplace.storage_object_versions', 'INSERT')
+     OR NOT has_column_privilege('brightglobe_play_developer_app', 'marketplace.storage_object_versions', 'status', 'UPDATE')
+     OR has_column_privilege('brightglobe_play_developer_app', 'marketplace.storage_object_versions', 'sha256', 'UPDATE') THEN
+    RAISE EXCEPTION 'developer Worker storage object version privileges are incorrect';
   END IF;
   IF NOT has_table_privilege('brightglobe_play_developer_app', 'marketplace.app_artifact_upload_parts', 'SELECT')
      OR NOT has_table_privilege('brightglobe_play_developer_app', 'marketplace.app_artifact_upload_parts', 'INSERT')

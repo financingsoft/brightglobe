@@ -118,7 +118,7 @@ test("rejects an oversized or malformed APK declaration before touching R2", asy
   const response = await app.request(
     "/developers/" + developerId + "/apps/" + appId + "/versions/" + versionId + "/artifact-uploads",
     {
-      method: "POST", headers: { "Content-Type": "application/json" },
+      method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": "artifact-upload-key-0002" },
       body: JSON.stringify({ fileName: "../release.apk", sizeBytes: 1, sha256: "a".repeat(64), contentType: "application/vnd.android.package-archive" })
     }
   );
@@ -159,7 +159,7 @@ test("missing quarantine storage fails closed", async () => {
   const response = await app.request(
     "/developers/" + developerId + "/apps/" + appId + "/versions/" + versionId + "/artifact-uploads",
     {
-      method: "POST", headers: { "Content-Type": "application/json" },
+      method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": "artifact-upload-key-0003" },
       body: JSON.stringify({ fileName: "release.apk", sizeBytes: 1, sha256: "a".repeat(64), contentType: "application/vnd.android.package-archive" })
     }
   );

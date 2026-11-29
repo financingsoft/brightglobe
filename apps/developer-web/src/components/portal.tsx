@@ -450,6 +450,7 @@ type AppVersion = {
   id: string; platform: string; versionName: string; versionCode: string | null;
   status: string; createdAt: string; updatedAt: string;
 };
+type UploadedArtifactPart = { partNumber: number; etag: string; sizeBytes: number };
 type ArtifactUploadSession = {
   id: string; status: string; originalFileName: string; expectedSizeBytes: number;
   claimedSha256: string | null; uploadedSizeBytes: number | null;
@@ -712,7 +713,7 @@ export function EditAppForm({ developerId, appId }: { developerId: string; appId
     setBusy(true); setError(""); setNotice(""); setUploadProgress("");
     const versionPath = "/developers/" + encodeURIComponent(developerId) + "/apps/" + encodeURIComponent(appId) + "/versions/" + encodeURIComponent(selectedVersionId);
     try {
-      let upload: { id: string; status: string; expectedPartCount: number; partSizeBytes: number; expectedSizeBytes: number };
+      let upload: { id: string; status: string; expectedPartCount: number; partSizeBytes: number; expectedSizeBytes: number; uploadedParts: UploadedArtifactPart[] };
       if (existingUploadId) {
         upload = await developerApi<typeof upload>(versionPath + "/artifact-uploads/" + encodeURIComponent(existingUploadId));
         if (upload.status !== "uploading" || upload.expectedSizeBytes !== file.size) {
@@ -725,8 +726,10 @@ export function EditAppForm({ developerId, appId }: { developerId: string; appId
           body: JSON.stringify({ fileName: file.name, sizeBytes: file.size, contentType: "application/vnd.android.package-archive" })
         });
       }
-      const parts: Array<{ partNumber: number; etag: string }> = [];
+      const parts: Array<{ partNumber: number; etag: string }> = upload.uploadedParts.map(({ partNumber, etag }) => ({ partNumber, etag }));
+      const uploadedPartNumbers = new Set(parts.map((part) => part.partNumber));
       for (let partNumber = 1; partNumber <= upload.expectedPartCount; partNumber += 1) {
+        if (uploadedPartNumbers.has(partNumber)) continue;
         const start = (partNumber - 1) * upload.partSizeBytes;
         const chunk = file.slice(start, Math.min(file.size, start + upload.partSizeBytes));
         const part = await developerApi<{ partNumber: number; etag: string }>(
@@ -736,6 +739,7 @@ export function EditAppForm({ developerId, appId }: { developerId: string; appId
         parts.push(part);
         setUploadProgress(tx(locale, "Uploading part ", "正在上传分片 ") + partNumber + "/" + upload.expectedPartCount);
       }
+      parts.sort((a, b) => a.partNumber - b.partNumber);
       await developerApi(versionPath + "/artifact-uploads/" + encodeURIComponent(upload.id) + "/complete", {
         method: "POST", body: JSON.stringify({ parts })
       });

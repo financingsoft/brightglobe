@@ -58,7 +58,7 @@ test("artifact upload session is tenant-scoped, immutable and remains quarantine
       storageObjectVersionId: objectVersionId,
       originalFileName: "release.apk",
       declaredMime: "application/vnd.android.package-archive",
-      expectedSizeBytes: 1, expectedSha256: "a".repeat(64),
+      expectedSizeBytes: 1, claimedSha256: "a".repeat(64),
       partSizeBytes: 8 * 1024 * 1024, expectedPartCount: 1,
       expiresAt: new Date(now.getTime() + 60 * 60 * 1000), now
     });

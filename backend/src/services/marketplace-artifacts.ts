@@ -137,10 +137,16 @@ export async function createMarketplaceAppVersion(db: Database, input: {
   }
   return db.transaction(async (tx) => {
     await requireUploadRole(tx, input.developerId, input.actorCanonicalUserId);
-    const [app] = await tx.select({ id: apps.id, status: apps.status, developerId: apps.developerId })
-      .from(apps).where(and(eq(apps.id, input.appId), eq(apps.developerId, input.developerId))).for("update").limit(1);
+    const [app] = await tx.select({
+      id: apps.id, status: apps.status, developerId: apps.developerId,
+      developerStatus: developers.status, verificationStatus: developers.verificationStatus
+    }).from(apps).innerJoin(developers, eq(apps.developerId, developers.id))
+      .where(and(eq(apps.id, input.appId), eq(apps.developerId, input.developerId))).for("update").limit(1);
     if (!app || !["draft", "published"].includes(app.status)) {
       throw new MarketplaceArtifactError("NOT_FOUND", "The app was not found.");
+    }
+    if (app.developerStatus !== "active" || app.verificationStatus !== "verified") {
+      throw new MarketplaceArtifactError("FORBIDDEN", "Publisher verification is required before uploading Android artifacts.");
     }
     const id = createUuidV7(now.getTime());
     const [version] = await tx.insert(appVersions).values({

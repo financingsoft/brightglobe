@@ -30,10 +30,10 @@ The publisher-claimed SHA-256 is optional and is not a verified digest. It must 
 
 - Create version: authenticated owner/admin/release_manager only; Android platform; unique app/platform/version name and version code.
 - Initiate upload: authenticated tenant member; server validates exact version/app/organization relationship and allowed role; fixed part size 8 MiB; maximum object size 2 GiB; maximum part count 256; 24-hour upload session expiry.
-- Upload part: authenticated same uploader, same tenant and same session; part numbers are contiguous from 1; every non-final part is exactly 8 MiB; final part is the exact remaining byte count; each request is bounded and streamed/handled as a bounded part.
-- Complete: require exactly all expected parts, no duplicate/out-of-range part numbers; R2 validates ETags. Server HEADs the completed object and checks exact byte size and server-written custom metadata before changing DB state.
+- Upload part: authenticated same uploader, same tenant and same session; part numbers are contiguous from 1; every non-final part is exactly 8 MiB; final part is the exact remaining byte count; each request is bounded and handled as a bounded part. The Worker persists the latest R2 ETag and exact byte length for each part under the upload session. Retrying a part number replaces only that part receipt while the session remains uploading.
+- Complete: require exactly all expected parts, no duplicate/out-of-range part numbers, and a one-to-one match with server-recorded part numbers/ETags; client-supplied ETags are never authoritative. R2 validates the recorded ETags. Server HEADs the completed object and checks exact byte size and server-written custom metadata before changing DB state.
 - Abort: only the uploader or authorized tenant admin may abort an active session; abort is idempotent.
-- Retry: create and completion requests are idempotent at the session level. If R2 completion succeeded but the DB update failed, reconcile using server-generated object key and R2 metadata; never accept a different object or client-supplied key.
+- Retry: create and completion requests are idempotent at the session level. The developer portal resumes by skipping server-recorded completed parts and uploading only missing parts; re-uploading a part replaces its R2 ETag receipt. If R2 completion succeeded but the DB update failed, reconcile using server-generated object key and R2 metadata; never accept a different object or client-supplied key.
 - Expired sessions are not resumable. Cleanup/abort of expired multipart uploads is an operational job; R2's own incomplete-upload expiry is a final safety net, not the application lifecycle.
 
 ## 4. Security invariants

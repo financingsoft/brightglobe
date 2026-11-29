@@ -5,6 +5,8 @@ import type { DeveloperRouteDependencies } from "./developer-routes.js";
 import { createDeveloperRoutes } from "./developer-routes.js";
 import type { DeveloperAppRouteDependencies } from "./developer-app-routes.js";
 import { createDeveloperAppRoutes } from "./developer-app-routes.js";
+import type { DeveloperArtifactRouteDependencies } from "./developer-artifact-routes.js";
+import { createDeveloperArtifactRoutes } from "./developer-artifact-routes.js";
 
 export interface DeveloperRateLimitBinding {
   limit(input: { key: string }): Promise<{ success: boolean }>;
@@ -13,6 +15,7 @@ export interface DeveloperRateLimitBinding {
 export interface DeveloperPrivateAppOptions {
   dependencies: DeveloperRouteDependencies;
   appDependencies: DeveloperAppRouteDependencies;
+  artifactDependencies: DeveloperArtifactRouteDependencies;
   allowedOrigins: string[];
   rateLimiter: DeveloperRateLimitBinding;
 }
@@ -44,20 +47,20 @@ export function createDeveloperPrivateApp(options: DeveloperPrivateAppOptions) {
   app.use("*", cors({
     origin: (origin) => origin && origins.has(origin) ? origin : "",
     allowHeaders: ["Content-Type", "Authorization", "X-Request-Id"],
-    allowMethods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     credentials: true,
     maxAge: 600
   }));
 
   app.use("/api/v1/play/*", bodyLimit({
-    maxSize: 32 * 1024,
+    maxSize: 9 * 1024 * 1024,
     onError: () => privateError("PAYLOAD_TOO_LARGE", "The developer request body exceeds the allowed size.", 413, crypto.randomUUID())
   }));
 
   app.use("*", async (context, next) => {
     const method = context.req.method.toUpperCase();
     const isDeveloperRead = method === "GET" && context.req.path.startsWith("/api/v1/play/");
-    if (!["POST", "PATCH", "DELETE"].includes(method) && !isDeveloperRead) {
+    if (!["POST", "PUT", "PATCH", "DELETE"].includes(method) && !isDeveloperRead) {
       await next();
       return;
     }
@@ -73,6 +76,12 @@ export function createDeveloperPrivateApp(options: DeveloperPrivateAppOptions) {
         return privateError("JSON_REQUIRED", "Developer mutations require an application/json request body.", 415, requestId);
       }
     }
+    if (method === "PUT") {
+      const contentType = context.req.header("Content-Type")?.split(";")[0]?.trim().toLowerCase();
+      if (contentType !== "application/octet-stream") {
+        return privateError("BINARY_REQUIRED", "Artifact parts require application/octet-stream.", 415, requestId);
+      }
+    }
     const ipAddress = context.req.header("CF-Connecting-IP") ?? "unknown";
     try {
       const limited = await options.rateLimiter.limit({ key: "ip:" + ipAddress + ":" + method });
@@ -86,6 +95,7 @@ export function createDeveloperPrivateApp(options: DeveloperPrivateAppOptions) {
   app.get("/health/live", (context) => context.json({ status: "ok", service: "globe-play-private" }));
   app.route("/api/v1/play", createDeveloperRoutes(options.dependencies));
   app.route("/api/v1/play", createDeveloperAppRoutes(options.appDependencies));
+  app.route("/api/v1/play", createDeveloperArtifactRoutes(options.artifactDependencies));
 
   app.notFound((context) => privateError("NOT_FOUND", "The requested endpoint does not exist.", 404, crypto.randomUUID()));
   app.onError((error, context) => {

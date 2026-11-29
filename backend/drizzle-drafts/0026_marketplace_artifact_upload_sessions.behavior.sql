@@ -24,7 +24,7 @@ BEGIN
 
   BEGIN
     INSERT INTO marketplace.app_versions(
-      id, app_id, platform, version_name, version_code, status, created_by_canonical_user_id
+      id, app_id, platform, version_name, package_identifier, version_code, status, created_by_canonical_user_id
     ) VALUES (
       '60000000-0000-4000-8000-000000000005',
       '30000000-0000-4000-8000-000000000001',

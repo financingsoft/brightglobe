@@ -52,10 +52,13 @@ export function createDeveloperPrivateApp(options: DeveloperPrivateAppOptions) {
     maxAge: 600
   }));
 
-  app.use("/api/v1/play/*", bodyLimit({
-    maxSize: 9 * 1024 * 1024,
-    onError: () => privateError("PAYLOAD_TOO_LARGE", "The developer request body exceeds the allowed size.", 413, crypto.randomUUID())
-  }));
+  app.use("/api/v1/play/*", async (context, next) => {
+    const maxSize = context.req.method.toUpperCase() === "PUT" ? 9 * 1024 * 1024 : 32 * 1024;
+    return bodyLimit({
+      maxSize,
+      onError: () => privateError("PAYLOAD_TOO_LARGE", "The developer request body exceeds the allowed size.", 413, crypto.randomUUID())
+    })(context, next);
+  });
 
   app.use("*", async (context, next) => {
     const method = context.req.method.toUpperCase();

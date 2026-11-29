@@ -23,7 +23,7 @@ Deliver a dedicated, tenant-isolated Listing media object/version and upload evi
 - `listing_media_object_versions`: immutable tenant-owned R2 object identity, expected/observed bytes, detected MIME, digest and quarantine/clean/rejected lifecycle.
 - `listing_media_upload_sessions` and `listing_media_upload_parts`: idempotent multipart intake with bounded part count, expiry and immutable part receipts.
 - `app_listing_revision_media.object_version_id`: FK to the dedicated Listing media object-version table; trigger verifies same developer ownership.
-- `listing_media_scan_evidence`: append-only scan receipt bound by composite FK to the exact Listing media row and object version, carrying scanner identity/version, policy version, detected MIME and exact object digest.
+- `listing_media_scan_evidence`: append-only scan receipt bound to the immutable object version (before it is attached to any Listing revision), carrying scanner identity/version, policy version, detected MIME and exact object digest. Submission validation joins this receipt through the Listing media row's object-version ID.
 - This draft intentionally does not grant roles. The existing scanner/developer role names and R2 access policy must be confirmed before least-privilege grants are written.
 
 ## API and service work required
@@ -70,9 +70,12 @@ Draft SQL 0029 adds the following defense-in-depth controls:
 - The dedicated scanner role alone may transition quarantined objects to clean/rejected and append scan evidence; it cannot rewrite upload size or ETag.
 - Upload session creation checks active, verified publisher status and active owner/admin/release_manager membership. Session identity is immutable and completion requires all exact-size part receipts.
 - Part receipts are append-only, uploader-bound, require an active unexpired session and exact planned part size.
-- Scan evidence is append-only and must match the exact media row, object version, verified digest and detected MIME.
+- Scan evidence is append-only and must match the exact immutable object version, verified digest, detected MIME, scanner database role and terminal object verdict. Submission joins the media row to this receipt by object-version ID.
 
 These controls depend on the deployment role names `brightglobe_play_developer_app` and `brightglobe_play_scanner`, which are referenced in the existing APK intake draft. Actual role provisioning/grants and positive/negative permission tests remain a separate prerequisite. PostgreSQL owner/superuser bypass behavior is only for controlled migration/test operations, never application runtime.
 
 ## Drizzle parity update
 `backend/src/db/marketplace-schema.ts` now declares the Listing media object, upload session, upload part and scan evidence tables, including composite foreign keys and indexes. `marketplace-schema.test.ts` asserts the four table exports. This is source-level parity work only; TypeScript typecheck and tests have not been run in this connector session.
+
+### Scan lifecycle clarification
+A scan receipt belongs to the immutable object version, not to a Listing revision. This avoids a circular dependency in which a media row would have to exist before scanning, while attachment itself requires a clean scan. The upload pipeline scans and records a terminal clean/rejected receipt first; a clean object can then be attached to one or more draft revisions in the same developer tenant. The submission gate resolves the latest accepted receipt through `app_listing_revision_media.object_version_id`. Pending/error job attempts are operational scan-run telemetry, not terminal evidence receipts.

@@ -219,6 +219,9 @@ BEGIN
   IF current_user <> 'postgres' AND NEW.scanner_principal IS DISTINCT FROM current_user THEN
     RAISE EXCEPTION 'scan evidence principal must match the authenticated database role' USING ERRCODE = '42501';
   END IF;
+  IF NEW.scanned_at > now() OR NEW.valid_until <= now() THEN
+    RAISE EXCEPTION 'scan evidence timestamps must be current and unexpired' USING ERRCODE = '23514';
+  END IF;
   IF NOT EXISTS (
     SELECT 1 FROM marketplace.listing_media_object_versions o
     WHERE o.id = NEW.object_version_id
@@ -234,3 +237,43 @@ $function$;
 CREATE TRIGGER listing_media_scan_evidence_guard
   BEFORE INSERT OR UPDATE OR DELETE ON marketplace.listing_media_scan_evidence
   FOR EACH ROW EXECUTE FUNCTION marketplace.guard_listing_media_scan_evidence();
+
+
+CREATE OR REPLACE FUNCTION marketplace.guard_listing_media_revision_owner()
+RETURNS trigger LANGUAGE plpgsql AS $function$
+DECLARE
+  v_revision_developer_id uuid;
+  v_object_developer_id uuid;
+  v_object_status varchar(24);
+  v_detected_mime varchar(120);
+  v_object_sha256 varchar(64);
+BEGIN
+  SELECT a.developer_id INTO v_revision_developer_id
+    FROM marketplace.app_listing_revisions r
+    JOIN marketplace.apps a ON a.id = r.app_id
+    WHERE r.id = NEW.revision_id;
+  SELECT developer_id, status, detected_mime, sha256
+    INTO v_object_developer_id, v_object_status, v_detected_mime, v_object_sha256
+    FROM marketplace.listing_media_object_versions WHERE id = NEW.object_version_id;
+  IF v_revision_developer_id IS NULL OR v_object_developer_id IS DISTINCT FROM v_revision_developer_id THEN
+    RAISE EXCEPTION 'Listing media object must belong to the same developer organization as its revision' USING ERRCODE = '23514';
+  END IF;
+  IF v_object_status <> 'clean' OR v_object_sha256 IS NULL OR v_detected_mime IS NULL
+     OR NOT EXISTS (
+       SELECT 1 FROM marketplace.listing_media_scan_evidence e
+       WHERE e.object_version_id = NEW.object_version_id
+         AND e.scan_status = 'clean'
+         AND e.object_sha256 = v_object_sha256
+         AND e.detected_mime = v_detected_mime
+         AND e.valid_until > now()
+     ) THEN
+    RAISE EXCEPTION 'Listing media can be attached only after a current clean scan receipt' USING ERRCODE = '23514';
+  END IF;
+  IF (NEW.media_type = 'video' AND v_detected_mime NOT LIKE 'video/%')
+     OR (NEW.media_type <> 'video' AND v_detected_mime NOT LIKE 'image/%') THEN
+    RAISE EXCEPTION 'Listing media slot type does not match detected object MIME' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$function$;
+

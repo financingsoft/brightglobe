@@ -55,6 +55,7 @@ CREATE TABLE marketplace.listing_media_upload_sessions (
   CONSTRAINT listing_media_upload_sessions_object_version_id_uidx UNIQUE(object_version_id),
   CONSTRAINT listing_media_upload_sessions_idempotency_uidx UNIQUE(developer_id, uploaded_by_canonical_user_id, idempotency_key),
   CONSTRAINT listing_media_upload_sessions_key_check CHECK(length(btrim(idempotency_key)) BETWEEN 16 AND 128),
+  CONSTRAINT listing_media_upload_sessions_r2_upload_id_check CHECK(r2_upload_id IS NOT NULL AND length(btrim(r2_upload_id)) > 0),
   CONSTRAINT listing_media_upload_sessions_size_check CHECK(expected_size_bytes BETWEEN 1 AND 524288000),
   CONSTRAINT listing_media_upload_sessions_parts_check CHECK(part_size_bytes = 8388608 AND expected_part_count = ceil(expected_size_bytes::numeric / part_size_bytes)::integer AND expected_part_count BETWEEN 1 AND 64),
   CONSTRAINT listing_media_upload_sessions_status_check CHECK(status IN ('uploading','uploaded_quarantined','aborted','expired','rejected')),

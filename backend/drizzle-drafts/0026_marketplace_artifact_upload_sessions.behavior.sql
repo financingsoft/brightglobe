@@ -71,7 +71,7 @@ BEGIN
     'ci-artifact-upload-key-0001',
     'quarantine/ci/app/version/upload.apk',
     'ci-r2-multipart-upload',
-    '73000000-0000-4000-8000-000000000001',
+    '72000000-0000-4000-8000-000000000006',
     'release.apk',
     'application/vnd.android.package-archive',
     1,

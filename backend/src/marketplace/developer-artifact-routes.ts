@@ -74,6 +74,7 @@ export interface DeveloperArtifactRouteDependencies {
   resolveIdentity(request: Request): Promise<{ canonicalUserId: string } | null>;
   artifacts: DeveloperArtifactTransactionService;
   quarantineBucket?: ArtifactQuarantineBucket;
+  quarantineBucketName?: string;
   rateLimit?(keys: string[]): Promise<boolean>;
 }
 

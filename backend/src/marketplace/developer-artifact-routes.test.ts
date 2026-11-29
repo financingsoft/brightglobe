@@ -158,7 +158,7 @@ test("uploads bounded binary parts and completes only into quarantine, never app
     { method: "PUT", headers: { "Content-Type": "application/octet-stream", "Content-Length": "1" }, body: new Uint8Array([0x50]) }
   );
   assert.equal(partResponse.status, 200);
-  assert.deepEqual(await partResponse.json(), { data: { partNumber: 1, etag: "part-etag" } });
+  assert.deepEqual(await partResponse.json(), { data: { partNumber: 1, etag: "part-etag", sizeBytes: 1 } });
   assert.ok(calls.includes("part:1:1"));
   assert.ok(calls.includes("record-part:1"));
 

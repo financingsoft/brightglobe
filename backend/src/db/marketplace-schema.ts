@@ -481,6 +481,69 @@ export const appListingSubmissionRevisions = marketplace.table("app_listing_subm
   check("app_listing_submission_revisions_checksum_check", sql.raw("metadata_checksum ~ '^[a-f0-9]{64}$'"))
 ]);
 
+
+export const appArtifactUploadSessions = marketplace.table("app_artifact_upload_sessions", {
+  id: uuid("id").primaryKey(),
+  appVersionId: uuid("app_version_id").notNull().references(() => appVersions.id, { onDelete: "restrict" }),
+  developerId: uuid("developer_id").notNull().references(() => developers.id, { onDelete: "restrict" }),
+  uploadedByCanonicalUserId: uuid("uploaded_by_canonical_user_id").notNull().references(() => canonicalUsers.id, { onDelete: "restrict" }),
+  objectKey: text("object_key").notNull(),
+  r2UploadId: text("r2_upload_id").notNull(),
+  storageObjectVersionId: uuid("storage_object_version_id").notNull(),
+  originalFileName: varchar("original_file_name", { length: 255 }).notNull(),
+  declaredMime: varchar("declared_mime", { length: 120 }).notNull(),
+  expectedSizeBytes: bigint("expected_size_bytes", { mode: "number" }).notNull(),
+  expectedSha256: varchar("expected_sha256", { length: 64 }).notNull(),
+  partSizeBytes: integer("part_size_bytes").notNull(),
+  expectedPartCount: integer("expected_part_count").notNull(),
+  status: varchar("status", { length: 24 }).notNull().default("uploading"),
+  objectEtag: varchar("object_etag", { length: 255 }),
+  uploadedSizeBytes: bigint("uploaded_size_bytes", { mode: "number" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
+}, (t) => [
+  uniqueIndex("app_artifact_upload_sessions_object_key_uidx").on(t.objectKey),
+  uniqueIndex("app_artifact_upload_sessions_object_version_uidx").on(t.storageObjectVersionId),
+  index("app_artifact_upload_sessions_version_status_idx").on(t.appVersionId, t.status, t.createdAt),
+  index("app_artifact_upload_sessions_uploader_status_idx").on(t.uploadedByCanonicalUserId, t.status, t.expiresAt),
+  check("app_artifact_upload_sessions_mime_check", sql.raw("declared_mime = 'application/vnd.android.package-archive'")),
+  check("app_artifact_upload_sessions_size_check", sql.raw("expected_size_bytes BETWEEN 1 AND 2147483648")),
+  check("app_artifact_upload_sessions_hash_check", sql.raw("expected_sha256 ~ '^[a-f0-9]{64}
+  developers,
+  developerMemberships,
+  developerInvitations,
+  categories,
+  categoryLocalizations,
+  apps,
+  appListingRevisions,
+  appListingSubmissions,
+  appListingSubmissionRevisions,
+  appListingRevisionCategories,
+  appListingRevisionMedia,
+  appListingPlatformTargets,
+  appVersions,
+  appArtifacts,
+  appArtifactUploadSessions,
+  distributionSources,
+  reviews,
+  reviewRevisions,
+  reviewVotes,
+  appRatingAggregates,
+  moderationCases,
+  auditEvents,
+  domainOutbox,
+  projectionEventReceipts,
+  projectionAggregateWatermarks
+};
+")),
+  check("app_artifact_upload_sessions_part_size_check", sql.raw("part_size_bytes = 8388608")),
+  check("app_artifact_upload_sessions_part_count_check", sql.raw("expected_part_count BETWEEN 1 AND 256")),
+  check("app_artifact_upload_sessions_status_check", sql.raw("status IN ('uploading','uploaded_quarantined','aborted','expired','rejected')")),
+  check("app_artifact_upload_sessions_completion_check", sql.raw("(status = 'uploaded_quarantined' AND object_etag IS NOT NULL AND uploaded_size_bytes = expected_size_bytes AND completed_at IS NOT NULL) OR (status <> 'uploaded_quarantined' AND completed_at IS NULL)"))
+]);
+
 export const marketplaceSchema = {
   developers,
   developerMemberships,

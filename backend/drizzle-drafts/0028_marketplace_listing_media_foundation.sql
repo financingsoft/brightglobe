@@ -117,7 +117,7 @@ CREATE TABLE marketplace.listing_media_scan_evidence (
   valid_until timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT listing_media_scan_evidence_scanner_check CHECK(length(btrim(scanner_principal)) BETWEEN 1 AND 128),
-  CONSTRAINT listing_media_scan_evidence_status_check CHECK(scan_status IN ('clean','rejected','error','pending')),
+  CONSTRAINT listing_media_scan_evidence_status_check CHECK(scan_status IN ('clean','rejected')),
   CONSTRAINT listing_media_scan_evidence_digest_check CHECK(object_sha256 ~ '^[a-f0-9]{64}$' AND evidence_sha256 ~ '^[a-f0-9]{64}$'),
   CONSTRAINT listing_media_scan_evidence_time_check CHECK(valid_until IS NULL OR valid_until > scanned_at)
 );
@@ -125,17 +125,6 @@ CREATE INDEX listing_media_scan_evidence_media_latest_idx
   ON marketplace.listing_media_scan_evidence(object_version_id, scanned_at DESC);
 CREATE UNIQUE INDEX listing_media_scan_evidence_receipt_uidx
   ON marketplace.listing_media_scan_evidence(object_version_id, object_sha256, scanner_principal, scanner_version, policy_version, scanned_at);
-
--- A scan verdict is an append-only receipt; it never mutates object identity.
-CREATE OR REPLACE FUNCTION marketplace.reject_listing_media_scan_mutation()
-RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-  RAISE EXCEPTION 'Listing media scan evidence is append-only' USING ERRCODE = '23514';
-END;
-$$;
-CREATE TRIGGER listing_media_scan_evidence_immutable_guard
-  BEFORE UPDATE OR DELETE ON marketplace.listing_media_scan_evidence
-  FOR EACH ROW EXECUTE FUNCTION marketplace.reject_listing_media_scan_mutation();
 
 -- The initial DDL intentionally does not grant scanner or developer roles.
 -- Role names, R2 multipart behavior, object-version semantics and scanner

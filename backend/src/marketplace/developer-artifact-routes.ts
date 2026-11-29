@@ -57,7 +57,9 @@ export interface DeveloperArtifactTransactionService {
     expectedSizeBytes: number; claimedSha256: string | null; partSizeBytes: number;
     expectedPartCount: number; status: string; expiresAt: Date; objectEtag: string | null;
     uploadedSizeBytes: number | null; completedAt: Date | null; appId: string;
+    uploadedParts: Array<{ partNumber: number; etag: string; sizeBytes: number }>;
   }>;
+  recordUploadPart(input: { uploadId: string; actorCanonicalUserId: string; partNumber: number; etag: string; sizeBytes: number }): Promise<unknown>;
   completeUpload(input: {
     uploadId: string; actorCanonicalUserId: string; objectEtag: string; uploadedSizeBytes: number;
   }): Promise<unknown>;
@@ -268,7 +270,11 @@ export function createDeveloperArtifactRoutes(dependencies: DeveloperArtifactRou
       }
       const upload = bucket.resumeMultipartUpload(session.objectKey, session.r2UploadId);
       const part = await upload.uploadPart(partNumber, bytes);
-      return respond(context, { data: part }, 200);
+      const recorded = await dependencies.artifacts.recordUploadPart({
+        uploadId, actorCanonicalUserId: currentActor.canonicalUserId,
+        partNumber, etag: part.etag, sizeBytes: bytes.byteLength
+      });
+      return respond(context, { data: recorded }, 200);
     } catch (error) {
       const mapped = mappedError(error);
       if (mapped) return respond(context, { error: { code: mapped.code, message: mapped.message } }, mapped.status);
@@ -307,9 +313,15 @@ export function createDeveloperArtifactRoutes(dependencies: DeveloperArtifactRou
       if (parts.some((part, index) => part.partNumber !== index + 1)) {
         return respond(context, { error: { code: "INVALID_INPUT", message: "Every upload part must appear exactly once in order." } }, 400);
       }
+      const recordedParts = session.uploadedParts.map(({ partNumber, etag }) => ({ partNumber, etag }))
+        .sort((a, b) => a.partNumber - b.partNumber);
+      if (recordedParts.length !== session.expectedPartCount ||
+          parts.some((part, index) => part.partNumber !== recordedParts[index]?.partNumber || part.etag !== recordedParts[index]?.etag)) {
+        return respond(context, { error: { code: "CONFLICT", message: "Every part must be uploaded and acknowledged by the server before completion." } }, 409);
+      }
       const multipart = bucket.resumeMultipartUpload(session.objectKey, session.r2UploadId);
       try {
-        await multipart.complete(parts);
+        await multipart.complete(recordedParts);
       } catch (error) {
         // A retry may arrive after R2 committed the multipart object but before
         // the DB transaction committed. Reconcile only the exact server-owned key.
@@ -417,7 +429,8 @@ export function createDeveloperArtifactRoutes(dependencies: DeveloperArtifactRou
         expectedSizeBytes: session.expectedSizeBytes, claimedSha256: session.claimedSha256,
         partSizeBytes: session.partSizeBytes, expectedPartCount: session.expectedPartCount,
         expiresAt: session.expiresAt, uploadedSizeBytes: session.uploadedSizeBytes,
-        completedAt: session.completedAt, distributionEligible: false
+        completedAt: session.completedAt, uploadedParts: session.uploadedParts,
+        distributionEligible: false
       } });
     } catch (error) {
       const mapped = mappedError(error);

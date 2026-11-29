@@ -43,11 +43,11 @@ export interface DeveloperArtifactTransactionService {
   listUploadSessions(input: { developerId: string; appId: string; appVersionId: string; actorCanonicalUserId: string }): Promise<unknown[]>;
   createVersion(input: {
     developerId: string; appId: string; actorCanonicalUserId: string;
-    versionName: string; versionCode: string; releaseNotes?: string | null;
+    versionName: string; packageIdentifier: string; versionCode: string; releaseNotes?: string | null;
   }): Promise<unknown>;
   createUploadSession(input: {
     id: string; appId: string; appVersionId: string; developerId: string; actorCanonicalUserId: string; idempotencyKey: string;
-    objectKey: string; r2UploadId: string; storageObjectVersionId: string;
+    bucketName: string; objectKey: string; r2UploadId: string; storageObjectVersionId: string;
     originalFileName: string; declaredMime: string; expectedSizeBytes: number;
     claimedSha256: string | null; partSizeBytes: number; expectedPartCount: number; expiresAt: Date;
   }): Promise<unknown>;
@@ -197,7 +197,8 @@ export function createDeveloperArtifactRoutes(dependencies: DeveloperArtifactRou
     const parsed = uploadSchema.safeParse(await context.req.json().catch(() => null));
     if (!parsed.success) return respond(context, { error: { code: "INVALID_INPUT", message: "APK upload metadata is invalid." } }, 400);
     const bucket = dependencies.quarantineBucket;
-    if (!bucket) return unavailable(context);
+    const bucketName = dependencies.quarantineBucketName?.trim();
+    if (!bucket || !bucketName) return unavailable(context);
 
     const idempotencyKey = context.req.header("Idempotency-Key") ?? "";
     if (!/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) {
@@ -220,7 +221,7 @@ export function createDeveloperArtifactRoutes(dependencies: DeveloperArtifactRou
       });
       const data = await dependencies.artifacts.createUploadSession({
         id: uploadId, appId, appVersionId, developerId,
-        actorCanonicalUserId: currentActor.canonicalUserId, idempotencyKey, objectKey,
+        actorCanonicalUserId: currentActor.canonicalUserId, idempotencyKey, bucketName, objectKey,
         r2UploadId: multipart.uploadId, storageObjectVersionId,
         originalFileName: parsed.data.fileName, declaredMime: APK_MIME,
         expectedSizeBytes: parsed.data.sizeBytes, claimedSha256: parsed.data.sha256 ?? null,

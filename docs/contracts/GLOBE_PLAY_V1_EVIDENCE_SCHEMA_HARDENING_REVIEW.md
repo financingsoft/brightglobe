@@ -66,3 +66,15 @@ The source trace was performed against the existing artifact-intake implementati
 
 ### Current verified boundary
 The code trace confirms the APK upload intake path and its quarantined completion behavior. It does **not** establish a generic Listing media uploader, generic R2 object-version table, or a trusted Listing media scan pipeline. No DB migration, R2 operation, deployment or test execution was performed as part of this review.
+
+
+## Additional Listing media round-trip gap found
+
+A second source pass over `backend/src/services/marketplace-apps.ts` and `backend/src/marketplace/developer-app-routes.ts` found that the current media model is not end-to-end integrated:
+- `submitMarketplaceListing()` reads `app_listing_revision_media` and includes `mediaType`, `objectVersionId`, `altText` and `sortOrder` in the immutable submission snapshot.
+- `getMarketplaceApp()` currently reads category and platform rows but does not read or return `app_listing_revision_media`; the developer app read DTO therefore does not round-trip media.
+- `updateMarketplaceAppDraft()` accepts localization, categories, platforms and slug; it has no media mutation input or media persistence path.
+- `developer-app-routes.ts` exposes create/update localization operations but no Listing media upload/attach/remove/reorder routes. The separate `developer-artifact-routes.ts` handles Android APK version artifacts only, not Listing media.
+- Consequently, the database has a media-reference table and submission snapshot support, but the inspected developer API/service does not provide a complete media authoring/readback workflow. The current source trace does not prove that PC/mobile frontends can create, edit, or round-trip these media fields.
+
+This is a release-blocking cross-layer gap for a store listing workflow. The generic media object/version subsystem must be delivered together with tenant-authorized media upload/attach/replace/remove/reorder operations, complete developer DTO readback, immutable submission snapshot linkage, and PC/mobile parity tests. The submit path must reject media references whose object/version, scan receipt, MIME/type, slot policy, revision and tenant ownership do not match.

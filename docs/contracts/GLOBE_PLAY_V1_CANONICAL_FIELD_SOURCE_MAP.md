@@ -17,7 +17,7 @@ This source map supplements the Apple/Google field inventory and master contract
 | Content rating | `content_rating` string | partially_implemented | controlled rating questionnaire / mapped rating systems, validation, age-gate projection |
 | Privacy disclosure | JSONB `privacy_disclosure` | partially_implemented | canonical typed schema, categories/purposes/retention/region, Data Safety-like completeness, immutable versioned evidence |
 | Category | revision category relation exists (schema source) | partially_implemented | localized category catalog, allowed category policy, category selection UI and validation |
-| Submission | revisions and submission API (PR #84; unmerged relative to main) | implemented_unverified (branch only) | snapshot immutability, retries, membership, concurrency and E2E acceptance |
+| Submission | revisions and submission API (PR #84 merged to main; end-to-end acceptance remains outstanding) | implemented_unverified (branch only) | snapshot immutability, retries, membership, concurrency and E2E acceptance |
 | Android version | `app_versions.platform/version_name/package_identifier/version_code/release_notes/status` | partially_implemented | minimum OS, device support, architecture, compatibility, build metadata, notes localization, version detail UI and validation |
 | Android package identity | packageIdentifier validation/uniqueness constraints proposed in PR #86 | implemented_unverified | extract and verify package from APK; never trust developer-provided identity; compare against app/version |
 | Upload session | multipart session + parts, idempotency, expiry, quarantine key, uploader | implemented_unverified | complete runtime E2E, concurrent part/retry/failure/cleanup |

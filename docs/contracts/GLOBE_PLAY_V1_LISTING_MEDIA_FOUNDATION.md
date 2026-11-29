@@ -50,7 +50,7 @@ Deliver a dedicated, tenant-isolated Listing media object/version and upload evi
 - Tests must be executed on exact commit SHA before claiming any gate passed.
 
 ## Status
-Draft foundation only. No application route/service integration, Drizzle model, tests, role grants, R2 configuration, Neon migration or deployment is included yet.
+Draft foundation only. Drizzle source declarations and the schema-export test are included, but no application route/service integration, role grants, R2 configuration, disposable-PostgreSQL migration rehearsal, or deployment is included. CI results are tracked separately and must be green on the final PR head before this foundation is considered validated.
 
 
 ## Migration compatibility blocker

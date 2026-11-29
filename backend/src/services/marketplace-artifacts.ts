@@ -307,6 +307,8 @@ export async function getMarketplaceArtifactUploadSession(db: Database, input: {
   if (row.status === "uploading" && row.expiresAt.getTime() <= (input.now ?? new Date()).getTime()) {
     const now = input.now ?? new Date();
     await db.transaction(async (tx) => {
+      await tx.update(storageObjectVersions).set({ status: "expired", updatedAt: now })
+        .where(eq(storageObjectVersions.id, row.storageObjectVersionId));
       const [expired] = await tx.update(appArtifactUploadSessions).set({
         status: "expired", updatedAt: now
       }).where(and(
@@ -314,8 +316,6 @@ export async function getMarketplaceArtifactUploadSession(db: Database, input: {
         eq(appArtifactUploadSessions.status, "uploading")
       )).returning({ id: appArtifactUploadSessions.id });
       if (expired) {
-        await tx.update(storageObjectVersions).set({ status: "expired", updatedAt: now })
-          .where(eq(storageObjectVersions.id, row.storageObjectVersionId));
         await tx.insert(auditEvents).values(audit({
           id: createUuidV7(now.getTime()), actorId: input.actorCanonicalUserId,
           action: "artifact.upload.expired", targetId: input.uploadId, now
@@ -401,6 +401,10 @@ export async function completeMarketplaceArtifactUpload(db: Database, input: {
         recordedParts.some((part, index) => part.partNumber !== index + 1)) {
       throw new MarketplaceArtifactError("CONFLICT", "All expected APK parts must be recorded before quarantine completion.");
     }
+    await tx.update(storageObjectVersions).set({
+      status: "quarantined", objectEtag: input.objectEtag,
+      sizeBytes: input.uploadedSizeBytes, updatedAt: now
+    }).where(eq(storageObjectVersions.id, current.storageObjectVersionId));
     const [updated] = await tx.update(appArtifactUploadSessions).set({
       status: "uploaded_quarantined", objectEtag: input.objectEtag,
       uploadedSizeBytes: input.uploadedSizeBytes, completedAt: now, updatedAt: now
@@ -415,10 +419,6 @@ export async function completeMarketplaceArtifactUpload(db: Database, input: {
       completedAt: appArtifactUploadSessions.completedAt
     });
     if (!updated) throw new MarketplaceArtifactError("CONFLICT", "The artifact upload was completed by another request.");
-    await tx.update(storageObjectVersions).set({
-      status: "quarantined", objectEtag: input.objectEtag,
-      sizeBytes: input.uploadedSizeBytes, updatedAt: now
-    }).where(eq(storageObjectVersions.id, updated.storageObjectVersionId));
     await tx.insert(auditEvents).values(audit({
       id: createUuidV7(now.getTime()), actorId: input.actorCanonicalUserId,
       action: "artifact.upload.quarantined", targetId: input.uploadId, now,
@@ -457,10 +457,10 @@ export async function abortMarketplaceArtifactUpload(db: Database, input: {
     }
     if (current.status === "aborted") return { id: current.id, status: current.status, idempotentReplay: true };
     if (current.status !== "uploading") throw new MarketplaceArtifactError("CONFLICT", "Only an active upload can be aborted.");
-    await tx.update(appArtifactUploadSessions).set({ status: "aborted", updatedAt: now })
-      .where(and(eq(appArtifactUploadSessions.id, input.uploadId), eq(appArtifactUploadSessions.status, "uploading")));
     await tx.update(storageObjectVersions).set({ status: "aborted", updatedAt: now })
       .where(eq(storageObjectVersions.id, current.storageObjectVersionId));
+    await tx.update(appArtifactUploadSessions).set({ status: "aborted", updatedAt: now })
+      .where(and(eq(appArtifactUploadSessions.id, input.uploadId), eq(appArtifactUploadSessions.status, "uploading")));
     await tx.insert(auditEvents).values(audit({
       id: createUuidV7(now.getTime()), actorId: input.actorCanonicalUserId,
       action: "artifact.upload.aborted", targetId: input.uploadId, now
@@ -479,10 +479,10 @@ export async function rejectMarketplaceArtifactUpload(db: Database, input: {
     if (!current || current.uploadedByCanonicalUserId !== input.actorCanonicalUserId || current.status !== "uploading") {
       throw new MarketplaceArtifactError("CONFLICT", "The artifact upload cannot be rejected in its current state.");
     }
-    await tx.update(appArtifactUploadSessions).set({ status: "rejected", updatedAt: now })
-      .where(eq(appArtifactUploadSessions.id, input.uploadId));
     await tx.update(storageObjectVersions).set({ status: "rejected", updatedAt: now })
       .where(eq(storageObjectVersions.id, current.storageObjectVersionId));
+    await tx.update(appArtifactUploadSessions).set({ status: "rejected", updatedAt: now })
+      .where(eq(appArtifactUploadSessions.id, input.uploadId));
     await tx.insert(auditEvents).values(audit({
       id: createUuidV7(now.getTime()), actorId: input.actorCanonicalUserId,
       action: "artifact.upload.rejected", targetId: input.uploadId, now,

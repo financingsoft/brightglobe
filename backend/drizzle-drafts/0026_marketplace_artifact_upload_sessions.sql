@@ -157,8 +157,8 @@ CREATE INDEX app_artifact_upload_sessions_uploader_status_idx
   ON marketplace.app_artifact_upload_sessions(uploaded_by_canonical_user_id, status, expires_at);
 
 
--- Link trusted artifact records to the quarantine upload that produced them.
--- Nullable for legacy artifacts created before hosted APK intake.
+-- Link a trusted artifact record back to the quarantined upload that produced it.
+-- This column is nullable for legacy artifacts created before hosted APK intake.
 ALTER TABLE marketplace.app_artifacts
   ADD COLUMN upload_session_id uuid REFERENCES marketplace.app_artifact_upload_sessions(id) ON DELETE RESTRICT;
 CREATE UNIQUE INDEX app_artifacts_upload_session_uidx
@@ -319,7 +319,8 @@ BEGIN
   IF NEW.platform <> 'android' OR NEW.status <> 'draft' THEN
     RAISE EXCEPTION 'V1 hosted APK intake only creates draft Android versions' USING ERRCODE = '23514';
   END IF;
-  -- Android package identity is stable across all versions of the same app.
+  -- An Android app's package identifier is its stable store identity. Once a
+  -- non-null identifier exists, every later version must carry that same value.
   IF EXISTS (
     SELECT 1
       FROM marketplace.app_versions existing_version
@@ -373,7 +374,8 @@ GRANT UPDATE (etag, size_bytes, updated_at)
 GRANT INSERT ON marketplace.audit_events, marketplace.domain_outbox
   TO brightglobe_play_developer_app;
 
--- The developer Worker may manage quarantine metadata, never trusted digests.
+-- Developer intake may register an unverified quarantine object and complete its
+-- upload lifecycle, but must never write the trusted digest or approval timestamp.
 REVOKE UPDATE ON marketplace.storage_object_versions FROM brightglobe_play_developer_app;
 GRANT SELECT, INSERT ON marketplace.storage_object_versions TO brightglobe_play_developer_app;
 GRANT UPDATE (status, size_bytes, object_etag, updated_at)

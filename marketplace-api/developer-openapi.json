@@ -2301,7 +2301,6 @@
                 "required": [
                   "fileName",
                   "sizeBytes",
-                  "sha256",
                   "contentType"
                 ],
                 "properties": {
@@ -2318,7 +2317,7 @@
                   "sha256": {
                     "type": "string",
                     "pattern": "^[a-f0-9]{64}$",
-                    "description": "Publisher-claimed digest; not trusted until independently verified."
+                    "description": "Optional publisher-claimed digest; untrusted until independently verified by the trusted scanner."
                   },
                   "contentType": {
                     "type": "string",

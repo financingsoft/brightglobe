@@ -66,6 +66,74 @@ CREATE INDEX app_artifact_upload_sessions_version_status_idx
 CREATE INDEX app_artifact_upload_sessions_uploader_status_idx
   ON marketplace.app_artifact_upload_sessions(uploaded_by_canonical_user_id, status, expires_at);
 
+
+CREATE TABLE marketplace.app_artifact_upload_parts (
+  upload_session_id uuid NOT NULL REFERENCES marketplace.app_artifact_upload_sessions(id) ON DELETE RESTRICT,
+  part_number integer NOT NULL,
+  uploaded_by_canonical_user_id uuid NOT NULL REFERENCES public.canonical_users(id) ON DELETE RESTRICT,
+  etag varchar(255) NOT NULL,
+  size_bytes integer NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT app_artifact_upload_parts_pk PRIMARY KEY (upload_session_id, part_number),
+  CONSTRAINT app_artifact_upload_parts_number_check CHECK (part_number BETWEEN 1 AND 256),
+  CONSTRAINT app_artifact_upload_parts_etag_check CHECK (length(btrim(etag)) BETWEEN 1 AND 255),
+  CONSTRAINT app_artifact_upload_parts_size_check CHECK (size_bytes BETWEEN 1 AND 8388608)
+);
+CREATE INDEX app_artifact_upload_parts_uploader_idx
+  ON marketplace.app_artifact_upload_parts(uploaded_by_canonical_user_id, created_at DESC);
+
+CREATE OR REPLACE FUNCTION marketplace.guard_artifact_upload_part()
+RETURNS trigger LANGUAGE plpgsql AS $function$
+DECLARE
+  v_expected_size bigint;
+  v_expected_count integer;
+  v_part_size integer;
+  v_uploader_id uuid;
+  v_status varchar(24);
+  v_expires_at timestamptz;
+  v_expected_part_size integer;
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION 'artifact upload part receipts cannot be deleted' USING ERRCODE = '23514';
+  END IF;
+  SELECT expected_size_bytes, expected_part_count, part_size_bytes,
+         uploaded_by_canonical_user_id, status, expires_at
+    INTO v_expected_size, v_expected_count, v_part_size, v_uploader_id, v_status, v_expires_at
+    FROM marketplace.app_artifact_upload_sessions
+    WHERE id = NEW.upload_session_id
+    FOR UPDATE;
+  IF NOT FOUND OR v_status <> 'uploading' OR v_expires_at <= now()
+     OR v_uploader_id IS DISTINCT FROM NEW.uploaded_by_canonical_user_id
+     OR NEW.part_number > v_expected_count THEN
+    RAISE EXCEPTION 'part receipt is not valid for this active upload session'
+      USING ERRCODE = '23514';
+  END IF;
+  IF NEW.part_number < v_expected_count THEN
+    v_expected_part_size := v_part_size;
+  ELSE
+    v_expected_part_size := (v_expected_size - (v_part_size::bigint * (v_expected_count - 1)))::integer;
+  END IF;
+  IF NEW.size_bytes <> v_expected_part_size THEN
+    RAISE EXCEPTION 'uploaded part size does not match the upload session'
+      USING ERRCODE = '23514';
+  END IF;
+  IF TG_OP = 'UPDATE' AND (
+    NEW.upload_session_id IS DISTINCT FROM OLD.upload_session_id
+    OR NEW.part_number IS DISTINCT FROM OLD.part_number
+    OR NEW.uploaded_by_canonical_user_id IS DISTINCT FROM OLD.uploaded_by_canonical_user_id
+    OR NEW.created_at IS DISTINCT FROM OLD.created_at
+  ) THEN
+    RAISE EXCEPTION 'artifact part identity is immutable' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$function$;
+
+CREATE TRIGGER app_artifact_upload_parts_guard
+  BEFORE INSERT OR UPDATE OR DELETE ON marketplace.app_artifact_upload_parts
+  FOR EACH ROW EXECUTE FUNCTION marketplace.guard_artifact_upload_part();
+
 CREATE OR REPLACE FUNCTION marketplace.guard_artifact_upload_session_initial_state()
 RETURNS trigger LANGUAGE plpgsql AS $function$
 DECLARE
@@ -188,6 +256,9 @@ GRANT SELECT, INSERT ON marketplace.app_versions TO brightglobe_play_developer_a
 GRANT SELECT, INSERT ON marketplace.app_artifact_upload_sessions TO brightglobe_play_developer_app;
 GRANT UPDATE (status, object_etag, uploaded_size_bytes, completed_at, updated_at)
   ON marketplace.app_artifact_upload_sessions TO brightglobe_play_developer_app;
+GRANT SELECT, INSERT ON marketplace.app_artifact_upload_parts TO brightglobe_play_developer_app;
+GRANT UPDATE (etag, size_bytes, updated_at)
+  ON marketplace.app_artifact_upload_parts TO brightglobe_play_developer_app;
 GRANT INSERT ON marketplace.audit_events, marketplace.domain_outbox
   TO brightglobe_play_developer_app;
 

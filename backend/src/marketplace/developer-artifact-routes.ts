@@ -8,6 +8,9 @@ import type {
 const PART_SIZE_BYTES = 8 * 1024 * 1024;
 const MAX_SIZE_BYTES = 2 * 1024 * 1024 * 1024;
 const APK_MIME = "application/vnd.android.package-archive";
+const isSafeApkFileName = (value: string) => value.toLowerCase().endsWith(".apk") &&
+  !value.includes("/") && !value.includes("\\") &&
+  !Array.from(value).some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127);
 
 export interface R2UploadedPart {
   partNumber: number;
@@ -81,7 +84,7 @@ const versionSchema = z.object({
   releaseNotes: z.string().trim().max(20_000).nullable().optional()
 }).strict();
 const uploadSchema = z.object({
-  fileName: z.string().trim().min(5).max(255).regex(/^[^\x00-\x1f\x7f/\\]+\.apk$/i),
+  fileName: z.string().trim().min(5).max(255).refine(isSafeApkFileName),
   sizeBytes: z.number().int().safe().min(1).max(MAX_SIZE_BYTES),
   sha256: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   contentType: z.literal(APK_MIME)

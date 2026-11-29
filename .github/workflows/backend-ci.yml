@@ -8,6 +8,7 @@ on:
   pull_request:
     branches:
       - main
+      - "contract/play-v1-rev1-1-closeout"
 
 permissions:
   contents: read

@@ -455,23 +455,23 @@ This proposal is ready for architecture review only. A subsequent implementation
 
 ---
 
-## 12. Submission and staff-review alignment amendment — proposed, no DDL
+## 12. Submission and staff-review alignment amendment — superseding contract clarification
 
-**Status:** Proposed contract alignment · Requires Product, Security and Database-owner review  
+**Status:** Reconciled with PR #84 submission model and PR #83 staff RBAC foundation · contract approval/merge required  
 **Supersedes:** Conflicting wording in Sections 4.1, 4.2, 4.4 and 10 only after approval.  
 **No migration, role grant, Neon write or runtime change is authorized.**
 
 This amendment aligns the logical source model with `PLAY_V1_PRODUCT_DECISIONS.md` D3 and `PLAY_LISTING_SUBMISSION_V1_DECISIONS.md` D1/D2/D7.
 
-### 12.1 Listing revision is the V1 submission aggregate
+### 12.1 Submission envelope and immutable localized revisions — superseding decision
 
-- One immutable `(app_id, content_locale, revision_id)` is one submission snapshot and review subject.
-- Each locale is independently submitted, reviewed and published.
-- Do not introduce a separate `app_submissions` aggregate/table in V1 by default. The revision UUID is the stable submission reference.
-- A moderation/review case is an operational record referencing the revision; it is not a second content snapshot or submission authority.
-- Existing published locale content remains public while a replacement revision is pending review.
-- An app becomes publicly published when at least one locale has an approved published revision.
-- This decision supersedes the open locale-grouping item in Section 10 if approved. Any grouped multi-locale submission requires a separately approved product change.
+- One `app_listing_submissions` envelope represents one idempotent developer submission command for an app.
+- The envelope contains one or more immutable localized `app_listing_revisions`, with at most one revision per locale. Membership records pin revision ID, locale, revision number and checksum.
+- Each locale revision remains its own content snapshot and stable localized publication unit; the envelope is the intake/review workflow aggregate, not a replacement for revisions.
+- V1 review decisions apply atomically to the entire envelope. Partial-locale approval, partial publication and partial retry are deferred and must not be represented as supported.
+- A review case is an operational record referencing the envelope and exact revision membership; it is not a second content snapshot or independent publication authority.
+- Existing published locale content remains public while a replacement revision is pending review. Publication remains a separate explicit operation after approval.
+- This decision supersedes the earlier one-revision-as-submission-aggregate proposal and the open locale-grouping item in Section 10. PR #84 implements this envelope shape on an open, unmerged branch; source implementation is not yet merged/accepted.
 
 ### 12.2 Canonical listing revision status and uniqueness
 
@@ -489,29 +489,15 @@ Then:
 
 The canonical revision uniqueness key is `(app_id, content_locale, revision_number)`, consistent with V1 Product Decisions D3. The inspected Drizzle schema and draft SQL migration already use this composite key; the logical proposal's earlier `Unique (app_id, revision_number)` prose is stale and must be corrected to match them. A global `(app_id, revision_number)` uniqueness constraint is not sufficient when each locale has an independent revision sequence. The logical proposal's `content_locale varchar(16)` must also be reconciled to the inspected Drizzle/draft SQL width of `varchar(35)`.
 
-### 12.3 Staff principal and membership — logical proposal
+### 12.3 Staff principal and capability mapping — superseding decision
 
-The current proposal defines tenant membership and conceptual platform roles, but does not define a durable staff authorization source. Add the following logical entity for review:
+Do not create a new `platform_staff_memberships` identity table or a parallel staff identity system. Reuse the existing BrightGlobe `staff_principals`, role assignments, role/permission catalog, access-governance and step-up grant model. These platform staff capabilities remain separate from developer organization membership and Payload CMS editorial roles.
 
-`platform_staff_memberships`:
-- stable membership ID;
-- canonical user ID referencing the existing canonical identity;
-- staff role from the approved role vocabulary: `app_reviewer`, `trust_safety_reviewer`, `security_reviewer`, `support_readonly`, `super_admin`;
-- status: invited, active, suspended or revoked;
-- explicit scope where required (global or constrained operational scope);
-- granted-by and revoked-by actor references;
-- granted, activated, suspended and revoked timestamps;
-- optimistic concurrency/version field.
+PR #83 has merged the initial Globe Play permission keys and role seeds. The role vocabulary in the older proposal (`app_reviewer`, `trust_safety_reviewer`, `security_reviewer`, `support_readonly`, `super_admin`) is conceptual legacy wording and is not the persisted implementation vocabulary. Current seed roles are `globe_play_listing_reviewer`, `globe_play_security_reviewer` and `globe_play_release_approver`, mapped to action-specific `globe.play.*` permissions.
 
-Rules:
-- Better Auth session establishes authentication only; active staff membership and capability evaluation establish authorization.
-- Developer organization roles, CMS roles and staff roles are separate namespaces.
-- Client-supplied staff role/scope is never trusted.
-- Revoked/suspended staff membership must fail authorization immediately on the server.
-- MFA/step-up assurance is verified by the authentication boundary and recorded as an authorization requirement; do not store secrets or raw MFA material in this table.
-- A staff membership cannot approve its own high-risk exception or review a submission for an app where the actor has publisher authority.
+The current seed incorrectly couples `globe.play.listing.approve` to `globe_play_release_approver`. Before Round 7 acceptance, add a distinct listing-approver role/grant and negative tests proving listing approval does not imply release approval and vice versa. Better Auth session establishes authentication only; active staff principal and current server-side capabilities establish authorization. Client-supplied role/scope is never trusted. Revoked/suspended staff access fails immediately. Step-up grants are action-bound and single-use. Submitter/publisher conflict-of-interest checks run in the transactional domain service. No staff secrets or raw MFA material are stored in Marketplace tables.
 
-This is a logical design proposal, not a claim that the table exists or has been deployed.
+This is a logical contract alignment, not a claim that review routes, staff console or a new staff database role have been deployed.
 
 ### 12.4 Operational case, assignment and decision history
 
@@ -550,3 +536,12 @@ The inspected `backend/src/db/marketplace-schema.ts` and `backend/drizzle-drafts
 The logical proposal's earlier status list omits both `published` and the proposed `changes_requested`, even though its publication flow and partial unique index depend on `published`. The inspected Drizzle/SQL draft includes `published` but omits `changes_requested`. Correct the logical proposal to the full canonical list: `draft, submitted, in_review, changes_requested, approved, published, rejected, superseded`. If the proposed durable `changes_requested` state is approved, update the Drizzle definition, draft SQL, SQL assertions/behavior tests and any generated draft artifact in one cohesive schema-contract PR before any migration is considered.
 
 The inspected Drizzle/SQL draft `moderation_cases` also includes `closed` status and an assignee canonical-user column, while the logical proposal's field list is incomplete. The approved staff model must decide whether assignment points directly to a staff-membership record (recommended for authorization integrity) and preserve canonical actor identity in immutable audit history. Do not treat the current canonical-user assignee field as proof of staff authorization.
+
+
+## 13. Contract closeout: authoritative implementation references
+
+- Master scope, sequence, round gates and exclusions: `docs/PLAY_MARKETPLACE_IMPLEMENTATION_PLAN.md` Revision 1.1.
+- Immutable developer submission envelope implementation proposal: PR #84, open/unmerged at head `595d53aa82b92903591c186e244f314cd9c73c73`.
+- Initial staff permission catalog/role seeds: PR #83 merged; reviewer workflow remains unimplemented.
+- Review and operations role boundary: `docs/PLAY_ADMIN_OPERATIONS_CONTRACT.md` Sections 9–10 and `docs/PLAY_RELEASE_LIFECYCLE_CONTRACT.md` Sections 9–10.
+- This document remains a logical schema proposal. No DDL, role grant or Neon migration is authorized by this contract amendment.

@@ -1,7 +1,7 @@
 # Globe Play Marketplace — Implementation Plan
 
-**Status:** Consolidated authoritative implementation contract · Proposed pending review  
-**Revision:** 1.0 · 2026-11-29  
+**Status:** Consolidated authoritative implementation contract · Revision 1.1 contract-closeout proposal (effective after review and merge)  
+**Revision:** 1.1 · 2026-11-29  
 **Parent contracts:** Product, Data, Domain Architecture, Developer Platform, Release Lifecycle, Security & Trust, Discovery, Analytics, Admin Operations and Commerce Extension contracts.
 
 ## Guiding rule
@@ -118,7 +118,7 @@ V1 does not require paid app checkout, developer payouts, BG rewards, advanced a
 
 ## Round 2 reconciliation — authoritative delivery sequence proposal
 
-**Status:** Proposed replacement sequence; effective only after review and merge. This sequence supersedes the older Phase 0–9 ordering only when the reconciliation amendment is accepted. Work remains phase-sized; do not split a round into artificial micro-PRs.
+**Status:** Authoritative delivery sequence in this contract. The 12-round sequence governs execution; Phase 0–9 and Revision 1.0 capability matrices remain requirement catalogs, not a competing schedule. Work remains phase-sized; do not split a round into artificial micro-PRs.
 
 | Round | Name | Scope and exit gate |
 |---|---|---|
@@ -298,3 +298,78 @@ These are capability benchmarks, not an assertion of identical platform mechanic
 - **P1 — maturity upgrades:** editorial CMS/campaigns, controllable personalized recommendation, publisher analytics/export, search experiments, app events, expanded compatibility metadata, API/webhooks, status/incident communications, quality telemetry integration.
 - **P2 — separate commercial scope:** transactions/subscriptions/payouts, ad network, BG incentives, advanced personalization, dedicated search cluster. Not V1 blockers.
 
+---
+
+# Revision 1.1 — Contract reconciliation and execution closeout
+
+**Purpose:** Remove conflicting status language, make the 12-round sequence authoritative, define the evidence required to call a round complete, and record the actual repository state as of 2026-11-29. This amendment does not claim unimplemented capabilities are delivered. It becomes authoritative after review and merge.
+
+## 1. Document authority and conflict resolution
+
+1. This implementation plan is the single master authority for Globe Play V1 scope, exclusions, round sequence, acceptance gates and release authorization.
+2. The detailed contracts (Product, Data, Domain Architecture, Developer Platform, Release Lifecycle, Security & Trust, Discovery, Analytics, Admin Operations, Commerce Extension and mature marketplace benchmark) specify domain requirements. They may add detail but cannot silently weaken or redefine the master plan.
+3. The traceability register records implementation evidence and status; it does not change scope or waive acceptance criteria.
+4. OpenAPI, schemas, migrations, code and UI are implementation artifacts. A field appearing in one layer is not evidence of end-to-end capability.
+5. If two documents conflict, this master plan wins for scope and sequencing. The conflict must be recorded and corrected in the subordinate contract before the affected implementation round is accepted.
+6. A checkbox may be marked complete only with a linked source commit/PR, passing relevant tests, and (where required) reproducible Staging evidence. A merged document or passing typecheck alone is not runtime acceptance.
+
+## 2. Reconciled round sequence and gates
+
+| Round | Authoritative scope | Required exit evidence | Current status at this snapshot |
+|---|---|---|---|
+| 1 — Project audit | Repository, contracts, runtime, CI, data and deployment evidence | Dated audit, source references, limitations and no unsupported completion claims | Source audit and traceability artifacts exist; audit must be refreshed as implementation evolves |
+| 2 — Product and technical architecture | Product/domain boundaries, runtime topology, identity, data ownership, distribution policy and detailed contracts | Contract conflict register closed; contract guard passes; architecture decisions approved | Partially complete; Revision 1.1 is proposed closeout, not yet merged |
+| 3 — Technical foundation | Read-only inventory, canonical FK verification, roles, local PostgreSQL rehearsal, migration/rollback design | Disposable PostgreSQL tests and reviewed migration/rollback plan; Staging action separately approved | Not accepted; do not infer Staging provisioning or migration |
+| 4 — User and developer system | Canonical identity, developer organizations, memberships, invitations, verification, ownership and tenant isolation | Positive/negative authorization tests and Staging evidence where required | Partial implementation; source/CI evidence must be mapped per capability |
+| 5 — Marketplace core | Public catalogue, search, categories, collections, detail pages and projections | API/UI round-trip, SEO, locale, cache and projection tests | Partial; do not call marketplace core complete |
+| 6 — Developer publishing | Developer workspace, immutable localized revisions, submission, declarations/version metadata and private artifact intake | Submission snapshot immutability plus upload quarantine, provenance and failure-path tests | Submission workflow exists in open PR #84 and passed reported CI on its head; PR is unmerged. Artifact intake/quarantine remains open. Round 6 is NOT complete |
+| 7 — Review and moderation | Publisher/app verification, review queues/decisions, reports, copyright/takedown, appeals and release approval | Independent staff authorization/runtime, state-machine, conflict-of-interest, step-up, append-only audit and privilege-separation tests | Not implemented end-to-end. RBAC permission catalog/role seeds merged in PR #83; reviewer workflow remains open |
+| 8 — User interactions | Reviews, ratings, comments where approved, bookmarks, follows, reports and library | Abuse, privacy, moderation and API/UI E2E gates | Not accepted |
+| 9 — Distribution | Verified Android APK provenance, scanning, signer continuity, authorization, CDN delivery, update metadata and withdrawal; iOS official store/TestFlight | End-to-end release, download, revocation, takedown and recovery evidence | Not accepted |
+| 10 — Security and operations | Threat controls, privileged operations, audit, support, analytics, alerts, incident and recovery runbooks | Least-privilege evidence, operational drills, alert and recovery verification | Not accepted |
+| 11 — Full integration testing | E2E, tenancy, security, performance, compatibility, migrations, cache, failure/recovery and accessibility | Critical defects resolved or explicitly accepted; reproducible test report | Not started/accepted |
+| 12 — Deployment and V1 closure | Production readiness and deployment under separate approval | Monitored release, backup/recovery proof and signed product/security/legal V1 acceptance | Not authorized; no production actions implied |
+
+## 3. Round 6 / Round 7 boundary
+
+- Round 6 contains two inseparable launch capabilities: (a) developer listing submission with immutable localized snapshot and (b) private artifact intake/quarantine. PR #84 implements only (a); it does not satisfy Round 6 exit criteria by itself.
+- Round 7 consumes immutable submissions from Round 6 and implements reviewer operations. Review routes must run in a separate Staff Review Worker with a distinct database credential and least-privilege role. The Developer Worker must not receive staff decision privileges.
+- Round 7 does not absorb artifact scanning, release orchestration or distribution. Those remain separately tracked in Rounds 6/9, with listing, artifact, release and distribution states remaining independent.
+- A listing approval is not package/security approval, release approval, or permission to distribute.
+- Changes requested must preserve the submitted snapshot and review history. Developer remediation creates a new revision and a new submission; it never edits a submitted revision.
+
+## 4. Evidence and status vocabulary
+
+Use the traceability register status vocabulary consistently:
+- `not_audited`: no sufficient current source inspection.
+- `implementation_missing`: required path not found in inspected scope.
+- `partially_implemented`: some layers exist but workflow/acceptance is incomplete.
+- `implemented_unverified`: runtime code appears wired but no passing relevant test evidence.
+- `automated_tests_passed`: relevant tests passed on the cited exact commit/PR head; does not mean merged, deployed or Staging accepted.
+- `staging_verified`: named Staging environment, commit, test run and reproducible evidence exist.
+- `accepted`: accountable product/security/operations owners accepted the evidence.
+- `deferred_by_scope`: explicitly excluded by this master contract.
+
+Every traceability record must include current source paths, API/route, schema, authorization, cache/event behavior, tests, exact evidence commit, open blockers, target round and whether the evidence is branch-only, merged, or Staging. Do not reuse a stale snapshot commit as if it were current evidence.
+
+## 5. Cross-contract invariants
+
+- One Globe project, one canonical account identity; no parallel staff or developer identity system.
+- Do not modify Payload core or Better Auth core; use the approved integration boundary.
+- Keep public approved projections separate from private drafts, submissions, reviewer evidence, quarantined artifacts and identity data.
+- Keep listing revision, app version, artifact scan, release and distribution source state machines separate.
+- All sensitive transitions are authenticated, authorized, object-scoped, idempotent where retryable, concurrency-safe and audited.
+- Use transactional outbox for source mutation events; prove atomicity in PostgreSQL integration tests.
+- Reviewer, security approver, release approver and submitter separation must be enforced server-side and tested negatively.
+- Private endpoints use no-store caching, request IDs, rate limits, CSRF/origin controls and safe error envelopes.
+- No migration against shared Neon, Staging/Production deployment, secrets, DNS, R2 exposure, Worker binding or external side effect without explicit approval.
+- No PR is merged without explicit user authorization; never merge another engineer's PR.
+- Code/CI, Staging verification, Production deployment, and product/legal/security acceptance are distinct statuses.
+
+## 6. V1 scope and exclusions confirmation
+
+V1 requires a trustworthy discovery-to-publishing-to-review-to-safe-distribution loop, including moderation, appeals, audit, privacy, accessibility, localization, analytics integrity, operations and recovery. Paid checkout, subscriptions, seller payouts, marketplace-owned BD/BG ledger, BG rewards, unrestricted on-chain transfers, advanced personalization and a dedicated search cluster remain excluded unless separately contracted and approved. iOS distribution remains App Store/TestFlight by default; direct Android distribution is limited to supported and legally eligible regions and verified packages.
+
+## 7. Current closeout decision
+
+At this revision, the contracts are reconciled as a proposed authoritative baseline, not evidence that all rounds are implemented. PR #84 is open and unmerged. Its reported CI pass applies to its exact head only. PR #83's staff RBAC foundation is merged, but no complete staff review workflow is evidenced. Artifact intake, reviewer runtime, release/distribution and the remaining catalogue/user interaction surfaces are still open. No Staging or Production acceptance is claimed.

@@ -1,6 +1,6 @@
 # Globe Play V1 — Frontend / API / Backend Field Alignment Audit
 
-- Audit snapshot: `c96ec9515531b888e4ce827bc28b6d64f11ae0f4`
+- Audit snapshot: `595d53aa82b92903591c186e244f314cd9c73c73`
 - Date: 2026-11-29
 - Scope: consumer Web, developer Web, public/private OpenAPI, marketplace Worker, marketplace services/schema, projection API, staff authorization source tree.
 - Authority: `docs/PLAY_MARKETPLACE_IMPLEMENTATION_PLAN.md`
@@ -10,7 +10,7 @@
 
 The frontend and backend are **not fully aligned**. Some core data shapes are aligned, but there is no repository-wide generated DTO/schema contract enforcing that alignment. More importantly, many V1 capabilities are absent from the mounted runtime routes rather than merely missing a field.
 
-The public API currently exposes only app detail and app reviews. The private developer API exposes organization/team/invitation/ownership and draft-app/localization operations. The developer UI therefore has a working draft-management foundation, but no complete submission, review, artifact, release, distribution, or operational lifecycle.
+The public API currently exposes only app detail and app reviews. The private developer API exposes organization/team/invitation/ownership and draft-app/localization operations on main. PR #84 adds an immutable listing submission endpoint, but remains open and unmerged; its reported CI pass is branch-only evidence. The developer UI therefore has a draft-management foundation and a backend submission command proposed in PR #84, but no complete UI-to-API submission/review/artifact/release/distribution/operational lifecycle.
 
 ## 1. Cross-layer field map
 
@@ -19,8 +19,8 @@ The public API currently exposes only app detail and app reviews. The private de
 | Public app detail | `apps/play-web/src/lib/public-api.ts: PublicAppDetail` | `marketplace-api/src/contracts.ts: publicAppDetailSchema`; public OpenAPI | public projection payload | Core declared fields match in shape, but handwritten TypeScript is not generated from Zod/OpenAPI; no drift test. Contract-required fields are missing. |
 | Public reviews | `PublicReviewPage`, fixed limit in `getPublicReviews` | `publicReviewSchema`, cursor pagination in public API | public review projection | API cursor fields exist; consumer UI only fetches first 20 and does not expose next cursor. |
 | Developer organization | `apps/developer-web/src/components/portal.tsx` | developer OpenAPI + Hono route Zod | `developers`, `developer_memberships`, `developer_invitations` | Main fields overlap; UI response types are handwritten and response OpenAPI schemas are weak/generic. |
-| Developer app draft | developer portal forms and generic `developerApi<T>` | strict Zod schemas in `developer-app-routes.ts` | apps, listing revisions, category/platform relations | Basic CRUD is present; no generated shared DTO; draft editing is not submission. |
-| Staff permissions | no Globe Play reviewer console | existing generic staff RBAC middleware | staff principal/roles/permissions | Generic staff identity and step-up exist, but permissions are BG-specific and not wired to marketplace review routes. |
+| Developer app draft | developer portal forms and generic `developerApi<T>` | strict Zod schemas in `developer-app-routes.ts` | apps, listing revisions, category/platform relations | Basic CRUD is present; no generated shared DTO. |
+| Staff permissions | no Globe Play reviewer console | Globe Play permission catalog and existing generic staff RBAC middleware | staff principal/roles/permissions/step-up | PR #83 merged Globe Play permission keys and role seeds; reviewer routes and workflow remain absent. |
 
 ### Public app detail fields currently represented
 
@@ -74,7 +74,8 @@ Observed operations cover:
 
 Not represented as mounted operations:
 
-- submit listing/revision;
+- submission status/history UI and reviewer feedback UI; (backend submit command is proposed in open/unmerged PR #84)
+- 
 - immutable submission snapshot retrieval/history;
 - submission status and reviewer feedback;
 - artifact upload initiation/part completion/finalization;
@@ -166,3 +167,13 @@ This is one integrated delivery stage, but it must be implemented in dependency 
 **Field alignment: partial. Feature completeness: not achieved. V1 launch readiness: blocked.**
 
 The highest-risk gaps are not cosmetic fields; they are the missing submission/review/artifact/release/download workflows and the missing search/catalogue/publisher public APIs. Do not label Globe Play V1 complete until the P0 work packages have implementation, automated evidence and Staging evidence.
+
+## 7. Revision 1.1 contract closeout update (2026-11-29)
+
+This source audit is refreshed against the PR #84 head `595d53aa82b92903591c186e244f314cd9c73c73`, not a merged mainline snapshot. The distinction is mandatory:
+
+- PR #84 adds `POST /developers/{developerId}/apps/{appId}/submissions`, server-built immutable localized snapshot, idempotency, revision membership, audit and transactional outbox. Reported CI passed on that exact PR head. PR #84 remains open/unmerged, so this is branch-only implementation evidence.
+- PR #84 does not implement private artifact upload/quarantine/scanning. Round 6 remains incomplete.
+- PR #83 merged the Globe Play staff permission catalog/role definitions and action-bound step-up operation keys. It does not implement a reviewer Worker, queue, assignment, findings, decisions or a functioning review console.
+- Review workflow remains a Round 7 implementation gap. The master plan Revision 1.1 defines the binding boundary and evidence gates.
+- This audit is not a claim of full front-end/back-end field parity, runtime deployment, Staging verification or V1 readiness. The earlier route/field gaps listed above remain open unless separately evidenced by merged source and tests.

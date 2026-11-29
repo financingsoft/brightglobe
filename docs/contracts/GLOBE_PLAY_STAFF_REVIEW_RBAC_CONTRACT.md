@@ -1,6 +1,6 @@
 # Globe Play V1 — Staff Review RBAC Contract
 
-- Status: implemented permission catalog and migration draft; reviewer routes and workflow are not yet implemented.
+- Status: permission catalog and initial role seeds merged in PR #83; reviewer routes and workflow are not yet implemented. Role mapping is provisional pending the listing-approval/release-approval separation correction.
 - Scope: reuse the existing BrightGlobe staff principal, RBAC, access-governance and TOTP step-up foundation.
 - Authority: `docs/PLAY_MARKETPLACE_IMPLEMENTATION_PLAN.md` and the Globe Play V1 contracts.
 - Non-goals: creating a second staff identity system, changing Payload or Better Auth core, applying migrations to any shared database, or granting roles to real staff accounts.
@@ -47,3 +47,8 @@ The developer publishing stage now submits the current localized draft revisions
 This change adds the permission key union, high-risk step-up operation keys, deterministic role/permission seed migration and migration journal entry, plus a test for release-approval action binding. It does **not** add reviewer queues, review/decision services, route mounts, staff assignment UI, R2/Queue bindings, artifact scanner integration or download revocation. Those remain open P0 work.
 
 Migration `0033_globe_play_staff_review_rbac.sql` is a draft in source control only. It has not been applied to Neon or any other database.
+
+
+## Contract closeout clarification — listing vs release authority
+
+The current PR #83 seed gives `globe.play.listing.approve` to `globe_play_release_approver`. This is not the final operating model and must not be treated as approval that release approvers may decide listing submissions. Before Round 7 acceptance, seed a dedicated listing-approver role or an explicitly separate listing-approval grant, and add negative tests proving listing approval does not confer release approval and release approval does not confer listing approval. TOTP step-up does not substitute for two-person approval where four-eyes controls apply. Existing BrightGlobe staff identity/RBAC/access governance remains the only staff identity system; do not create a parallel identity store.

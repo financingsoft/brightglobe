@@ -3,10 +3,10 @@
   "register_version": "1.0.0",
   "snapshot_date": "2026-11-29",
   "repository": "financingsoft/brightglobe",
-  "snapshot_commit": "c96ec9515531b888e4ce827bc28b6d64f11ae0f4",
+  "snapshot_commit": "595d53aa82b92903591c186e244f314cd9c73c73",
   "authority": "docs/PLAY_MARKETPLACE_IMPLEMENTATION_PLAN.md",
   "contract": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
-  "purpose": "Repository-wide source-tree and cross-layer audit snapshot for Globe Play V1. Capability status distinguishes existing generic infrastructure from marketplace-specific end-to-end implementation; it is not Staging acceptance.",
+  "purpose": "Reconciled source-to-contract register. Status is evidence-scoped and distinguishes branch-only automated tests from merged code and Staging acceptance.",
   "status_values": [
     "not_audited",
     "contracted",
@@ -30,11 +30,12 @@
     "deferred_by_scope": "Explicitly excluded/deferred by master plan."
   },
   "audit_limitations": [
-    "Repository tree and relevant source surfaces were inspected across apps, backend, marketplace API, schemas, OpenAPI, Workers and contracts. This is a source-level audit, not proof of live Staging behavior.",
-    "Fields present in TypeScript/Zod/OpenAPI/Drizzle are not considered aligned unless request, response, persistence and UI usage are demonstrably connected.",
-    "Generic BrightGlobe staff authorization exists, but marketplace-specific reviewer permissions and review routes are not evidenced.",
-    "No database migration was executed, no cloud resources/bindings/secrets/DNS were changed, and no Staging or Production deployment was performed.",
-    "PR #72 is a separate Devnet BG payout adapter; rewards/payouts remain excluded from Globe Play V1."
+    "Source-level audit only; this register is not proof of live Staging behavior.",
+    "PR #84 is open and unmerged. Its developer submission workflow passed reported CI on exact head 595d53aa82b92903591c186e244f314cd9c73c73; branch-only evidence is not merged or deployed acceptance.",
+    "PR #83 Staff RBAC foundation is merged, but reviewer queue, decision service and routes are not implemented end-to-end.",
+    "No artifact quarantine/scanner, release orchestration, distribution authorization or full catalogue/user library workflow is accepted.",
+    "No shared Neon migration, Staging/Production deployment, cloud binding/secret/DNS change or external side effect was performed.",
+    "PR #72 Devnet BG payout adapter is separate; payouts/rewards remain excluded from Globe Play V1."
   ],
   "capabilities": [
     {
@@ -47,28 +48,32 @@
       "source_paths": [
         "backend/src/services/marketplace-apps.ts",
         "backend/src/marketplace/developer-app-routes.ts",
-        "marketplace-api/developer-openapi.json"
+        "marketplace-api/developer-openapi.json",
+        "backend/drizzle-drafts/0024_marketplace_listing_submissions.sql"
       ],
       "schema_objects": [
         "marketplace.app_listing_revisions"
       ],
       "api_operations": [
-        "developer app/localization CRUD only; submit operation not found"
+        "POST /developers/{developerId}/apps/{appId}/submissions (PR #84; open/unmerged)"
       ],
       "route_ids": [],
       "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
       "cache_policy": "Public approved projection only; private/pending/quarantined/identity data no-store; verify invalidation",
-      "events": [],
+      "events": [
+        "listing.submitted.v1"
+      ],
       "tests": [
         "developer-app-routes",
         "marketplace-apps.integration"
       ],
       "staging_evidence": "not_provided_in_this_snapshot",
       "owner": "Developer Platform + Listing Submission",
-      "status": "partially_implemented",
-      "blockers": "Draft app/localization editing exists; submit command and immutable revision boundary not demonstrated.",
+      "status": "automated_tests_passed",
+      "blockers": "Immutable localized submission snapshot, idempotent command, revision membership, audit and transactional outbox are implemented in PR #84; reported CI passed on exact branch head 595d53a. PR remains open/unmerged. Artifact upload/quarantine/provenance remains missing; Round 6 exit gate is therefore not met.",
       "target_round": "R6",
-      "evidence_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8"
+      "evidence_commit": "595d53aa82b92903591c186e244f314cd9c73c73",
+      "evidence_state": "branch_only_pr_open_unmerged"
     },
     {
       "capability_id": "G-02",
@@ -83,7 +88,14 @@
         "backend/src/auth/staff-access-governance.ts",
         "backend/src/marketplace-worker.ts"
       ],
-      "schema_objects": [],
+      "schema_objects": [
+        "public.staff_principals",
+        "public.staff_role_assignments",
+        "public.staff_roles",
+        "public.staff_role_permissions",
+        "public.staff_permissions",
+        "public.staff_step_up_grants"
+      ],
       "api_operations": [],
       "route_ids": [],
       "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
@@ -97,9 +109,10 @@
       "staging_evidence": "not_provided_in_this_snapshot",
       "owner": "Admin Operations + Security",
       "status": "partially_implemented",
-      "blockers": "Generic BrightGlobe staff principal/RBAC/step-up/governance exists, but the current StaffPermission union and mounted marketplace Worker expose no Globe Play-specific reviewer permissions or listing/artifact/release review routes. Reuse the existing staff identity and add marketplace-scoped capabilities; do not create a parallel staff identity.",
+      "blockers": "PR #83 merged the Globe Play permission catalog, least-privilege role seeds and action-bound step-up operation keys. No Staff Review Worker, authenticated reviewer routes or end-to-end review authorization is implemented. Do not treat RBAC foundation as a working review console.",
       "target_round": "R7",
-      "evidence_commit": "c96ec9515531b888e4ce827bc28b6d64f11ae0f4"
+      "evidence_commit": "6fcd7bd4ee6fa1c1153ad6363c24ec95864e2ed6",
+      "evidence_state": "merged_foundation_workflow_missing"
     },
     {
       "capability_id": "G-03",
@@ -123,9 +136,10 @@
       "staging_evidence": "not_provided_in_this_snapshot",
       "owner": "Admin Operations",
       "status": "implementation_missing",
-      "blockers": "No review/admin queue service or routes demonstrated in inspected marketplace worker and OpenAPI.",
+      "blockers": "No merged Staff Review Worker, review queue/assignment API, findings/decisions service, transactional lifecycle transition or full review E2E is evidenced. A draft migration or contract alone does not satisfy implementation.",
       "target_round": "R7",
-      "evidence_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8"
+      "evidence_commit": "6fcd7bd4ee6fa1c1153ad6363c24ec95864e2ed6",
+      "evidence_state": "not_implemented"
     },
     {
       "capability_id": "G-04",
@@ -1501,5 +1515,6 @@
       "No claim that generic staff RBAC is already wired into marketplace review operations.",
       "No claim that the 6 platforms declared in the app model have corresponding hosted binary formats; currently observed artifact schema is APK-only."
     ]
-  }
+  },
+  "contract_closeout_revision": "1.1"
 }

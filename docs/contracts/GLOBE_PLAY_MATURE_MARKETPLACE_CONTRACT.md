@@ -3,7 +3,7 @@
 **Status:** Supporting benchmark reference; consolidated delivery requirements are in the primary implementation plan.  
 **Revision:** 1.0 · 2026-11-29  
 **Repository:** financingsoft/brightglobe  
-**Relationship:** The authoritative merged implementation contract and delivery checklist is `docs/PLAY_MARKETPLACE_IMPLEMENTATION_PLAN.md` (Revision 1.0). This document is retained as the supporting benchmark/reference, not a competing plan. This reference alone does not authorize implementation or deployment.
+**Relationship:** The authoritative merged implementation contract and delivery checklist is `docs/PLAY_MARKETPLACE_IMPLEMENTATION_PLAN.md` (Revision 1.1 contract-closeout proposal). This document is retained as the supporting benchmark/reference, not a competing plan. This reference alone does not authorize implementation or deployment.
 
 ## 1. Product objective and benchmark
 
@@ -233,3 +233,8 @@ The benchmark should be periodically refreshed against official documentation, n
 - Google Play release/testing, staged rollout and pre-launch quality reports.
 - Apple App Store ratings/reviews, App Review Guidelines, editorial/discovery and privacy requirements.
 - Specific feature and policy details change over time and must be verified at implementation and launch.
+
+
+## Contract precedence clarification — Revision 1.1
+
+This benchmark is a supporting capability reference only. The master implementation plan Revision 1.1 governs round order, scope, evidence status, exclusions and release gates. A benchmark row is a target capability, not a claim that the feature exists or a separate authorization to implement/deploy it. Any implementation status must be reflected in the traceability register with exact commit and test/Staging evidence.

@@ -78,20 +78,20 @@ Provide operations for create submission, submit snapshot, request changes, appr
 
 ---
 
-## 9. V1 submission aggregate and state-machine reconciliation — proposed amendment
+## 9. V1 submission aggregate and state-machine reconciliation — superseding amendment
 
-**Status:** Proposed · Product, Security and Engineering approval required  
+**Status:** Reconciled with PR #84 implementation shape · contract approval/merge required  
 **No source-code, schema, migration or deployment change is authorized.**
 
 This section reconciles this lifecycle document with `PLAY_V1_PRODUCT_DECISIONS.md` D3 and `PLAY_LISTING_SUBMISSION_V1_DECISIONS.md` D1/D2.
 
 ### 9.1 Submission subject
 
-For V1, one immutable listing revision for one locale is the submission subject and stable reviewer reference. Each locale is independently submitted, reviewed and published. A separate `app_submissions` aggregate/table is not required by default.
+For V1, the submission command creates one immutable submission envelope per app submission request. The envelope contains the exact set of localized listing revisions included in that request, with one revision per locale, revision number and checksum. This is the shape implemented by the open, unmerged PR #84 (`app_listing_submissions` plus immutable `app_listing_submission_revisions` membership).
 
-The phrase “app submission” in this contract describes the submission workflow, not a second aggregate that duplicates listing revision state. Review cases may reference the revision and own operational assignment/SLA/appeal data, but cannot mutate the revision snapshot.
+The submission envelope is a workflow aggregate, not a replacement for listing revisions. Each locale revision remains independently addressable and immutable after submission. The grouped envelope provides one idempotency boundary and one review intake operation; it does not imply that every locale must receive the same decision or be published simultaneously. Until partial-locale decisions and publication semantics are implemented, the V1 reviewer decision applies to the whole envelope atomically. Partial approval is not supported in V1.
 
-A grouped multi-locale submission is outside this proposed default and requires explicit product approval, including partial approval, retry and locale publication semantics.
+Review cases reference the immutable submission envelope and its revision membership, and own operational assignment/SLA/appeal data. They cannot mutate submitted revision snapshots. The former default of independently submitting each locale and avoiding a submission aggregate is superseded by this explicit grouped-envelope decision.
 
 ### 9.2 Canonical listing revision states
 
@@ -129,3 +129,14 @@ Before implementation, reconcile:
 - public projection events and authoritative download revocation.
 
 This proposed amendment does not supersede the master implementation plan or authorize a migration.
+
+## 10. Contract closeout — binding clarifications
+
+- The PR #84 grouped submission envelope is the chosen V1 model. It is still branch-only until PR #84 is merged; the contract choice does not imply implementation acceptance.
+- One submission envelope contains one or more localized listing revisions, at most one per locale, with exact immutable membership and checksums. Retry uses the envelope idempotency key.
+- V1 decisions apply to the complete envelope. Partial locale approval, independent locale publication, and partial retry are deferred; do not imply support in API/UI.
+- `approved` remains distinct from `published`. Publication requires a separate authorized operation and public projection update.
+- Review case, listing revision, artifact, release and distribution source remain separate lifecycle aggregates.
+- The Staff Review Worker and database role must be separate from the Developer Worker. The staff role cannot modify submitted revision content; the developer role cannot write review decisions.
+- The PR #83 role seed currently gives `globe.play.listing.approve` to `globe_play_release_approver`. This is a role-boundary mismatch: listing approval and release approval must be separately assignable. Add a dedicated listing-approver role/capability mapping before review workflow acceptance; do not use release approver membership as an implicit listing approval grant.
+- TOTP step-up is necessary for high-risk decisions but does not replace two-person approval where the Admin Operations contract requires four-eyes control.

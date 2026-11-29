@@ -65,8 +65,8 @@ CREATE TABLE marketplace.app_listing_review_decisions (
     (decision IN ('approved','rejected') AND step_up_grant_id IS NOT NULL)
   )
 );
-CREATE UNIQUE INDEX app_listing_review_decisions_submission_latest_uidx
-  ON marketplace.app_listing_review_decisions(submission_id,decided_at DESC,id);
+CREATE UNIQUE INDEX app_listing_review_decisions_submission_uidx
+  ON marketplace.app_listing_review_decisions(submission_id);
 CREATE INDEX app_listing_review_decisions_reviewer_idx
   ON marketplace.app_listing_review_decisions(reviewer_staff_principal_id,decided_at DESC);
 
@@ -114,6 +114,7 @@ DECLARE
   v_submitter uuid;
   v_assigned uuid;
   v_blocking integer;
+  v_stepup record;
 BEGIN
   SELECT status, submitted_by_canonical_user_id
     INTO v_submission_status, v_submitter
@@ -129,14 +130,25 @@ BEGIN
     RAISE EXCEPTION 'decision actor must own the claimed review assignment' USING ERRCODE = '23514';
   END IF;
   IF EXISTS (
-    SELECT 1 FROM public.staff_principals sp
+    SELECT 1
+    FROM public.staff_principals sp
+    JOIN public.provider_identities pi
+      ON pi.provider = 'better_auth_email'
+     AND pi.provider_subject = sp.auth_user_id
+     AND pi.canonical_user_id = v_submitter
     WHERE sp.id = NEW.reviewer_staff_principal_id
-      AND sp.auth_user_id = v_submitter::text
   ) THEN
     RAISE EXCEPTION 'submitter cannot review their own submission' USING ERRCODE = '23514';
   END IF;
-  IF NEW.decision IN ('approved','rejected') AND NEW.step_up_grant_id IS NULL THEN
-    RAISE EXCEPTION 'final decisions require action-bound step-up evidence' USING ERRCODE = '23514';
+  IF NEW.decision IN ('approved','rejected') THEN
+    SELECT staff_principal_id, operation, consumed_at, expires_at
+      INTO v_stepup FROM public.staff_step_up_grants WHERE id = NEW.step_up_grant_id;
+    IF NEW.step_up_grant_id IS NULL OR NOT FOUND
+       OR v_stepup.staff_principal_id IS DISTINCT FROM NEW.reviewer_staff_principal_id
+       OR v_stepup.operation <> 'globe.play.listing.approve'
+       OR v_stepup.consumed_at IS NULL OR v_stepup.expires_at <= NEW.decided_at THEN
+      RAISE EXCEPTION 'final decisions require a consumed, matching action-bound step-up grant' USING ERRCODE = '23514';
+    END IF;
   END IF;
   IF NEW.decision = 'approved' THEN
     SELECT count(*) INTO v_blocking FROM marketplace.app_listing_review_findings

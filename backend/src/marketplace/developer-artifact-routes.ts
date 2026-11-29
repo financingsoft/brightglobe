@@ -52,7 +52,7 @@ export interface DeveloperArtifactTransactionService {
   }): Promise<{
     id: string; appVersionId: string; developerId: string; uploadedByCanonicalUserId: string;
     objectKey: string; r2UploadId: string; storageObjectVersionId: string;
-    expectedSizeBytes: number; expectedSha256: string; partSizeBytes: number;
+    expectedSizeBytes: number; claimedSha256: string | null; partSizeBytes: number;
     expectedPartCount: number; status: string; expiresAt: Date; objectEtag: string | null;
     uploadedSizeBytes: number | null; completedAt: Date | null; appId: string;
   }>;

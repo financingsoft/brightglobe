@@ -231,8 +231,7 @@ export const listingMediaObjectVersions = marketplace.table("listing_media_objec
 
 export const listingMediaScanEvidence = marketplace.table("listing_media_scan_evidence", {
   id: uuid("id").primaryKey(),
-  revisionMediaId: uuid("revision_media_id").notNull(),
-  objectVersionId: uuid("object_version_id").notNull(),
+  objectVersionId: uuid("object_version_id").notNull().references(() => listingMediaObjectVersions.id, { onDelete: "restrict" }),
   scannerPrincipal: varchar("scanner_principal", { length: 128 }).notNull(),
   scannerVersion: varchar("scanner_version", { length: 100 }).notNull(),
   policyVersion: varchar("policy_version", { length: 100 }).notNull(),
@@ -244,13 +243,8 @@ export const listingMediaScanEvidence = marketplace.table("listing_media_scan_ev
   validUntil: timestamp("valid_until", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
 }, (t) => [
-  foreignKey({
-    columns: [t.revisionMediaId, t.objectVersionId],
-    foreignColumns: [appListingRevisionMedia.id, appListingRevisionMedia.objectVersionId],
-    name: "listing_media_scan_evidence_media_object_fk"
-  }).onDelete("restrict"),
-  uniqueIndex("listing_media_scan_evidence_receipt_uidx").on(t.revisionMediaId, t.objectSha256, t.scannerPrincipal, t.scannerVersion, t.policyVersion, t.scannedAt),
-  index("listing_media_scan_evidence_media_latest_idx").on(t.revisionMediaId, t.scannedAt),
+  uniqueIndex("listing_media_scan_evidence_receipt_uidx").on(t.objectVersionId, t.objectSha256, t.scannerPrincipal, t.scannerVersion, t.policyVersion, t.scannedAt),
+  index("listing_media_scan_evidence_media_latest_idx").on(t.objectVersionId, t.scannedAt),
   check("listing_media_scan_evidence_scanner_check", sql.raw("length(btrim(scanner_principal)) BETWEEN 1 AND 128")),
   check("listing_media_scan_evidence_status_check", sql.raw("scan_status IN ('clean','rejected','error','pending')")),
   check("listing_media_scan_evidence_digest_check", sql.raw("object_sha256 ~ '^[a-f0-9]{64}, {

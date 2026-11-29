@@ -306,31 +306,56 @@ export async function getMarketplaceArtifactUploadSession(db: Database, input: {
   }
   if (row.status === "uploading" && row.expiresAt.getTime() <= (input.now ?? new Date()).getTime()) {
     const now = input.now ?? new Date();
-    await db.transaction(async (tx) => {
+    const expired = await db.transaction(async (tx) => {
+      const [current] = await tx.select({
+        id: appArtifactUploadSessions.id, status: appArtifactUploadSessions.status,
+        expiresAt: appArtifactUploadSessions.expiresAt,
+        storageObjectVersionId: appArtifactUploadSessions.storageObjectVersionId
+      }).from(appArtifactUploadSessions)
+        .where(eq(appArtifactUploadSessions.id, input.uploadId)).for("update").limit(1);
+      if (!current || current.status !== "uploading" || current.expiresAt.getTime() > now.getTime()) return false;
       await tx.update(storageObjectVersions).set({ status: "expired", updatedAt: now })
-        .where(eq(storageObjectVersions.id, row.storageObjectVersionId));
-      const [expired] = await tx.update(appArtifactUploadSessions).set({
-        status: "expired", updatedAt: now
-      }).where(and(
-        eq(appArtifactUploadSessions.id, input.uploadId),
-        eq(appArtifactUploadSessions.status, "uploading")
-      )).returning({ id: appArtifactUploadSessions.id });
-      if (expired) {
-        await tx.insert(auditEvents).values(audit({
-          id: createUuidV7(now.getTime()), actorId: input.actorCanonicalUserId,
-          action: "artifact.upload.expired", targetId: input.uploadId, now
-        }));
-      }
+        .where(eq(storageObjectVersions.id, current.storageObjectVersionId));
+      await tx.update(appArtifactUploadSessions).set({ status: "expired", updatedAt: now })
+        .where(and(eq(appArtifactUploadSessions.id, input.uploadId), eq(appArtifactUploadSessions.status, "uploading")));
+      await tx.insert(auditEvents).values(audit({
+        id: createUuidV7(now.getTime()), actorId: input.actorCanonicalUserId,
+        action: "artifact.upload.expired", targetId: input.uploadId, now
+      }));
+      return true;
     });
-    throw new MarketplaceArtifactError("CONFLICT", "The artifact upload session has expired.");
+    if (expired) throw new MarketplaceArtifactError("CONFLICT", "The artifact upload session has expired.");
   }
+  const [freshRow] = await db.select({
+    id: appArtifactUploadSessions.id, appVersionId: appArtifactUploadSessions.appVersionId,
+    developerId: appArtifactUploadSessions.developerId,
+    uploadedByCanonicalUserId: appArtifactUploadSessions.uploadedByCanonicalUserId,
+    objectKey: appArtifactUploadSessions.objectKey, r2UploadId: appArtifactUploadSessions.r2UploadId,
+    storageObjectVersionId: appArtifactUploadSessions.storageObjectVersionId,
+    expectedSizeBytes: appArtifactUploadSessions.expectedSizeBytes,
+    claimedSha256: appArtifactUploadSessions.claimedSha256,
+    partSizeBytes: appArtifactUploadSessions.partSizeBytes,
+    expectedPartCount: appArtifactUploadSessions.expectedPartCount,
+    status: appArtifactUploadSessions.status, expiresAt: appArtifactUploadSessions.expiresAt,
+    objectEtag: appArtifactUploadSessions.objectEtag, uploadedSizeBytes: appArtifactUploadSessions.uploadedSizeBytes,
+    completedAt: appArtifactUploadSessions.completedAt,
+    appId: appVersions.appId
+  }).from(appArtifactUploadSessions)
+    .innerJoin(appVersions, eq(appArtifactUploadSessions.appVersionId, appVersions.id))
+    .where(and(
+      eq(appArtifactUploadSessions.id, input.uploadId),
+      eq(appArtifactUploadSessions.developerId, input.developerId),
+      eq(appArtifactUploadSessions.appVersionId, input.appVersionId),
+      eq(appVersions.appId, input.appId)
+    )).limit(1);
+  if (!freshRow) throw new MarketplaceArtifactError("NOT_FOUND", "The artifact upload session was not found.");
   const uploadedParts = await db.select({
     partNumber: appArtifactUploadParts.partNumber, etag: appArtifactUploadParts.etag,
     sizeBytes: appArtifactUploadParts.sizeBytes
   }).from(appArtifactUploadParts)
     .where(eq(appArtifactUploadParts.uploadSessionId, input.uploadId))
     .orderBy(asc(appArtifactUploadParts.partNumber));
-  return { ...row, uploadedParts };
+  return { ...freshRow, uploadedParts };
 }
 
 export async function recordMarketplaceArtifactUploadPart(db: Database, input: {

@@ -84,6 +84,16 @@ function setup(options: { authenticated?: boolean; bucket?: boolean } = {}) {
   return { app: createDeveloperArtifactRoutes(base), calls, session, bucket };
 }
 
+test("version and upload history reads require an authenticated publisher", async () => {
+  const { app } = setup();
+  const versions = await app.request("/developers/" + developerId + "/apps/" + appId + "/versions");
+  assert.equal(versions.status, 200);
+  assert.deepEqual(await versions.json(), { data: [] });
+  const uploads = await app.request("/developers/" + developerId + "/apps/" + appId + "/versions/" + versionId + "/artifact-uploads");
+  assert.equal(uploads.status, 200);
+  assert.deepEqual(await uploads.json(), { data: [] });
+});
+
 test("artifact version creation requires an authenticated publisher", async () => {
   const { app, calls } = setup({ authenticated: false });
   const response = await app.request("/developers/" + developerId + "/apps/" + appId + "/versions", {

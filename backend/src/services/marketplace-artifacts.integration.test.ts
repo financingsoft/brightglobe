@@ -14,6 +14,7 @@ import { createMarketplaceApp } from "./marketplace-apps.js";
 import {
   abortMarketplaceArtifactUpload, completeMarketplaceArtifactUpload,
   createMarketplaceAppVersion, createMarketplaceArtifactUploadSession,
+  listMarketplaceAppVersions, listMarketplaceArtifactUploadSessions,
   getMarketplaceArtifactUploadSession, MarketplaceArtifactError
 } from "./marketplace-artifacts.js";
 
@@ -49,6 +50,10 @@ test("artifact upload session is tenant-scoped, immutable and remains quarantine
     });
     assert.equal(version.platform, "android");
     assert.equal(version.status, "draft");
+    const listedVersions = await listMarketplaceAppVersions(db, {
+      developerId: organization.id, appId: app.id, actorCanonicalUserId: ownerId
+    });
+    assert.equal(listedVersions.some((item) => item.id === version.id), true);
 
     const uploadId = createUuidV7(now.getTime());
     const objectVersionId = createUuidV7(now.getTime());
@@ -81,6 +86,11 @@ test("artifact upload session is tenant-scoped, immutable and remains quarantine
     });
     assert.equal(replaySession.id, uploadId);
     assert.equal(replaySession.idempotentReplay, true);
+    const uploadHistory = await listMarketplaceArtifactUploadSessions(db, {
+      developerId: organization.id, appId: app.id, appVersionId: version.id, actorCanonicalUserId: ownerId
+    });
+    assert.equal(uploadHistory.length, 1);
+    assert.equal(uploadHistory[0]?.id, uploadId);
 
     await assert.rejects(
       () => getMarketplaceArtifactUploadSession(db, {

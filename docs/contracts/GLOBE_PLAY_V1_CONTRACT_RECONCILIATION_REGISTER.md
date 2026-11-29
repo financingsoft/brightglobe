@@ -55,7 +55,7 @@ Listing revision, submission envelope, review case, artifact, release, and distr
 
 | ID | Blocker | Owner domain | Closure evidence |
 |---|---|---|---|
-| C-01 | Round 6 artifact intake absent: resumable upload, private quarantine, file validation, checksum, archive defenses and scan integration | Developer Platform / Security | Worker/API/R2 contract, threat tests, scanner failure tests, isolated Staging evidence |
+| C-01 | Round 6 artifact intake: PR #86 draft adds private resumable APK multipart upload, server-recorded part receipts, verified-publisher checks, size/MIME/object-metadata validation, audit/outbox and no artifact-approval shortcut. CI is pending. Scanner vendor, malware verdict, APK parsing/signature verification and Staging R2 evidence remain open | Developer Platform / Security | Exact-head CI + PostgreSQL behavior tests; scanner/provider decision; scanner failure tests; isolated Staging R2/Neon evidence under separate approval |
 | C-02 | Listing-approval vs release-approval role mapping is coupled in PR #83 seed | Admin Operations / Security | Dedicated listing-approver grant/role; deny tests across listing/release permissions |
 | C-03 | No complete Staff Review Worker and review lifecycle | Admin Operations | Queue, claim, findings, decisions, changes requested, approve/reject, transactional audit/outbox and E2E |
 | C-04 | Four-eyes policy not equivalent to TOTP step-up | Admin Operations / Security | Independent second approver, immutable approval record, replay/concurrency tests |
@@ -65,6 +65,7 @@ Listing revision, submission envelope, review case, artifact, release, and distr
 | C-08 | Artifact approval, release orchestration, distribution authorization/revocation and takedown remain incomplete | Release / Security | Full release-to-download-to-revocation E2E |
 | C-09 | Physical canonical FK and role grants not verified against Staging schema | Data / Platform | Read-only Staging evidence and disposable PostgreSQL rehearsal; explicit Staging approval before any shared migration |
 | C-10 | Generated DTO/API/frontend parity not established | API / Web | OpenAPI/Zod/client generation or automated parity tests |
+| C-11 | Trusted artifact scanner provider and operating model not selected; upload objects must remain quarantined until an independently verified SHA-256, package identity, malware verdict and signature evidence are produced | Security / Platform | Select and approve scanner provider/hosting, callback authentication, timeout/retry/poison handling, verdict schema, signature policy, retention and Staging evidence |
 
 ## 5. Execution discipline
 
@@ -79,6 +80,11 @@ Listing revision, submission envelope, review case, artifact, release, and distr
 
 - PR #83: merged RBAC foundation.
 - PR #84: open/unmerged immutable developer submission implementation; reported CI passed on head `595d53aa82b92903591c186e244f314cd9c73c73`.
-- Round 6: incomplete because artifact intake/quarantine is missing.
+- Round 6: artifact intake implementation is in draft PR #86; no merged/CI-accepted evidence yet. Scanner/provider and Staging evidence remain open.
 - Round 7: incomplete because reviewer runtime and full workflow are missing.
 - No Staging or Production acceptance is claimed.
+
+
+## Round 6 artifact intake progress (2026-11-29)
+
+Draft PR #86 adds the developer-side Android APK intake workflow: version metadata, private R2 multipart upload, 8 MiB parts, 2 GiB maximum object, 24-hour expiry, idempotency, server-recorded ETag receipts and true missing-part resume, tenant/uploader and verified-publisher checks, immutable upload-session provenance, transactional audit/outbox and PostgreSQL assertions. The Developer Console now creates versions, uploads APK parts, displays history, resumes missing parts and aborts incomplete uploads. The object remains in private quarantine; no trusted artifact row, scanner verdict, approval or download entitlement is created. CI and security review remain pending; no R2 resource, Neon migration or Worker deployment has occurred.

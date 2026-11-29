@@ -130,7 +130,7 @@ export async function createMarketplaceAppVersion(db: Database, input: {
   const now = input.now ?? new Date();
   const versionName = input.versionName.trim();
   const versionCode = input.versionCode.trim();
-  if (!versionName || versionName.length > 80 || !/^\\d{1,10}$/.test(versionCode) ||
+  if (!versionName || versionName.length > 80 || !/^\d{1,10}$/.test(versionCode) ||
       Number(versionCode) < 1 || Number(versionCode) > 2_100_000_000 ||
       (input.releaseNotes?.length ?? 0) > 20_000) {
     throw new MarketplaceArtifactError("INVALID_INPUT", "Android version metadata is invalid.");

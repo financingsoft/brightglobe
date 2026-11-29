@@ -8,6 +8,7 @@ DECLARE
   v_invalid_transition_rejected boolean := false;
   v_size_mismatch_rejected boolean := false;
 BEGIN
+  INSERT INTO public.canonical_users(id) VALUES ('00000000-0000-4000-8000-000000000003') ON CONFLICT (id) DO NOTHING;
   -- Owner transferred to canonical user 2 by the preceding fixture.
   INSERT INTO marketplace.app_versions(
     id, app_id, platform, version_name, version_code, status, created_by_canonical_user_id
@@ -39,7 +40,7 @@ BEGIN
       '60000000-0000-4000-8000-000000000005',
       '30000000-0000-4000-8000-000000000001',
       'android', '1.2.0', '3', 'draft',
-      '00000000-0000-4000-8000-000000000001'
+      '00000000-0000-4000-8000-000000000003'
     );
   EXCEPTION WHEN check_violation THEN
     v_unauthorized_rejected := true;

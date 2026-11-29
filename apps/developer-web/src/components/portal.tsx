@@ -681,6 +681,19 @@ export function EditAppForm({ developerId, appId }: { developerId: string; appId
 
   useEffect(() => { if (session?.user?.id && selectedVersionId) void loadUploads(selectedVersionId); }, [session?.user?.id, developerId, appId, selectedVersionId]);
 
+  async function abortUpload(uploadId: string) {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const versionPath = "/developers/" + encodeURIComponent(developerId) + "/apps/" + encodeURIComponent(appId) + "/versions/" + encodeURIComponent(selectedVersionId);
+      await developerApi(versionPath + "/artifact-uploads/" + encodeURIComponent(uploadId) + "/abort", {
+        method: "POST", body: JSON.stringify({})
+      });
+      setNotice(tx(locale, "The incomplete upload was aborted.", "未完成的上传已中止。"));
+      await loadUploads(selectedVersionId);
+    } catch (caught) { setError(friendlyError(caught)); }
+    finally { setBusy(false); }
+  }
+
   async function uploadApk(file: File, existingUploadId?: string) {
     if (!selectedVersionId) { setError(tx(locale, "Create or select an Android version first.", "请先创建或选择 Android 版本。")); return; }
     if (!file.name.toLowerCase().endsWith(".apk") || file.size < 1 || file.size > 2 * 1024 * 1024 * 1024) {
@@ -772,7 +785,7 @@ export function EditAppForm({ developerId, appId }: { developerId: string; appId
           <div className="list">
             {uploads.map((item) => <div className="list-item" key={item.id}>
               <div><div className="item-title">{item.originalFileName}</div><div className="item-meta">{(item.expectedSizeBytes / 1024 / 1024).toFixed(1)} MiB · {new Date(item.createdAt).toLocaleString()}</div></div>
-              <div className="inline-actions"><span className="pill gray">{item.status}</span>{item.status === "uploading" && artifactFile ? <button type="button" className="btn secondary small" disabled={busy} onClick={() => void uploadApk(artifactFile, item.id)}>{tx(locale, "Resume", "继续上传")}</button> : null}</div>
+              <div className="inline-actions"><span className="pill gray">{item.status}</span>{item.status === "uploading" && artifactFile ? <button type="button" className="btn secondary small" disabled={busy} onClick={() => void uploadApk(artifactFile, item.id)}>{tx(locale, "Resume", "继续上传")}</button> : null}{item.status === "uploading" ? <button type="button" className="btn danger small" disabled={busy} onClick={() => void abortUpload(item.id)}>{tx(locale, "Abort", "中止")}</button> : null}</div>
             </div>)}
           </div>
           <p className="muted">{tx(locale, "uploaded_quarantined means the object is private and awaiting a trusted security scanner. It is not an approved artifact and cannot be downloaded.", "uploaded_quarantined 表示文件仍处于私有隔离状态，等待可信安全扫描。它不是已批准的安装包，不能下载。")}</p>

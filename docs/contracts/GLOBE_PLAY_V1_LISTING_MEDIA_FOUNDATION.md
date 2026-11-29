@@ -80,3 +80,13 @@ These controls depend on the deployment role names `brightglobe_play_developer_a
 
 ### Scan lifecycle clarification
 A scan receipt belongs to the immutable object version, not to a Listing revision. This avoids a circular dependency in which a media row would have to exist before scanning, while attachment itself requires a clean scan. The upload pipeline scans and records a terminal clean/rejected receipt first; a clean object can then be attached to one or more draft revisions in the same developer tenant. The submission gate resolves the latest accepted receipt through `app_listing_revision_media.object_version_id`. Pending/error job attempts are operational scan-run telemetry, not terminal evidence receipts. Only clean/rejected terminal verdicts are stored in this evidence table.
+
+## Ephemeral PostgreSQL validation added
+The repository's Backend CI workflow now applies draft SQL 0028 and 0029 after the existing marketplace source/submission/APK draft prerequisites, then runs catalog assertions and lifecycle behavior checks on its disposable PostgreSQL service. The behavior script covers:
+- Developer intake cannot mark an object clean; it can only move a completed upload into quarantine.
+- Upload session completion requires a full set of exact-size part receipts.
+- Scanner role can produce the terminal clean verdict and matching immutable scan receipt.
+- Scan receipts reject mutation.
+- Listing attachment requires a current clean scan and MIME-compatible media slot.
+
+This CI path is separate from the other backend validation workflow, whose migration step applies only formal migrations. The draft SQL validation must be observed green on the latest branch head before the SQL is considered rehearsed. No Neon/staging/production database is touched.

@@ -20,7 +20,7 @@ function setup(options: { authenticated?: boolean; bucket?: boolean } = {}) {
     id: sessionId, appVersionId: versionId, developerId, uploadedByCanonicalUserId: user.canonicalUserId,
     objectKey: "quarantine/private.apk", r2UploadId: "r2-upload-1",
     storageObjectVersionId: "018f47b2-5c20-7a00-8000-000000000006",
-    expectedSizeBytes: 1, expectedSha256: "a".repeat(64), partSizeBytes: 8 * 1024 * 1024,
+    expectedSizeBytes: 1, claimedSha256: "a".repeat(64), partSizeBytes: 8 * 1024 * 1024,
     expectedPartCount: 1, status: "uploading", expiresAt: new Date(Date.now() + 60_000),
     objectEtag: null, uploadedSizeBytes: null, completedAt: null, appId
   };

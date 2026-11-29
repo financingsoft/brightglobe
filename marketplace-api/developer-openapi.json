@@ -2190,6 +2190,103 @@
             "description": "Safe internal error"
           }
         }
+      },
+      "post": {
+        "operationId": "createAndroidAppVersion",
+        "summary": "Create Android app version metadata",
+        "description": "Creates a draft Android version for an app in the authenticated publisher organization. No binary is uploaded by this operation.",
+        "parameters": [
+          {
+            "name": "developerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "appId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "versionName",
+                  "versionCode"
+                ],
+                "properties": {
+                  "versionName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "versionCode": {
+                    "type": "string",
+                    "pattern": "^[0-9]{1,10}$",
+                    "description": "Android versionCode; 1–2,100,000,000."
+                  },
+                  "releaseNotes": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 20000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "example": "private, no-store, max-age=0"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Authorization denied"
+          },
+          "404": {
+            "description": "Resource not found"
+          },
+          "409": {
+            "description": "Version conflict"
+          },
+          "500": {
+            "description": "Safe internal error"
+          }
+        }
       }
     },
     "/api/v1/play/developers/{developerId}/apps/{appId}/versions/{versionId}/artifact-uploads": {

@@ -1,0 +1,53 @@
+# Globe Play V1 — Listing media foundation implementation contract
+
+## Objective
+Deliver a dedicated, tenant-isolated Listing media object/version and upload evidence foundation for icons, screenshots, banners and videos. This subsystem is separate from Android APK artifact storage.
+
+## Non-negotiable boundaries
+- Never reuse `marketplace.storage_object_versions`: it is APK-only and constrained to Android package MIME/lifecycle.
+- Never trust browser-declared MIME, size, digest, ETag, scan status or object key.
+- Only server-issued object keys and upload sessions; verify completed R2 objects server-side.
+- Quarantine first. Listing media cannot be attached as submission-ready until trusted server-side validation and scan evidence bind to exact bytes.
+- Developer tenant ownership is checked on every operation. Client-provided developer IDs do not authorize access.
+- Scanner identity and policy are separate from developer Worker credentials.
+- Do not promote draft SQL or execute Neon migrations without explicit staging approval.
+- Do not merge this PR unless explicitly requested.
+
+## V1 supported media
+- Types: icon, screenshot, banner, video.
+- Accepted candidate MIME: image/jpeg, image/png, image/webp, image/avif, video/mp4, video/webm.
+- Maximum object size in this draft: 500 MiB; product-specific slot count, image dimensions, aspect ratio, video duration and codec limits remain to be finalized against canonical listing requirements before enforcement.
+- MIME is determined by byte inspection; declared MIME is only an upload hint.
+
+## Data model
+- `listing_media_object_versions`: immutable tenant-owned R2 object identity, expected/observed bytes, detected MIME, digest and quarantine/clean/rejected lifecycle.
+- `listing_media_upload_sessions` and `listing_media_upload_parts`: idempotent multipart intake with bounded part count, expiry and immutable part receipts.
+- `app_listing_revision_media.object_version_id`: FK to the dedicated Listing media object-version table; trigger verifies same developer ownership.
+- `listing_media_scan_evidence`: append-only scan receipt bound by composite FK to the exact Listing media row and object version, carrying scanner identity/version, policy version, detected MIME and exact object digest.
+- This draft intentionally does not grant roles. The existing scanner/developer role names and R2 access policy must be confirmed before least-privilege grants are written.
+
+## API and service work required
+1. Create upload session: authorize active publisher role; derive developer from app membership; validate allowed MIME/size; generate random quarantine key; persist object version/session; return only signed multipart instructions.
+2. Record part: validate session owner/status/expiry and part number; server-side receipt is immutable.
+3. Complete upload: verify all parts, complete multipart, HEAD object, compare exact size/ETag; compute SHA-256 from bytes in trusted pipeline; quarantine object and emit outbox event.
+4. Scanner: independently authenticate; fetch exact quarantine object; sniff MIME; decode/validate image or video; malware/content checks; compute SHA-256; persist append-only scan receipt; transition object state only under scanner principal.
+5. Attach media: verify same developer, clean object version, current non-expired evidence, media type/slot compatibility; create revision media row.
+6. Mutate listing media: attach, replace, remove, reorder with revision ownership and stable ordering.
+7. Readback: return complete media metadata/status to developer API without leaking bucket/key, signed URLs or scanner internals.
+8. Submit: inside same transaction lock revisions and media rows; re-resolve current object and latest trusted scan receipt; require exact digest/object-version linkage, clean state, policy freshness and slot requirements; snapshot immutable evidence IDs/digests.
+9. PC/mobile clients: identical DTO schema and behavior; upload progress, retry, cancel, replace, reorder and readiness feedback.
+
+## Required tests / exit gates
+- Disposable PostgreSQL migration and constraint tests.
+- Tenant isolation and role authorization, guessed IDs, cross-developer attach attempts.
+- R2 completion: missing parts, duplicate parts, expiry, wrong size/ETag, missing object, replay/idempotency.
+- Scanner: spoofed MIME, corrupt image/video, unsupported codecs, malware/rejected/error/pending, stale evidence, changed object digest, scanner credential forgery.
+- Composite FK prevents a scan receipt from being rebound to a different object version.
+- Media attach/replace/remove/reorder and complete developer DTO readback.
+- Submission rollback and concurrent submit; scan invalidation between upload and submission; immutable snapshot includes evidence identity.
+- PC/mobile API contract and end-to-end parity.
+- Drizzle schema parity, role grants and R2 lifecycle reviewed.
+- Tests must be executed on exact commit SHA before claiming any gate passed.
+
+## Status
+Draft foundation only. No application route/service integration, Drizzle model, tests, role grants, R2 configuration, Neon migration or deployment is included yet.

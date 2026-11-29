@@ -29,3 +29,8 @@ test("readiness reports strict schema errors", () => {
   const issues = evaluateListingReadiness({ listing: { ...listing, undeclared: true }, platformTargets: [platform], requiredMediaSlots: [], satisfiedMediaSlots: [], rightsEvidencePresent: true, cleanScanEvidenceForAllRequiredMedia: true });
   assert.ok(issues.some((x) => x.code === "LISTING_FIELD_INVALID"));
 });
+
+test("readiness blocks unaffirmed rights confirmation", () => {
+  const issues = evaluateListingReadiness({ listing: { ...listing, rightsConfirmed: false }, platformTargets: [platform], requiredMediaSlots: [], satisfiedMediaSlots: [], rightsEvidencePresent: true, cleanScanEvidenceForAllRequiredMedia: true });
+  assert.ok(issues.some((x) => x.code === "RIGHTS_CONFIRMATION_REQUIRED"));
+});

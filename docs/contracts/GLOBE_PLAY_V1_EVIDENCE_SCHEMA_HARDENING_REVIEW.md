@@ -38,3 +38,31 @@ Review of the draft evidence schema in PR #99 against the observed marketplace s
 
 ## Current status
 PR #99 schema-only draft; #95/#96 validators are not transaction-integrated; #97/#98 contracts describe gaps. No merge, DB migration, staging or production action performed.
+
+
+## Source trace completed — Listing media versus APK artifact intake
+
+The source trace was performed against the existing artifact-intake implementation on `feat/play-v1-artifact-intake` and the Listing service/schema on `feat/play-v1-submission-readiness`.
+
+### Authoritative Listing media model observed
+- `backend/src/db/marketplace-schema.ts`: `app_listing_revision_media` stores `id`, `revision_id`, `media_type`, `object_version_id`, `alt_text`, `sort_order`, and `created_at`.
+- `object_version_id` is currently a UUID column **without a foreign key** to a durable generic media-object/version table.
+- The allowed Listing media types are `icon`, `screenshot`, `video`, and `banner`.
+- No generic Listing media upload-session/object-version/scanner subsystem was found in the traced source paths. This is an implementation gap, not evidence that the APK object table is intended to serve Listing media.
+
+### APK-only intake model observed
+- `backend/drizzle-drafts/0026_marketplace_artifact_upload_sessions.sql` constrains `storage_object_versions.content_type` to `application/vnd.android.package-archive`, limits object keys to quarantine/approved prefixes, and sets APK-oriented size and lifecycle rules.
+- `backend/src/db/marketplace-schema.ts` mirrors that APK-only content-type constraint and links APK upload sessions, scan runs and artifacts to this table.
+- `backend/src/marketplace/developer-artifact-routes.ts` exposes Android version/APK multipart upload routes. It checks exact part receipts, completes the R2 multipart upload, performs a server-side HEAD and metadata/size comparison, then records the completed object as quarantined with scan/approval pending and distribution ineligible.
+- `backend/src/services/marketplace-artifacts.ts` owns tenant-scoped upload-session persistence, idempotency, upload-part receipts and lifecycle transitions. The current intake flow is a useful behavioral reference, but its APK schema and route contract are not generic media infrastructure.
+
+### Required architecture correction
+1. Do not add a foreign key from Listing media `object_version_id` to APK `storage_object_versions`; that table's content-type and lifecycle constraints make the relationship invalid for icons/screenshots/videos.
+2. Introduce a distinct, generic, immutable media-object/version model (or identify and formally designate an existing authoritative generic media subsystem if one is added elsewhere). It must bind provider, bucket, immutable key/version, detected MIME, byte size, digest, upload state, quarantine state and ownership/provenance.
+3. Model scan evidence against that generic media object/version and the exact Listing media row. Enforce the relationship with composite foreign keys/typed link tables or an equivalent database-enforced design; do not retain polymorphic unverified UUID links.
+4. Reuse the proven APK intake patterns only where they are truly cross-cutting: authenticated tenant-scoped upload sessions, idempotency, server-verified R2 metadata, exact byte digest, immutable receipts, fail-closed transitions, least-privilege scanner identity and audit/outbox.
+5. Define image/video-specific validation and scanning policies separately (format decoding, dimensions/duration, malware/content moderation, transcoding/derivatives, freshness/re-scan). An APK scanner verdict cannot authorize Listing media.
+6. Only after the generic media object contract and Drizzle/SQL schema are reconciled should PR #99 be redesigned and submission readiness be wired to the transaction.
+
+### Current verified boundary
+The code trace confirms the APK upload intake path and its quarantined completion behavior. It does **not** establish a generic Listing media uploader, generic R2 object-version table, or a trusted Listing media scan pipeline. No DB migration, R2 operation, deployment or test execution was performed as part of this review.

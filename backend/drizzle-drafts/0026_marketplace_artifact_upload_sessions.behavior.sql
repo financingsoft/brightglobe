@@ -48,7 +48,7 @@ BEGIN
   IF NOT v_unauthorized_rejected THEN RAISE EXCEPTION 'inactive/non-owner publisher member created a version'; END IF;
 
   INSERT INTO marketplace.app_artifact_upload_sessions(
-    id, app_version_id, developer_id, uploaded_by_canonical_user_id,
+    id, app_version_id, developer_id, uploaded_by_canonical_user_id, idempotency_key,
     object_key, r2_upload_id, storage_object_version_id, original_file_name,
     declared_mime, expected_size_bytes, expected_sha256, part_size_bytes,
     expected_part_count, expires_at
@@ -57,6 +57,7 @@ BEGIN
     '60000000-0000-4000-8000-000000000003',
     '10000000-0000-4000-8000-000000000001',
     '00000000-0000-4000-8000-000000000002',
+    'ci-artifact-upload-key-0001',
     'quarantine/ci/app/version/upload.apk',
     'ci-r2-multipart-upload',
     '73000000-0000-4000-8000-000000000001',
@@ -98,7 +99,7 @@ BEGIN
 
   BEGIN
     INSERT INTO marketplace.app_artifact_upload_sessions(
-      id, app_version_id, developer_id, uploaded_by_canonical_user_id,
+      id, app_version_id, developer_id, uploaded_by_canonical_user_id, idempotency_key,
       object_key, r2_upload_id, storage_object_version_id, original_file_name,
       declared_mime, expected_size_bytes, expected_sha256, part_size_bytes,
       expected_part_count, expires_at
@@ -107,6 +108,7 @@ BEGIN
       '60000000-0000-4000-8000-000000000003',
       '10000000-0000-4000-8000-000000000001',
       '00000000-0000-4000-8000-000000000002',
+      'ci-artifact-upload-key-0002',
       'quarantine/ci/app/version/wrong-size.apk',
       'ci-r2-multipart-upload-2',
       '73000000-0000-4000-8000-000000000002',

@@ -308,9 +308,23 @@ CREATE TRIGGER app_artifact_upload_sessions_immutable_guard
 
 CREATE OR REPLACE FUNCTION marketplace.guard_android_app_version_insert()
 RETURNS trigger LANGUAGE plpgsql AS $function$
+DECLARE
+  v_existing_package_identifier varchar(255);
 BEGIN
   IF NEW.platform <> 'android' OR NEW.status <> 'draft' THEN
     RAISE EXCEPTION 'V1 hosted APK intake only creates draft Android versions' USING ERRCODE = '23514';
+  END IF;
+  IF NEW.package_identifier IS NULL THEN
+    RAISE EXCEPTION 'Android app versions require a package identifier' USING ERRCODE = '23514';
+  END IF;
+  SELECT package_identifier INTO v_existing_package_identifier
+  FROM marketplace.app_versions
+  WHERE app_id = NEW.app_id AND platform = 'android'
+    AND package_identifier IS NOT NULL
+  ORDER BY created_at ASC
+  LIMIT 1;
+  IF FOUND AND v_existing_package_identifier IS DISTINCT FROM NEW.package_identifier THEN
+    RAISE EXCEPTION 'Android package identifier cannot change across versions' USING ERRCODE = '23514';
   END IF;
   IF NOT EXISTS (
     SELECT 1 FROM marketplace.apps a

@@ -141,6 +141,12 @@ The developer listing submission slice is implemented in the current review bran
 
 This does not close Round 6 in full: artifact intake, package metadata and upload quarantine remain outstanding. It does not start or complete Round 7: reviewer queues, findings, decisions, changes-requested revision creation, appeals and staff review Worker/DB-role isolation remain outstanding. Do not mark Globe Play V1 launch-ready based on this stage.
 
+### Round 7 execution record — staff review workflow (in progress)
+
+The staff review contract and disposable-PostgreSQL migration draft are being added on branch `play-v1-staff-review-workflow`, based on the immutable submission workflow branch. The draft introduces review assignments, append-only findings/decisions/audit history, a separate NOLOGIN staff-review database group role, least-privilege grants, claimed-review ownership checks, submitter/reviewer separation through canonical provider identity, blocking-finding approval gates, and action-bound step-up provenance.
+
+This is not a completed Round 7 implementation. The Staff Review Worker, authenticated queue/claim/finding/decision routes, transactional service layer, OpenAPI, CI migration application, and end-to-end lifecycle tests are still required before opening a stage-complete PR. Do not mark Round 7 complete or Globe Play V1 launch-ready. The draft migration is not applied to Neon.
+
 ### Cross-round gates
 - Round 3 may inspect infrastructure read-only before approval, but no cloud resource creation, secrets, DNS, public R2 exposure, Staging migration or Production action is inferred from this plan.
 - No PR is merged without explicit user authorization. Never merge another engineer's PR.

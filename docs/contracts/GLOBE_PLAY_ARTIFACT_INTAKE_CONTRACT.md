@@ -81,3 +81,13 @@ All endpoints are private no-store. Responses never expose bucket credentials, r
 ## 8. Not authorized / deferred
 
 No scanner vendor selection, external scanner deployment, malware verdict callback, package extraction runtime, signing-certificate approval, object promotion, public bucket, download URL, CDN delivery, release publication, shared Neon migration, R2 resource creation, secrets, Worker deployment, DNS or Production operation is authorized by this contract.
+
+
+## 12. Storage identity and package declaration alignment
+
+- Every upload session must reference a durable `marketplace.storage_object_versions` row created in the same transaction. The row records the actual R2 bucket name, server-generated object key, expected size, MIME and lifecycle.
+- The Developer Worker may create only `uploading` records under the `quarantine/` prefix and transition them to `quarantined`, `aborted`, `expired` or `rejected`. It cannot set a trusted SHA-256 or create an `approved` storage version.
+- Upload session and storage-object state transitions occur in one database transaction and are guarded by PostgreSQL triggers. A session cannot become `uploaded_quarantined` unless its storage object row is already `quarantined` with the exact ETag/size and every part receipt exists.
+- Android version metadata must declare a lowercase reverse-DNS `packageIdentifier` (Android applicationId). It is immutable across versions of the same app. iOS/web metadata is not globally prohibited; this Android upload route creates Android draft versions only.
+- `storage_object_versions` is the canonical bucket/key registry. `app_artifacts.storage_object_version_id` must resolve to a verified approved storage version; do not store the only authoritative bucket/key mapping in an opaque JSON provenance field.
+- `app_artifact_scan_runs` are immutable, idempotent scan evidence. A clean scan creates an artifact candidate with `scan_status=clean` and `approval_status=pending`; it never grants release approval or distribution authorization.

@@ -63,6 +63,7 @@ function setup(options: { authenticated?: boolean; bucket?: boolean } = {}) {
   const base: DeveloperArtifactRouteDependencies = {
     resolveIdentity: async () => options.authenticated === false ? null : user,
     quarantineBucket: options.bucket === false ? undefined : bucket,
+    quarantineBucketName: "globe-play-artifacts-quarantine-test",
     artifacts: {
       listVersions: async () => [],
       listUploadSessions: async () => [],

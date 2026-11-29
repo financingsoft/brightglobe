@@ -312,6 +312,19 @@ BEGIN
   IF NEW.platform <> 'android' OR NEW.status <> 'draft' THEN
     RAISE EXCEPTION 'V1 hosted APK intake only creates draft Android versions' USING ERRCODE = '23514';
   END IF;
+  -- An Android app's package identifier is its stable store identity. Once a
+  -- non-null identifier exists, every later version must carry that same value.
+  IF EXISTS (
+    SELECT 1
+      FROM marketplace.app_versions existing_version
+     WHERE existing_version.app_id = NEW.app_id
+       AND existing_version.platform = 'android'
+       AND existing_version.package_identifier IS NOT NULL
+       AND existing_version.package_identifier IS DISTINCT FROM NEW.package_identifier
+  ) THEN
+    RAISE EXCEPTION 'Android package identifier is immutable across versions'
+      USING ERRCODE = '23514';
+  END IF;
   IF NOT EXISTS (
     SELECT 1 FROM marketplace.apps a
     JOIN marketplace.developers d ON d.id = a.developer_id

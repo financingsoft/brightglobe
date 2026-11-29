@@ -10,6 +10,7 @@ export interface DeveloperAppTransactionService {
     developerId: string; actorCanonicalUserId: string; slug: string; appType: "app" | "game";
     localizations: AppLocalizationInput[]; categoryIds?: string[]; platforms: AppPlatform[];
   }): Promise<unknown>;
+  submitApp(input: { developerId: string; appId: string; actorCanonicalUserId: string; idempotencyKey: string }): Promise<unknown>;
   updateAppDraft(input: {
     developerId: string; appId: string; actorCanonicalUserId: string; locale: string;
     listing: Omit<AppLocalizationInput, "locale">; categoryIds?: string[]; platforms?: AppPlatform[]; slug?: string;
@@ -147,6 +148,34 @@ export function createDeveloperAppRoutes(dependencies: DeveloperAppRouteDependen
       const mapped = mapError(error);
       if (mapped) return respond(context, { error: { code: mapped.code, message: mapped.message } }, mapped.status);
       return respond(context, { error: { code: "INTERNAL_SERVER_ERROR", message: "The app draft could not be created." } }, 500);
+    }
+  });
+
+  routes.post("/developers/:developerId/apps/:appId/submissions", async (context) => {
+    const developerId = context.req.param("developerId");
+    const appId = context.req.param("appId");
+    if (!uuid.safeParse(developerId).success || !uuid.safeParse(appId).success) {
+      return respond(context, { error: { code: "NOT_FOUND", message: "App was not found." } }, 404);
+    }
+    const actor = await identity(context, dependencies);
+    if (!actor) return respond(context, { error: { code: "UNAUTHORIZED", message: "A valid BrightGlobe session is required." } }, 401);
+    const rate = await limited(context, dependencies, actor.canonicalUserId, developerId, "write");
+    if (rate) return rate;
+    const parsed = z.object({}).strict().safeParse(await context.req.json().catch(() => null));
+    if (!parsed.success) return respond(context, { error: { code: "INVALID_INPUT", message: "Listing submission does not accept client-supplied snapshot or reviewer fields." } }, 400);
+    const idempotencyKey = context.req.header("Idempotency-Key") ?? "";
+    if (!/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) {
+      return respond(context, { error: { code: "INVALID_INPUT", message: "A valid Idempotency-Key header is required." } }, 400);
+    }
+    try {
+      const data = await dependencies.apps.submitApp({
+        developerId, appId, actorCanonicalUserId: actor.canonicalUserId, idempotencyKey
+      });
+      return respond(context, { data }, 202);
+    } catch (error) {
+      const mapped = mapError(error);
+      if (mapped) return respond(context, { error: { code: mapped.code, message: mapped.message } }, mapped.status);
+      return respond(context, { error: { code: "INTERNAL_SERVER_ERROR", message: "The listing could not be submitted." } }, 500);
     }
   });
 

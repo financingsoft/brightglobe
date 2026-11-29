@@ -166,6 +166,7 @@ export const appListingRevisions = marketplace.table("app_listing_revisions", {
 }, (t) => [
   uniqueIndex("app_listing_revisions_app_locale_revision_uidx").on(t.appId, t.contentLocale, t.revisionNumber),
   uniqueIndex("app_listing_revisions_one_published_locale_uidx").on(t.appId, t.contentLocale).where(sql.raw("status = 'published'")),
+  uniqueIndex("app_listing_revisions_one_draft_locale_uidx").on(t.appId, t.contentLocale).where(sql.raw("status = 'draft'")),
   index("app_listing_revisions_app_locale_status_idx").on(t.appId, t.contentLocale, t.status),
   check("app_listing_revisions_number_check", sql.raw("revision_number > 0")),
   check("app_listing_revisions_status_check", sql.raw("status IN ('draft','submitted','in_review','approved','published','rejected','superseded')")),
@@ -402,7 +403,7 @@ export const domainOutbox = marketplace.table("domain_outbox", {
 }, (t) => [
   index("domain_outbox_pending_idx").on(t.availableAt, t.createdAt).where(sql.raw("dispatched_at IS NULL")),
   index("domain_outbox_aggregate_history_idx").on(t.aggregateType, t.aggregateId, t.aggregateVersion),
-  check("domain_outbox_event_type_check", sql.raw("event_type IN ('app.projection.upsert.v1','app.projection.delete.v1','review.projection.upsert.v1','review.projection.delete.v1')")),
+  check("domain_outbox_event_type_check", sql.raw("event_type IN ('app.projection.upsert.v1','app.projection.delete.v1','review.projection.upsert.v1','review.projection.delete.v1','listing.submitted.v1')")),
   check("domain_outbox_versions_check", sql.raw("schema_version = 1 AND aggregate_version > 0")),
   check("domain_outbox_attempt_count_check", sql.raw("attempt_count >= 0")),
   check("domain_outbox_tags_count_check", sql.raw("cardinality(invalidation_tags) BETWEEN 1 AND 50")),
@@ -436,6 +437,50 @@ export const projectionAggregateWatermarks = marketplace.table("projection_aggre
   check("projection_aggregate_watermarks_version_check", sql.raw("latest_version > 0"))
 ]);
 
+export const appListingSubmissions = marketplace.table("app_listing_submissions", {
+  id: uuid("id").primaryKey(),
+  appId: uuid("app_id").notNull().references(() => apps.id, { onDelete: "restrict" }),
+  submissionNumber: integer("submission_number").notNull(),
+  idempotencyKey: varchar("idempotency_key", { length: 128 }).notNull(),
+  submittedByCanonicalUserId: uuid("submitted_by_canonical_user_id").notNull().references(() => canonicalUsers.id, { onDelete: "restrict" }),
+  status: varchar("status", { length: 24 }).notNull().default("submitted"),
+  snapshot: jsonb("snapshot").$type<Record<string, unknown>>().notNull(),
+  snapshotChecksum: varchar("snapshot_checksum", { length: 64 }).notNull(),
+  revisionCount: smallint("revision_count").notNull(),
+  submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),
+  reviewedByCanonicalUserId: uuid("reviewed_by_canonical_user_id").references(() => canonicalUsers.id, { onDelete: "restrict" }),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  decisionCode: varchar("decision_code", { length: 40 }),
+  decisionNote: text("decision_note"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
+}, (t) => [
+  uniqueIndex("app_listing_submissions_app_number_uidx").on(t.appId, t.submissionNumber),
+  uniqueIndex("app_listing_submissions_app_idempotency_uidx").on(t.appId, t.idempotencyKey),
+  uniqueIndex("app_listing_submissions_one_open_uidx").on(t.appId).where(sql.raw("status IN ('submitted','in_review')")),
+  index("app_listing_submissions_app_status_created_idx").on(t.appId, t.status, t.createdAt),
+  check("app_listing_submissions_number_check", sql.raw("submission_number > 0")),
+  check("app_listing_submissions_status_check", sql.raw("status IN ('submitted','in_review','changes_requested','approved','rejected','withdrawn')")),
+  check("app_listing_submissions_checksum_check", sql.raw("snapshot_checksum ~ '^[a-f0-9]{64}$'")),
+  check("app_listing_submissions_revision_count_check", sql.raw("revision_count BETWEEN 1 AND 8")),
+  check("app_listing_submissions_snapshot_shape_check", sql.raw("jsonb_typeof(snapshot) = 'object' AND snapshot ? 'revisions' AND jsonb_typeof(snapshot->'revisions') = 'array' AND jsonb_array_length(snapshot->'revisions') = revision_count")),
+  check("app_listing_submissions_idempotency_check", sql.raw("length(btrim(idempotency_key)) BETWEEN 16 AND 128"))
+]);
+
+export const appListingSubmissionRevisions = marketplace.table("app_listing_submission_revisions", {
+  submissionId: uuid("submission_id").notNull().references(() => appListingSubmissions.id, { onDelete: "restrict" }),
+  revisionId: uuid("revision_id").notNull().references(() => appListingRevisions.id, { onDelete: "restrict" }),
+  contentLocale: varchar("content_locale", { length: 35 }).notNull(),
+  revisionNumber: integer("revision_number").notNull(),
+  metadataChecksum: varchar("metadata_checksum", { length: 64 }).notNull()
+}, (t) => [
+  primaryKey({ columns: [t.submissionId, t.revisionId], name: "app_listing_submission_revisions_pk" }),
+  uniqueIndex("app_listing_submission_revisions_locale_uidx").on(t.submissionId, t.contentLocale),
+  uniqueIndex("app_listing_submission_revisions_revision_uidx").on(t.revisionId),
+  check("app_listing_submission_revisions_number_check", sql.raw("revision_number > 0")),
+  check("app_listing_submission_revisions_checksum_check", sql.raw("metadata_checksum ~ '^[a-f0-9]{64}$'"))
+]);
+
 export const marketplaceSchema = {
   developers,
   developerMemberships,
@@ -444,6 +489,8 @@ export const marketplaceSchema = {
   categoryLocalizations,
   apps,
   appListingRevisions,
+  appListingSubmissions,
+  appListingSubmissionRevisions,
   appListingRevisionCategories,
   appListingRevisionMedia,
   appListingPlatformTargets,

@@ -47,7 +47,8 @@ function createApp(options: {
       listApps: async () => [],
       getApp: async () => ({ id: developerId }),
       createApp: async () => ({ id: developerId }),
-      updateAppDraft: async () => ({ id: developerId })
+      updateAppDraft: async () => ({ id: developerId }),
+      submitApp: async () => ({ id: developerId, status: "submitted" })
     },
     rateLimit: async () => true
   };

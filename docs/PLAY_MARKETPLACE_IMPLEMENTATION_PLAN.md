@@ -135,6 +135,12 @@ V1 does not require paid app checkout, developer payouts, BG rewards, advanced a
 | 11 | Full integration testing | End-to-end, tenant isolation, security, performance, compatibility, migration, cache, failure/recovery and accessibility tests. Exit: all critical defects resolved or explicitly accepted. |
 | 12 | Deployment and V1 closure | Production readiness and deployment only under separate explicit approval. Exit: monitored release, backup/recovery verification and signed V1 acceptance. |
 
+### Round 6 execution record — developer listing submission
+
+The developer listing submission slice is implemented in the current review branch and is pending PR review/CI. It adds the authenticated, idempotent submission API; server-built localized snapshot; immutable submission/revision membership; atomic audit and outbox writes; and disposable-PostgreSQL migration/privilege assertions. See `docs/contracts/GLOBE_PLAY_DEVELOPER_SUBMISSION_CONTRACT.md`.
+
+This does not close Round 6 in full: artifact intake, package metadata and upload quarantine remain outstanding. It does not start or complete Round 7: reviewer queues, findings, decisions, changes-requested revision creation, appeals and staff review Worker/DB-role isolation remain outstanding. Do not mark Globe Play V1 launch-ready based on this stage.
+
 ### Cross-round gates
 - Round 3 may inspect infrastructure read-only before approval, but no cloud resource creation, secrets, DNS, public R2 exposure, Staging migration or Production action is inferred from this plan.
 - No PR is merged without explicit user authorization. Never merge another engineer's PR.

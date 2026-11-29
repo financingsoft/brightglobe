@@ -38,6 +38,10 @@ Role grants are seeded as role definitions only. No staff principal receives any
 8. Keep listing revision, app version, artifact scan, release and distribution-source states separate. A listing approval does not imply artifact approval or release approval.
 9. Emergency distribution revocation must not depend on public projection/cache refresh. The authoritative download authorization layer must reject revoked grants synchronously.
 
+## Developer submission integration
+
+The developer publishing stage now submits the current localized draft revisions as an immutable `app_listing_submissions` envelope. The developer Worker can create and read the envelope, but cannot mutate reviewer fields or submission membership. The reviewer decision path must remain in a separately authorized staff surface/Worker with a dedicated least-privilege database role; do not mount reviewer endpoints on the developer Worker or reuse its DB grants.
+
 ## Current implementation boundary
 
 This change adds the permission key union, high-risk step-up operation keys, deterministic role/permission seed migration and migration journal entry, plus a test for release-approval action binding. It does **not** add reviewer queues, review/decision services, route mounts, staff assignment UI, R2/Queue bindings, artifact scanner integration or download revocation. Those remain open P0 work.

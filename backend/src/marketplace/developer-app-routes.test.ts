@@ -15,7 +15,8 @@ function setup(overrides: Partial<DeveloperAppRouteDependencies> = {}) {
       listApps: async (input) => { calls.push("list:" + input.developerId); return []; },
       getApp: async (input) => { calls.push("get:" + input.appId); return { id: appId, status: "draft" }; },
       createApp: async (input) => { calls.push("create:" + input.actorCanonicalUserId); return { id: appId, status: "draft" }; },
-      updateAppDraft: async (input) => { calls.push("update:" + input.locale); return { appId, locale: input.locale }; }
+      updateAppDraft: async (input) => { calls.push("update:" + input.locale); return { appId, locale: input.locale }; },
+      submitApp: async (input) => { calls.push("submit:" + input.idempotencyKey); return { id: appId, status: "submitted" }; }
     }
   };
   return { app: createDeveloperAppRoutes({ ...base, ...overrides }), calls };
@@ -100,4 +101,29 @@ test("invalid app identifiers are non-enumerating 404s", async () => {
   const response = await app.request("/developers/not-a-uuid/apps");
   assert.equal(response.status, 404);
   assert.deepEqual(calls, []);
+});
+
+test("listing submission requires a stable idempotency key and rejects client-authored snapshot fields", async () => {
+  const { app, calls } = setup();
+  const missingKey = await app.request("/developers/" + developerId + "/apps/" + appId + "/submissions", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: "{}"
+  });
+  assert.equal(missingKey.status, 400);
+  assert.deepEqual(calls, []);
+
+  const forged = await app.request("/developers/" + developerId + "/apps/" + appId + "/submissions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Idempotency-Key": "submission-key-0001" },
+    body: JSON.stringify({ reviewerId: user.canonicalUserId, snapshot: { approved: true } })
+  });
+  assert.equal(forged.status, 400);
+  assert.deepEqual(calls, []);
+
+  const accepted = await app.request("/developers/" + developerId + "/apps/" + appId + "/submissions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Idempotency-Key": "submission-key-0001" },
+    body: "{}"
+  });
+  assert.equal(accepted.status, 202);
+  assert.deepEqual(calls, ["submit:submission-key-0001"]);
 });

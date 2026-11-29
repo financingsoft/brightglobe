@@ -1,7 +1,7 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import {
-  appArtifactUploadSessions, appVersions, apps, auditEvents, developerMemberships,
+  appArtifactUploadParts, appArtifactUploadSessions, appVersions, apps, auditEvents, developerMemberships,
   developers, domainOutbox
 } from "../db/marketplace-schema.js";
 import { createUuidV7 } from "../identity/ids.js";
@@ -307,7 +307,53 @@ export async function getMarketplaceArtifactUploadSession(db: Database, input: {
     });
     throw new MarketplaceArtifactError("CONFLICT", "The artifact upload session has expired.");
   }
-  return row;
+  const uploadedParts = await db.select({
+    partNumber: appArtifactUploadParts.partNumber, etag: appArtifactUploadParts.etag,
+    sizeBytes: appArtifactUploadParts.sizeBytes
+  }).from(appArtifactUploadParts)
+    .where(eq(appArtifactUploadParts.uploadSessionId, input.uploadId))
+    .orderBy(asc(appArtifactUploadParts.partNumber));
+  return { ...row, uploadedParts };
+}
+
+export async function recordMarketplaceArtifactUploadPart(db: Database, input: {
+  uploadId: string; actorCanonicalUserId: string; partNumber: number; etag: string; sizeBytes: number; now?: Date;
+}) {
+  const now = input.now ?? new Date();
+  if (!Number.isInteger(input.partNumber) || input.partNumber < 1 || input.partNumber > 256 ||
+      !input.etag.trim() || input.etag.length > 255 || !Number.isSafeInteger(input.sizeBytes) ||
+      input.sizeBytes < 1 || input.sizeBytes > 8 * 1024 * 1024) {
+    throw new MarketplaceArtifactError("INVALID_INPUT", "The uploaded part receipt is invalid.");
+  }
+  return db.transaction(async (tx) => {
+    const [session] = await tx.select().from(appArtifactUploadSessions)
+      .where(eq(appArtifactUploadSessions.id, input.uploadId)).for("update").limit(1);
+    if (!session || session.uploadedByCanonicalUserId !== input.actorCanonicalUserId) {
+      throw new MarketplaceArtifactError("NOT_FOUND", "The artifact upload session was not found.");
+    }
+    if (session.status !== "uploading" || session.expiresAt.getTime() <= now.getTime() ||
+        input.partNumber > session.expectedPartCount) {
+      throw new MarketplaceArtifactError("CONFLICT", "The upload session does not accept additional parts.");
+    }
+    const expectedSize = input.partNumber < session.expectedPartCount
+      ? session.partSizeBytes
+      : session.expectedSizeBytes - session.partSizeBytes * (session.expectedPartCount - 1);
+    if (input.sizeBytes !== expectedSize) {
+      throw new MarketplaceArtifactError("INVALID_INPUT", "The part size does not match the upload session.");
+    }
+    const [part] = await tx.insert(appArtifactUploadParts).values({
+      uploadSessionId: input.uploadId, partNumber: input.partNumber,
+      uploadedByCanonicalUserId: input.actorCanonicalUserId,
+      etag: input.etag, sizeBytes: input.sizeBytes, createdAt: now, updatedAt: now
+    }).onConflictDoUpdate({
+      target: [appArtifactUploadParts.uploadSessionId, appArtifactUploadParts.partNumber],
+      set: { etag: input.etag, sizeBytes: input.sizeBytes, updatedAt: now }
+    }).returning({
+      partNumber: appArtifactUploadParts.partNumber, etag: appArtifactUploadParts.etag,
+      sizeBytes: appArtifactUploadParts.sizeBytes
+    });
+    return part;
+  }).catch(translateDatabaseError);
 }
 
 export async function completeMarketplaceArtifactUpload(db: Database, input: {

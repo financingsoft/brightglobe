@@ -30,6 +30,7 @@ interface MarketplacePrivateBindings extends WorkerBindings {
   DEVELOPER_INVITATION_EMAIL_FROM?: string;
   DEVELOPER_RATE_LIMITER?: DeveloperRateLimitBinding;
   ARTIFACT_QUARANTINE?: ArtifactQuarantineBucket;
+  ARTIFACT_QUARANTINE_BUCKET_NAME?: string;
 }
 
 function readPrivateConfiguration(bindings: MarketplacePrivateBindings) {
@@ -117,6 +118,7 @@ const worker = {
             rejectUpload: (input) => rejectMarketplaceArtifactUpload(db, input)
           },
           quarantineBucket: bindings.ARTIFACT_QUARANTINE,
+          quarantineBucketName: bindings.ARTIFACT_QUARANTINE_BUCKET_NAME,
           rateLimit
         },
         allowedOrigins: configuration.allowedOrigins,

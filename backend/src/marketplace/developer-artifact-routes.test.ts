@@ -57,6 +57,8 @@ function setup(options: { authenticated?: boolean; bucket?: boolean } = {}) {
     resolveIdentity: async () => options.authenticated === false ? null : user,
     quarantineBucket: options.bucket === false ? undefined : bucket,
     artifacts: {
+      listVersions: async () => [],
+      listUploadSessions: async () => [],
       createVersion: async (input) => { calls.push("version:" + input.versionName); return { id: versionId, status: "draft" }; },
       createUploadSession: async (input) => {
         sessionId = input.id;

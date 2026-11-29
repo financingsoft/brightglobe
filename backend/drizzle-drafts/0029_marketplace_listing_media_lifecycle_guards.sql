@@ -31,7 +31,7 @@ BEGIN
   IF TG_OP = 'INSERT' THEN
     IF current_user NOT IN ('brightglobe_play_developer_app','postgres')
        OR NEW.status <> 'uploading'
-       OR NEW.object_key NOT LIKE 'quarantine/listing-media/%'
+       OR NEW.object_key NOT LIKE 'quarantine/listing-media/' || NEW.developer_id::text || '/%'
        OR NEW.size_bytes IS NOT NULL OR NEW.object_etag IS NOT NULL
        OR NEW.sha256 IS NOT NULL OR NEW.detected_mime IS NOT NULL
        OR NEW.verified_at IS NOT NULL THEN
@@ -56,11 +56,20 @@ BEGIN
       OLD.status = 'uploading' AND NEW.status IN ('quarantined','aborted','expired')
     ) THEN
       RAISE EXCEPTION 'developer Worker cannot approve or reject Listing media' USING ERRCODE = '42501';
+    ELSIF current_user = 'brightglobe_play_developer_app' AND (
+      NEW.sha256 IS DISTINCT FROM OLD.sha256 OR NEW.detected_mime IS DISTINCT FROM OLD.detected_mime
+      OR NEW.verified_at IS DISTINCT FROM OLD.verified_at
+    ) THEN
+      RAISE EXCEPTION 'developer Worker cannot set trusted scan metadata' USING ERRCODE = '42501';
     ELSIF current_user = 'brightglobe_play_scanner' AND NOT (
       (OLD.status = 'quarantined' AND NEW.status IN ('clean','rejected'))
       OR (OLD.status = 'clean' AND NEW.status = 'rejected')
     ) THEN
       RAISE EXCEPTION 'scanner cannot perform this Listing media transition' USING ERRCODE = '42501';
+    ELSIF current_user = 'brightglobe_play_scanner' AND (
+      NEW.size_bytes IS DISTINCT FROM OLD.size_bytes OR NEW.object_etag IS DISTINCT FROM OLD.object_etag
+    ) THEN
+      RAISE EXCEPTION 'scanner cannot rewrite upload completion metadata' USING ERRCODE = '42501';
     ELSIF current_user NOT IN ('brightglobe_play_developer_app','brightglobe_play_scanner','postgres') THEN
       RAISE EXCEPTION 'unauthorized Listing media lifecycle principal' USING ERRCODE = '42501';
     END IF;
@@ -108,7 +117,8 @@ BEGIN
     END IF;
     SELECT status, verification_status INTO v_developer_status, v_verification_status
       FROM marketplace.developers WHERE id = NEW.developer_id;
-    IF NOT FOUND OR v_developer_status <> 'active' OR v_verification_status <> 'verified' THEN
+    IF NOT FOUND OR v_developer_status <> 'active' OR v_verification_status <> 'verified'
+       OR NEW.expires_at <= now() OR NEW.r2_upload_id IS NULL OR length(btrim(NEW.r2_upload_id)) = 0 THEN
       RAISE EXCEPTION 'Listing media upload requires an active verified publisher' USING ERRCODE = '23514';
     END IF;
     IF NOT EXISTS (
@@ -171,7 +181,8 @@ BEGIN
          uploaded_by_canonical_user_id, status, expires_at
     INTO v_size, v_count, v_part_size, v_uploader, v_status, v_expires
     FROM marketplace.listing_media_upload_sessions WHERE id = NEW.upload_session_id FOR UPDATE;
-  IF NOT FOUND OR v_status <> 'uploading' OR v_expires <= now()
+  IF current_user NOT IN ('brightglobe_play_developer_app','postgres')
+     OR NOT FOUND OR v_status <> 'uploading' OR v_expires <= now()
      OR v_uploader IS DISTINCT FROM NEW.uploaded_by_canonical_user_id
      OR NEW.part_number > v_count THEN
     RAISE EXCEPTION 'part receipt does not match an active Listing media upload session' USING ERRCODE = '23514';

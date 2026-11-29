@@ -575,3 +575,13 @@ The Round 6 implementation adds two private intake tables; this remains a draft 
 The dedicated Developer Worker role may create Android version metadata, read/insert upload sessions, update only allowed session lifecycle fields, and read/insert/update only the latest part receipt fields. It receives no insert/update privileges on `app_artifacts` or `distribution_sources`, and no delete privilege on upload history or part receipts.
 
 Upload completion is not scanner approval. The optional publisher digest is not trusted; a future trusted scanner must independently hash and inspect the object before creating an `app_artifacts` record. No DDL application or shared Neon mutation is authorized by this proposal.
+
+
+## 15. Storage registry and scanner evidence schema alignment
+
+- `marketplace.storage_object_versions` is the canonical mapping from an application-owned storage object version UUID to its R2 provider, bucket, server-generated key, expected/actual size, ETag, content type, trusted SHA-256 and lifecycle state. Bucket/key pairs are unique.
+- `app_artifact_upload_sessions.storage_object_version_id` references the quarantine object version. `app_artifacts.storage_object_version_id` references the separate approved object version. The two records are never mutated into one another.
+- `marketplace.app_artifact_scan_runs` records immutable scanner engine/version, signature database version, ETag, SHA-256, verdict, package/version metadata, signer fingerprint, findings and duration. The unique scan identity makes Queue redelivery idempotent.
+- `marketplace.app_artifacts.upload_session_id` is unique when present, preventing duplicate artifact candidates for the same upload session.
+- Android `app_versions.package_identifier` is a lowercase reverse-DNS applicationId and is immutable across versions. Scanner-extracted package identity must match this declaration.
+- Existing artifact rows, if any, require a read-only backfill assessment before validating the new storage-object foreign key. Use a NOT VALID FK first; do not assume legacy rows have complete R2 provenance.

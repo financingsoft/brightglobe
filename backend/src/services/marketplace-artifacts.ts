@@ -266,7 +266,9 @@ export async function getMarketplaceArtifactUploadSession(db: Database, input: {
       eq(appVersions.appId, input.appId)
     )).limit(1);
   if (!row) throw new MarketplaceArtifactError("NOT_FOUND", "The artifact upload session was not found.");
-  const role = await requireUploadRole(db, input.developerId, input.actorCanonicalUserId);
+  const role = input.uploaderOnly
+    ? await requireUploadRole(db, input.developerId, input.actorCanonicalUserId)
+    : await requireVersionReadRole(db, input.developerId, input.actorCanonicalUserId);
   if (input.uploaderOnly && row.uploadedByCanonicalUserId !== input.actorCanonicalUserId) {
     throw new MarketplaceArtifactError("NOT_FOUND", "The artifact upload session was not found.");
   }

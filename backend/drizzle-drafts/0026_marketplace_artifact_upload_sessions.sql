@@ -354,4 +354,10 @@ GRANT UPDATE (etag, size_bytes, updated_at)
 GRANT INSERT ON marketplace.audit_events, marketplace.domain_outbox
   TO brightglobe_play_developer_app;
 
+-- Developer intake may register an unverified quarantine object and complete its
+-- upload lifecycle, but must never write the trusted digest or approval timestamp.
+GRANT SELECT, INSERT ON marketplace.storage_object_versions TO brightglobe_play_developer_app;
+GRANT UPDATE (status, size_bytes, object_etag, updated_at)
+  ON marketplace.storage_object_versions TO brightglobe_play_developer_app;
+
 -- No grants are added for marketplace.app_artifacts or distribution_sources.

@@ -117,6 +117,8 @@ CREATE TABLE marketplace.listing_media_scan_evidence (
   valid_until timestamptz NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT listing_media_scan_evidence_scanner_check CHECK(length(btrim(scanner_principal)) BETWEEN 1 AND 128),
+  CONSTRAINT listing_media_scan_evidence_scanner_version_check CHECK(length(btrim(scanner_version)) BETWEEN 1 AND 100),
+  CONSTRAINT listing_media_scan_evidence_policy_version_check CHECK(length(btrim(policy_version)) BETWEEN 1 AND 100),
   CONSTRAINT listing_media_scan_evidence_status_check CHECK(scan_status IN ('clean','rejected')),
   CONSTRAINT listing_media_scan_evidence_digest_check CHECK(object_sha256 ~ '^[a-f0-9]{64}$' AND evidence_sha256 ~ '^[a-f0-9]{64}$'),
   CONSTRAINT listing_media_scan_evidence_time_check CHECK(valid_until IS NULL OR valid_until > scanned_at)

@@ -17,6 +17,7 @@ const expectedTables = [
   "appListingPlatformTargets",
   "appVersions",
   "appArtifacts",
+  "appArtifactUploadSessions",
   "distributionSources",
   "reviews",
   "reviewRevisions",

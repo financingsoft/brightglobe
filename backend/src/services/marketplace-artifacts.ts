@@ -214,6 +214,9 @@ export async function createMarketplaceArtifactUploadSession(db: Database, input
           existing.expectedPartCount !== input.expectedPartCount) {
         throw new MarketplaceArtifactError("CONFLICT", "The idempotency key was already used with different upload metadata.");
       }
+      if (!["uploading", "uploaded_quarantined"].includes(existing.status)) {
+        throw new MarketplaceArtifactError("CONFLICT", "The previous upload session for this idempotency key is no longer resumable.");
+      }
       return { ...existing, idempotentReplay: true };
     }
     const [session] = await tx.insert(appArtifactUploadSessions).values({

@@ -216,11 +216,14 @@ BEGIN
   IF current_user NOT IN ('brightglobe_play_scanner','postgres') THEN
     RAISE EXCEPTION 'only the authenticated Listing media scanner may create scan evidence' USING ERRCODE = '42501';
   END IF;
+  IF current_user <> 'postgres' AND NEW.scanner_principal IS DISTINCT FROM current_user THEN
+    RAISE EXCEPTION 'scan evidence principal must match the authenticated database role' USING ERRCODE = '42501';
+  END IF;
   IF NOT EXISTS (
     SELECT 1 FROM marketplace.listing_media_object_versions o
     WHERE o.id = NEW.object_version_id
       AND o.sha256 = NEW.object_sha256 AND o.detected_mime = NEW.detected_mime
-      AND o.status IN ('clean','rejected')
+      AND o.status IN ('clean','rejected') AND NEW.scan_status = o.status
   ) THEN
     RAISE EXCEPTION 'scan evidence must match the exact verified media object digest and MIME' USING ERRCODE = '23514';
   END IF;

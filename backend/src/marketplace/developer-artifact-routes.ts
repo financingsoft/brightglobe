@@ -47,7 +47,7 @@ export interface DeveloperArtifactTransactionService {
   }): Promise<unknown>;
   createUploadSession(input: {
     id: string; appId: string; appVersionId: string; developerId: string; actorCanonicalUserId: string; idempotencyKey: string;
-    bucketName: string; objectKey: string; r2UploadId: string; storageObjectVersionId: string;
+    bucketName: string; bucketName: string; objectKey: string; r2UploadId: string; storageObjectVersionId: string;
     originalFileName: string; declaredMime: string; expectedSizeBytes: number;
     claimedSha256: string | null; partSizeBytes: number; expectedPartCount: number; expiresAt: Date;
   }): Promise<unknown>;
@@ -253,7 +253,8 @@ export function createDeveloperArtifactRoutes(dependencies: DeveloperArtifactRou
     const rate = await limited(context, dependencies, currentActor.canonicalUserId, developerId, "upload-part");
     if (rate) return rate;
     const bucket = dependencies.quarantineBucket;
-    if (!bucket) return unavailable(context);
+    const bucketName = dependencies.quarantineBucketName?.trim();
+    if (!bucket || !bucketName) return unavailable(context);
     try {
       const session = await dependencies.artifacts.getUploadSession({
         developerId, appId, appVersionId, uploadId,

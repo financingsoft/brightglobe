@@ -112,7 +112,7 @@ test("artifact upload session is tenant-scoped, immutable and remains quarantine
       .where(eq(appArtifacts.storageObjectVersionId, objectVersionId));
     assert.equal(artifactRows.length, 0, "upload completion must not create a trusted artifact row before scanning");
     await assert.rejects(
-      () => abortMarketplaceArtifactUpload(db, { uploadId, actorCanonicalUserId: ownerId, now }),
+      () => abortMarketplaceArtifactUpload(db, { uploadId, developerId: organization.id, actorCanonicalUserId: ownerId, now }),
       (error: unknown) => error instanceof MarketplaceArtifactError && error.code === "CONFLICT"
     );
   } finally {

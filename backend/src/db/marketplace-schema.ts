@@ -539,7 +539,7 @@ export const appArtifactUploadSessions = marketplace.table("app_artifact_upload_
 };
 ")),
   check("app_artifact_upload_sessions_part_size_check", sql.raw("part_size_bytes = 8388608")),
-  check("app_artifact_upload_sessions_part_count_check", sql.raw("expected_part_count BETWEEN 1 AND 256")),
+  check("app_artifact_upload_sessions_part_count_check", sql.raw("expected_part_count = ceil(expected_size_bytes::numeric / part_size_bytes)::integer AND expected_part_count BETWEEN 1 AND 256")),
   check("app_artifact_upload_sessions_status_check", sql.raw("status IN ('uploading','uploaded_quarantined','aborted','expired','rejected')")),
   check("app_artifact_upload_sessions_completion_check", sql.raw("(status = 'uploaded_quarantined' AND object_etag IS NOT NULL AND uploaded_size_bytes = expected_size_bytes AND completed_at IS NOT NULL) OR (status <> 'uploaded_quarantined' AND completed_at IS NULL)"))
 ]);

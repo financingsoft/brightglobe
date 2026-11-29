@@ -61,3 +61,18 @@ The existing `app_listing_revision_media` table may already contain rows. Adding
 - prove no orphan rows remain before adding/enabling the FK;
 - use a staged nullable-column / dual-write / validation / constraint-enforcement rollout if existing data cannot be safely backfilled atomically.
 Never fabricate object records or mark historical media clean merely to satisfy the FK. If no recoverable source object exists, preserve the reference as unresolved and require re-upload/re-attestation under a reviewed data-repair plan.
+
+## Lifecycle and tenant hardening addendum
+Draft SQL 0029 adds the following defense-in-depth controls:
+- Composite object-version/session foreign key binds developer organization and uploader identity; a session cannot claim another tenant's object.
+- Listing media object keys remain under `quarantine/listing-media/<developer-id>/...`; clean status does not imply moving the object to a public/approved prefix.
+- Object identity and provenance are immutable. The developer intake role may only create unverified objects and complete/abort/expire an upload; it cannot write digest, detected MIME or scan verification timestamps.
+- The dedicated scanner role alone may transition quarantined objects to clean/rejected and append scan evidence; it cannot rewrite upload size or ETag.
+- Upload session creation checks active, verified publisher status and active owner/admin/release_manager membership. Session identity is immutable and completion requires all exact-size part receipts.
+- Part receipts are append-only, uploader-bound, require an active unexpired session and exact planned part size.
+- Scan evidence is append-only and must match the exact media row, object version, verified digest and detected MIME.
+
+These controls depend on the deployment role names `brightglobe_play_developer_app` and `brightglobe_play_scanner`, which are referenced in the existing APK intake draft. Actual role provisioning/grants and positive/negative permission tests remain a separate prerequisite. PostgreSQL owner/superuser bypass behavior is only for controlled migration/test operations, never application runtime.
+
+## Drizzle parity update
+`backend/src/db/marketplace-schema.ts` now declares the Listing media object, upload session, upload part and scan evidence tables, including composite foreign keys and indexes. `marketplace-schema.test.ts` asserts the four table exports. This is source-level parity work only; TypeScript typecheck and tests have not been run in this connector session.

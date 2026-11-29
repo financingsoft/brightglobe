@@ -121,7 +121,7 @@ test("creates Android version metadata and initiates a private multipart quarant
   const { app, calls } = setup();
   const versionResponse = await app.request("/developers/" + developerId + "/apps/" + appId + "/versions", {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ versionName: "1.0.0", versionCode: "1", releaseNotes: "Initial release" })
+    body: JSON.stringify({ versionName: "1.0.0", packageIdentifier: "com.example.testapp", versionCode: "1", releaseNotes: "Initial release" })
   });
   assert.equal(versionResponse.status, 201);
   assert.deepEqual(calls, ["version:1.0.0"]);

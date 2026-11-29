@@ -202,8 +202,10 @@ BEGIN
   IF NEW.status = 'uploaded_quarantined' AND (
     NEW.object_etag IS NULL OR NEW.uploaded_size_bytes IS DISTINCT FROM OLD.expected_size_bytes
     OR NEW.completed_at IS NULL
+    OR (SELECT count(*) FROM marketplace.app_artifact_upload_parts p WHERE p.upload_session_id = OLD.id) <> OLD.expected_part_count
+    OR (SELECT coalesce(sum(p.size_bytes), 0) FROM marketplace.app_artifact_upload_parts p WHERE p.upload_session_id = OLD.id) <> OLD.expected_size_bytes
   ) THEN
-    RAISE EXCEPTION 'quarantined upload requires matching object size, ETag and completion time'
+    RAISE EXCEPTION 'quarantined upload requires matching object size, ETag, completion time and all recorded parts'
       USING ERRCODE = '23514';
   END IF;
   RETURN NEW;

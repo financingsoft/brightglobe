@@ -151,6 +151,15 @@ CREATE TABLE marketplace.app_artifact_upload_sessions (
     )
 );
 
+-- Link trusted artifact records back to the private intake session that produced them.
+-- Upload completion itself never creates this row; the trusted scanner/approval workflow does.
+ALTER TABLE marketplace.app_artifacts
+  ADD COLUMN upload_session_id uuid
+  REFERENCES marketplace.app_artifact_upload_sessions(id) ON DELETE RESTRICT;
+CREATE UNIQUE INDEX app_artifacts_upload_session_uidx
+  ON marketplace.app_artifacts(upload_session_id)
+  WHERE upload_session_id IS NOT NULL;
+
 CREATE INDEX app_artifact_upload_sessions_version_status_idx
   ON marketplace.app_artifact_upload_sessions(app_version_id, status, created_at DESC);
 CREATE INDEX app_artifact_upload_sessions_uploader_status_idx

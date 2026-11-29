@@ -195,7 +195,7 @@ export async function getMarketplaceArtifactUploadSession(db: Database, input: {
     objectKey: appArtifactUploadSessions.objectKey, r2UploadId: appArtifactUploadSessions.r2UploadId,
     storageObjectVersionId: appArtifactUploadSessions.storageObjectVersionId,
     expectedSizeBytes: appArtifactUploadSessions.expectedSizeBytes,
-    expectedSha256: appArtifactUploadSessions.expectedSha256,
+    claimedSha256: appArtifactUploadSessions.claimedSha256,
     partSizeBytes: appArtifactUploadSessions.partSizeBytes,
     expectedPartCount: appArtifactUploadSessions.expectedPartCount,
     status: appArtifactUploadSessions.status, expiresAt: appArtifactUploadSessions.expiresAt,

@@ -36,6 +36,8 @@ export interface ArtifactQuarantineBucket {
 }
 
 export interface DeveloperArtifactTransactionService {
+  listVersions(input: { developerId: string; appId: string; actorCanonicalUserId: string }): Promise<unknown[]>;
+  listUploadSessions(input: { developerId: string; appId: string; appVersionId: string; actorCanonicalUserId: string }): Promise<unknown[]>;
   createVersion(input: {
     developerId: string; appId: string; actorCanonicalUserId: string;
     versionName: string; versionCode: string; releaseNotes?: string | null;
@@ -127,6 +129,28 @@ function unavailable(context: Context) {
 
 export function createDeveloperArtifactRoutes(dependencies: DeveloperArtifactRouteDependencies) {
   const routes = new Hono();
+
+  routes.get("/developers/:developerId/apps/:appId/versions", async (context) => {
+    const developerId = context.req.param("developerId");
+    const appId = context.req.param("appId");
+    if (!uuid.safeParse(developerId).success || !uuid.safeParse(appId).success) {
+      return respond(context, { error: { code: "NOT_FOUND", message: "The app was not found." } }, 404);
+    }
+    const currentActor = await actor(context, dependencies);
+    if (!currentActor) return respond(context, { error: { code: "UNAUTHORIZED", message: "A valid BrightGlobe session is required." } }, 401);
+    const rate = await limited(context, dependencies, currentActor.canonicalUserId, developerId, "version-list");
+    if (rate) return rate;
+    try {
+      const data = await dependencies.artifacts.listVersions({
+        developerId, appId, actorCanonicalUserId: currentActor.canonicalUserId
+      });
+      return respond(context, { data });
+    } catch (error) {
+      const mapped = mappedError(error);
+      if (mapped) return respond(context, { error: { code: mapped.code, message: mapped.message } }, mapped.status);
+      return respond(context, { error: { code: "INTERNAL_SERVER_ERROR", message: "App versions could not be loaded." } }, 500);
+    }
+  });
 
   routes.post("/developers/:developerId/apps/:appId/versions", async (context) => {
     const developerId = context.req.param("developerId");
@@ -344,6 +368,29 @@ export function createDeveloperArtifactRoutes(dependencies: DeveloperArtifactRou
       const mapped = mappedError(error);
       if (mapped) return respond(context, { error: { code: mapped.code, message: mapped.message } }, mapped.status);
       return respond(context, { error: { code: "UPLOAD_ABORT_FAILED", message: "The artifact upload could not be aborted." } }, 503);
+    }
+  });
+
+  routes.get("/developers/:developerId/apps/:appId/versions/:versionId/artifact-uploads", async (context) => {
+    const developerId = context.req.param("developerId");
+    const appId = context.req.param("appId");
+    const appVersionId = context.req.param("versionId");
+    if (![developerId, appId, appVersionId].every((value) => uuid.safeParse(value).success)) {
+      return respond(context, { error: { code: "NOT_FOUND", message: "The app version was not found." } }, 404);
+    }
+    const currentActor = await actor(context, dependencies);
+    if (!currentActor) return respond(context, { error: { code: "UNAUTHORIZED", message: "A valid BrightGlobe session is required." } }, 401);
+    const rate = await limited(context, dependencies, currentActor.canonicalUserId, developerId, "upload-list");
+    if (rate) return rate;
+    try {
+      const data = await dependencies.artifacts.listUploadSessions({
+        developerId, appId, appVersionId, actorCanonicalUserId: currentActor.canonicalUserId
+      });
+      return respond(context, { data });
+    } catch (error) {
+      const mapped = mappedError(error);
+      if (mapped) return respond(context, { error: { code: mapped.code, message: mapped.message } }, mapped.status);
+      return respond(context, { error: { code: "INTERNAL_SERVER_ERROR", message: "Artifact upload history could not be loaded." } }, 500);
     }
   });
 

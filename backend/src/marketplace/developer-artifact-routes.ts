@@ -253,8 +253,7 @@ export function createDeveloperArtifactRoutes(dependencies: DeveloperArtifactRou
     const rate = await limited(context, dependencies, currentActor.canonicalUserId, developerId, "upload-part");
     if (rate) return rate;
     const bucket = dependencies.quarantineBucket;
-    const bucketName = dependencies.quarantineBucketName?.trim();
-    if (!bucket || !bucketName) return unavailable(context);
+    if (!bucket) return unavailable(context);
     try {
       const session = await dependencies.artifacts.getUploadSession({
         developerId, appId, appVersionId, uploadId,

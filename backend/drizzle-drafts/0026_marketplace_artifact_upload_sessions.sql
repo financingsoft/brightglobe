@@ -157,6 +157,13 @@ CREATE INDEX app_artifact_upload_sessions_uploader_status_idx
   ON marketplace.app_artifact_upload_sessions(uploaded_by_canonical_user_id, status, expires_at);
 
 
+-- Link trusted artifact records to the quarantine upload that produced them.
+-- Nullable for legacy artifacts created before hosted APK intake.
+ALTER TABLE marketplace.app_artifacts
+  ADD COLUMN upload_session_id uuid REFERENCES marketplace.app_artifact_upload_sessions(id) ON DELETE RESTRICT;
+CREATE UNIQUE INDEX app_artifacts_upload_session_uidx
+  ON marketplace.app_artifacts(upload_session_id);
+
 CREATE TABLE marketplace.app_artifact_upload_parts (
   upload_session_id uuid NOT NULL REFERENCES marketplace.app_artifact_upload_sessions(id) ON DELETE RESTRICT,
   part_number integer NOT NULL,
@@ -353,5 +360,11 @@ GRANT UPDATE (etag, size_bytes, updated_at)
   ON marketplace.app_artifact_upload_parts TO brightglobe_play_developer_app;
 GRANT INSERT ON marketplace.audit_events, marketplace.domain_outbox
   TO brightglobe_play_developer_app;
+
+-- The developer Worker may manage quarantine metadata, never trusted digests.
+REVOKE UPDATE ON marketplace.storage_object_versions FROM brightglobe_play_developer_app;
+GRANT SELECT, INSERT ON marketplace.storage_object_versions TO brightglobe_play_developer_app;
+GRANT UPDATE (status, size_bytes, object_etag, updated_at)
+  ON marketplace.storage_object_versions TO brightglobe_play_developer_app;
 
 -- No grants are added for marketplace.app_artifacts or distribution_sources.

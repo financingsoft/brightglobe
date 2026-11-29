@@ -110,14 +110,14 @@ export async function createMarketplaceArtifactUploadSession(db: Database, input
   id: string; appId: string; appVersionId: string; developerId: string; actorCanonicalUserId: string; idempotencyKey: string;
   objectKey: string; r2UploadId: string; storageObjectVersionId: string;
   originalFileName: string; declaredMime: string; expectedSizeBytes: number;
-  expectedSha256: string; partSizeBytes: number; expectedPartCount: number;
+  claimedSha256?: string | null; partSizeBytes: number; expectedPartCount: number;
   expiresAt: Date; now?: Date;
 }) {
   const now = input.now ?? new Date();
   if (input.declaredMime !== "application/vnd.android.package-archive" ||
       !Number.isSafeInteger(input.expectedSizeBytes) || input.expectedSizeBytes < 1 ||
       input.expectedSizeBytes > 2_147_483_648 ||
-      !/^[a-f0-9]{64}$/.test(input.expectedSha256) ||
+      (input.claimedSha256 != null && !/^[a-f0-9]{64}$/.test(input.claimedSha256)) ||
       input.partSizeBytes !== 8 * 1024 * 1024 ||
       input.expectedPartCount !== Math.ceil(input.expectedSizeBytes / input.partSizeBytes) ||
       input.expectedPartCount < 1 || input.expectedPartCount > 256 ||
@@ -143,7 +143,7 @@ export async function createMarketplaceArtifactUploadSession(db: Database, input
     const [existing] = await tx.select({
       id: appArtifactUploadSessions.id, appVersionId: appArtifactUploadSessions.appVersionId,
       status: appArtifactUploadSessions.status, expectedSizeBytes: appArtifactUploadSessions.expectedSizeBytes,
-      expectedSha256: appArtifactUploadSessions.expectedSha256, originalFileName: appArtifactUploadSessions.originalFileName,
+      claimedSha256: appArtifactUploadSessions.claimedSha256, originalFileName: appArtifactUploadSessions.originalFileName,
       expectedPartCount: appArtifactUploadSessions.expectedPartCount, partSizeBytes: appArtifactUploadSessions.partSizeBytes,
       expiresAt: appArtifactUploadSessions.expiresAt
     }).from(appArtifactUploadSessions).where(and(
@@ -154,7 +154,7 @@ export async function createMarketplaceArtifactUploadSession(db: Database, input
     )).limit(1);
     if (existing) {
       if (existing.expectedSizeBytes !== input.expectedSizeBytes ||
-          existing.expectedSha256 !== input.expectedSha256 ||
+          existing.claimedSha256 !== (input.claimedSha256 ?? null) ||
           existing.originalFileName !== input.originalFileName ||
           existing.expectedPartCount !== input.expectedPartCount) {
         throw new MarketplaceArtifactError("CONFLICT", "The idempotency key was already used with different upload metadata.");
@@ -166,7 +166,7 @@ export async function createMarketplaceArtifactUploadSession(db: Database, input
       uploadedByCanonicalUserId: input.actorCanonicalUserId, idempotencyKey: input.idempotencyKey, objectKey: input.objectKey,
       r2UploadId: input.r2UploadId, storageObjectVersionId: input.storageObjectVersionId,
       originalFileName: input.originalFileName, declaredMime: input.declaredMime,
-      expectedSizeBytes: input.expectedSizeBytes, expectedSha256: input.expectedSha256,
+      expectedSizeBytes: input.expectedSizeBytes, claimedSha256: input.claimedSha256 ?? null,
       partSizeBytes: input.partSizeBytes, expectedPartCount: input.expectedPartCount,
       status: "uploading", expiresAt: input.expiresAt, createdAt: now, updatedAt: now
     }).returning({
@@ -266,7 +266,7 @@ export async function completeMarketplaceArtifactUpload(db: Database, input: {
     )).returning({
       id: appArtifactUploadSessions.id, appVersionId: appArtifactUploadSessions.appVersionId,
       developerId: appArtifactUploadSessions.developerId, storageObjectVersionId: appArtifactUploadSessions.storageObjectVersionId,
-      expectedSha256: appArtifactUploadSessions.expectedSha256, expectedSizeBytes: appArtifactUploadSessions.expectedSizeBytes,
+      claimedSha256: appArtifactUploadSessions.claimedSha256, expectedSizeBytes: appArtifactUploadSessions.expectedSizeBytes,
       status: appArtifactUploadSessions.status, uploadedSizeBytes: appArtifactUploadSessions.uploadedSizeBytes,
       completedAt: appArtifactUploadSessions.completedAt
     });
@@ -286,7 +286,7 @@ export async function completeMarketplaceArtifactUpload(db: Database, input: {
       payload: {
         uploadSessionId: input.uploadId, appVersionId: updated.appVersionId,
         developerId: updated.developerId, storageObjectVersionId: updated.storageObjectVersionId,
-        claimedSha256: updated.expectedSha256, sizeBytes: updated.expectedSizeBytes
+        claimedSha256: updated.claimedSha256, sizeBytes: updated.expectedSizeBytes
       },
       invalidationTags: ["app:" + version.appId, "developer:" + updated.developerId],
       occurredAt: now, createdAt: now

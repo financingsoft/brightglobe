@@ -218,8 +218,7 @@ BEGIN
   END IF;
   IF NOT EXISTS (
     SELECT 1 FROM marketplace.listing_media_object_versions o
-    JOIN marketplace.app_listing_revision_media m ON m.object_version_id = o.id
-    WHERE m.id = NEW.revision_media_id AND o.id = NEW.object_version_id
+    WHERE o.id = NEW.object_version_id
       AND o.sha256 = NEW.object_sha256 AND o.detected_mime = NEW.detected_mime
       AND o.status IN ('clean','rejected')
   ) THEN

@@ -381,3 +381,12 @@ V1 requires a trustworthy discovery-to-publishing-to-review-to-safe-distribution
 ## 7. Current closeout decision
 
 At this revision, the contracts are reconciled as a proposed authoritative baseline, not evidence that all rounds are implemented. PR #84 is open and unmerged. Its reported CI pass applies to its exact head only. PR #83's staff RBAC foundation is merged, but no complete staff review workflow is evidenced. Artifact intake, reviewer runtime, release/distribution and the remaining catalogue/user interaction surfaces are still open. No Staging or Production acceptance is claimed.
+
+
+## 8. Apple / Google Play field-parity audit baseline (2026-11-29)
+
+A comprehensive field and capability audit baseline is now recorded in `docs/contracts/GLOBE_PLAY_V1_APPLE_GOOGLE_FIELD_PARITY_AUDIT.md`. This inventory is a requirements/audit map, not a completion claim. It covers app identity, listing/localization, media placements, publisher/team, platform compatibility, versions/artifacts, review/policy/privacy, region availability, releases, distribution/download authorization, consumer listing, reviews, discovery, user library, analytics, notifications, support/operations, accessibility, APIs and persistence/migrations.
+
+**Stage acceptance remains blocked** until concrete source mapping (schema property, API operation/DTO, UI route/form, validation/permission, test) is documented for each required field and all P0 gaps are implemented or explicitly deferred with a decision record. PC/mobile parity must be evidenced with round-trip/browser tests. Vendor differences must be mapped rather than incorrectly treated as identical requirements. Official Apple/Google reference URLs are recorded in the audit baseline.
+
+This baseline does not authorize Neon migrations, cloud provisioning, Worker deployment, DNS, R2/Queue binding changes, secrets, signing, or Production operations. It does not authorize PR merging.

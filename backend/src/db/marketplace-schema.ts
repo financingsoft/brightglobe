@@ -291,12 +291,14 @@ export const listingMediaScanEvidence = marketplace.table("listing_media_scan_ev
   objectSha256: varchar("object_sha256", { length: 64 }).notNull(),
   evidenceSha256: varchar("evidence_sha256", { length: 64 }).notNull(),
   scannedAt: timestamp("scanned_at", { withTimezone: true }).notNull(),
-  validUntil: timestamp("valid_until", { withTimezone: true }),
+  validUntil: timestamp("valid_until", { withTimezone: true }).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
 }, (t) => [
   uniqueIndex("listing_media_scan_evidence_receipt_uidx").on(t.objectVersionId, t.objectSha256, t.scannerPrincipal, t.scannerVersion, t.policyVersion, t.scannedAt),
   index("listing_media_scan_evidence_media_latest_idx").on(t.objectVersionId, t.scannedAt),
   check("listing_media_scan_evidence_scanner_check", sql.raw("length(btrim(scanner_principal)) BETWEEN 1 AND 128")),
+  check("listing_media_scan_evidence_scanner_version_check", sql.raw("length(btrim(scanner_version)) BETWEEN 1 AND 100")),
+  check("listing_media_scan_evidence_policy_version_check", sql.raw("length(btrim(policy_version)) BETWEEN 1 AND 100")),
   check("listing_media_scan_evidence_status_check", sql.raw("scan_status IN ('clean','rejected')")),
   check("listing_media_scan_evidence_digest_check", sql.raw("object_sha256 ~ '^[a-f0-9]{64}$' AND evidence_sha256 ~ '^[a-f0-9]{64}$'")),
   check("listing_media_scan_evidence_time_check", sql.raw("valid_until IS NULL OR valid_until > scanned_at"))

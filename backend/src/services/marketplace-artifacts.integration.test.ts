@@ -1,0 +1,106 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { Pool as PgPool } from "pg";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { eq } from "drizzle-orm";
+import type { Database } from "../db/client.js";
+import { schema } from "../db/schema.js";
+import {
+  appArtifactUploadSessions, appArtifacts, domainOutbox, marketplaceSchema
+} from "../db/marketplace-schema.js";
+import { createUuidV7 } from "../identity/ids.js";
+import { createDeveloperOrganization } from "./marketplace-developers.js";
+import { createMarketplaceApp } from "./marketplace-apps.js";
+import {
+  abortMarketplaceArtifactUpload, completeMarketplaceArtifactUpload,
+  createMarketplaceAppVersion, createMarketplaceArtifactUploadSession,
+  getMarketplaceArtifactUploadSession, MarketplaceArtifactError
+} from "./marketplace-artifacts.js";
+
+const connectionString = process.env.LOCAL_DATABASE_URL;
+
+test("artifact upload session is tenant-scoped, immutable and remains quarantined after completion", {
+  skip: !connectionString ? "LOCAL_DATABASE_URL is not configured; PostgreSQL integration test skipped." : false
+}, async () => {
+  const pool = new PgPool({ connectionString });
+  const db = drizzle(pool, { schema: { ...schema, ...marketplaceSchema } }) as unknown as Database;
+  const now = new Date();
+  const ownerId = createUuidV7(now.getTime());
+  const outsiderId = createUuidV7(now.getTime());
+  try {
+    await pool.query("SELECT 1 FROM marketplace.app_artifact_upload_sessions LIMIT 0");
+    await pool.query("INSERT INTO public.canonical_users(id) VALUES ($1), ($2)", [ownerId, outsiderId]);
+    const organization = await createDeveloperOrganization(db, {
+      actorCanonicalUserId: ownerId,
+      slug: "artifact-publisher-" + ownerId.slice(-8),
+      displayName: "Artifact Publisher"
+    });
+    const app = await createMarketplaceApp(db, {
+      developerId: organization.id, actorCanonicalUserId: ownerId,
+      slug: "artifact-app-" + ownerId.slice(-8), appType: "app",
+      platforms: ["android"],
+      localizations: [{ locale: "en", name: "Artifact App", description: "Private artifact intake integration fixture." }]
+    });
+    const version = await createMarketplaceAppVersion(db, {
+      developerId: organization.id, appId: app.id, actorCanonicalUserId: ownerId,
+      versionName: "1.0.0", versionCode: "1", now
+    });
+    assert.equal(version.platform, "android");
+    assert.equal(version.status, "draft");
+
+    const uploadId = createUuidV7(now.getTime());
+    const objectVersionId = createUuidV7(now.getTime());
+    const session = await createMarketplaceArtifactUploadSession(db, {
+      id: uploadId, appId: app.id, appVersionId: version.id,
+      developerId: organization.id, actorCanonicalUserId: ownerId,
+      objectKey: "quarantine/" + organization.id + "/" + app.id + "/" + uploadId + ".apk",
+      r2UploadId: "integration-r2-upload-" + uploadId,
+      storageObjectVersionId: objectVersionId,
+      originalFileName: "release.apk",
+      declaredMime: "application/vnd.android.package-archive",
+      expectedSizeBytes: 1, expectedSha256: "a".repeat(64),
+      partSizeBytes: 8 * 1024 * 1024, expectedPartCount: 1,
+      expiresAt: new Date(now.getTime() + 60 * 60 * 1000), now
+    });
+    assert.equal(session.status, "uploading");
+    assert.equal(session.expectedPartCount, 1);
+
+    await assert.rejects(
+      () => getMarketplaceArtifactUploadSession(db, {
+        developerId: organization.id, appId: app.id, appVersionId: version.id,
+        uploadId, actorCanonicalUserId: outsiderId, uploaderOnly: true, now
+      }),
+      (error: unknown) => error instanceof MarketplaceArtifactError && error.code === "NOT_FOUND"
+    );
+
+    const completed = await completeMarketplaceArtifactUpload(db, {
+      uploadId, actorCanonicalUserId: ownerId, objectEtag: "r2-etag", uploadedSizeBytes: 1, now
+    });
+    assert.equal(completed.status, "uploaded_quarantined");
+    assert.equal(completed.idempotentReplay, false);
+    const replay = await completeMarketplaceArtifactUpload(db, {
+      uploadId, actorCanonicalUserId: ownerId, objectEtag: "r2-etag", uploadedSizeBytes: 1,
+      now: new Date(now.getTime() + 1000)
+    });
+    assert.equal(replay.idempotentReplay, true);
+
+    const [stored] = await db.select().from(appArtifactUploadSessions)
+      .where(eq(appArtifactUploadSessions.id, uploadId));
+    assert.equal(stored?.status, "uploaded_quarantined");
+    assert.equal(stored?.uploadedSizeBytes, 1);
+    assert.ok(stored?.completedAt instanceof Date);
+
+    const [event] = await db.select().from(domainOutbox)
+      .where(eq(domainOutbox.aggregateId, uploadId));
+    assert.equal(event?.eventType, "artifact.upload.quarantined.v1");
+    const artifactRows = await db.select().from(appArtifacts)
+      .where(eq(appArtifacts.storageObjectVersionId, objectVersionId));
+    assert.equal(artifactRows.length, 0, "upload completion must not create a trusted artifact row before scanning");
+    await assert.rejects(
+      () => abortMarketplaceArtifactUpload(db, { uploadId, actorCanonicalUserId: ownerId, now }),
+      (error: unknown) => error instanceof MarketplaceArtifactError && error.code === "CONFLICT"
+    );
+  } finally {
+    await pool.end();
+  }
+});

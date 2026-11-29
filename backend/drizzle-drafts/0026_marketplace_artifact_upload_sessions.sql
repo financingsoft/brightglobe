@@ -220,8 +220,20 @@ BEGIN
     OR NEW.completed_at IS NULL
     OR (SELECT count(*) FROM marketplace.app_artifact_upload_parts p WHERE p.upload_session_id = OLD.id) <> OLD.expected_part_count
     OR (SELECT coalesce(sum(p.size_bytes), 0) FROM marketplace.app_artifact_upload_parts p WHERE p.upload_session_id = OLD.id) <> OLD.expected_size_bytes
+    OR NOT EXISTS (
+      SELECT 1 FROM marketplace.storage_object_versions sv
+      WHERE sv.id = OLD.storage_object_version_id AND sv.status = 'quarantined'
+        AND sv.object_etag = NEW.object_etag AND sv.size_bytes = NEW.uploaded_size_bytes
+    )
   ) THEN
-    RAISE EXCEPTION 'quarantined upload requires matching object size, ETag, completion time and all recorded parts'
+    RAISE EXCEPTION 'quarantined upload requires matching object storage record, size, ETag, completion time and all recorded parts'
+      USING ERRCODE = '23514';
+  END IF;
+  IF NEW.status IN ('aborted','expired','rejected') AND NOT EXISTS (
+    SELECT 1 FROM marketplace.storage_object_versions sv
+    WHERE sv.id = OLD.storage_object_version_id AND sv.status = NEW.status
+  ) THEN
+    RAISE EXCEPTION 'upload session and storage object lifecycle must transition atomically'
       USING ERRCODE = '23514';
   END IF;
   RETURN NEW;

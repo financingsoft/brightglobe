@@ -191,8 +191,10 @@ export async function createMarketplaceArtifactUploadSession(db: Database, input
     await requireUploadRole(tx, input.developerId, input.actorCanonicalUserId);
     const [version] = await tx.select({
       id: appVersions.id, platform: appVersions.platform, status: appVersions.status,
-      appId: appVersions.appId
+      appId: appVersions.appId, developerStatus: developers.status,
+      verificationStatus: developers.verificationStatus
     }).from(appVersions).innerJoin(apps, eq(appVersions.appId, apps.id))
+      .innerJoin(developers, eq(apps.developerId, developers.id))
       .where(and(
         eq(appVersions.id, input.appVersionId),
         eq(apps.id, input.appId),
@@ -200,6 +202,9 @@ export async function createMarketplaceArtifactUploadSession(db: Database, input
       )).for("update").limit(1);
     if (!version || version.platform !== "android" || version.status !== "draft") {
       throw new MarketplaceArtifactError("NOT_FOUND", "The Android app version was not found.");
+    }
+    if (version.developerStatus !== "active" || version.verificationStatus !== "verified") {
+      throw new MarketplaceArtifactError("FORBIDDEN", "Publisher verification is required before uploading Android artifacts.");
     }
     const [existing] = await tx.select({
       id: appArtifactUploadSessions.id, appVersionId: appArtifactUploadSessions.appVersionId,

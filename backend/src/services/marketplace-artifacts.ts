@@ -228,7 +228,13 @@ export async function createMarketplaceArtifactUploadSession(db: Database, input
       if (!["uploading", "uploaded_quarantined"].includes(existing.status)) {
         throw new MarketplaceArtifactError("CONFLICT", "The previous upload session for this idempotency key is no longer resumable.");
       }
-      return { ...existing, idempotentReplay: true };
+      const uploadedParts = await tx.select({
+        partNumber: appArtifactUploadParts.partNumber, etag: appArtifactUploadParts.etag,
+        sizeBytes: appArtifactUploadParts.sizeBytes
+      }).from(appArtifactUploadParts)
+        .where(eq(appArtifactUploadParts.uploadSessionId, existing.id))
+        .orderBy(asc(appArtifactUploadParts.partNumber));
+      return { ...existing, uploadedParts, idempotentReplay: true };
     }
     const [session] = await tx.insert(appArtifactUploadSessions).values({
       id: input.id, appVersionId: input.appVersionId, developerId: input.developerId,
@@ -249,7 +255,7 @@ export async function createMarketplaceArtifactUploadSession(db: Database, input
       action: "artifact.upload.started", targetId: input.id, now,
       metadata: { appVersionId: input.appVersionId, developerId: input.developerId, expectedSizeBytes: input.expectedSizeBytes, expectedPartCount: input.expectedPartCount }
     }));
-    return { ...session, idempotentReplay: false };
+    return { ...session, uploadedParts: [], idempotentReplay: false };
   }).catch(translateDatabaseError);
 }
 

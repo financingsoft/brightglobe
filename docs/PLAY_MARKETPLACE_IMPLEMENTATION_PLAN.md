@@ -15,7 +15,7 @@ V1 must deliver a trustworthy, complete marketplace operating loop, not a thin c
 - [ ] Reconcile every proposed table and FK with the actual Staging canonical identity schema.
 - [ ] Review existing PRs, CI and branch protection before implementation.
 - [ ] Approve product, security, data and release contracts.
-- [ ] Resolve Payload runtime/schema-isolation spike and package scanner selection.
+- [ ] Resolve Payload runtime/schema-isolation spike and complete the commercial provider selection for Worker-managed APK scanning under `docs/contracts/GLOBE_PLAY_EXTERNAL_APK_SCAN_PROVIDER_CONTRACT.md`; do not provision a separate VPS or self-hosted scanner.
 - [ ] Define V1 platform and geography scope (Android direct distribution only where legally supported; iOS official App Store/TestFlight default).
 
 ## Phase 1 — Platform foundation and tenancy
@@ -51,7 +51,8 @@ V1 must deliver a trustworthy, complete marketplace operating loop, not a thin c
 
 - [ ] Implement resumable private upload-to-quarantine.
 - [ ] Enforce upload size, MIME/magic-byte, archive safety and metadata extraction.
-- [ ] Integrate asynchronous malware scanning and scanner callback identity.
+- [ ] Integrate asynchronous malware scanning through provider adapters in the existing Globe Play Worker; use private R2 object streaming or provider-supported short-lived private URL ingestion, never public quarantine URLs.
+- [ ] Authenticate and verify provider callbacks/polling results against provider identity, exact R2 object version, SHA-256, scan-run nonce and idempotency key.
 - [ ] Verify package identifiers, publisher authority and signing-certificate continuity.
 - [ ] Implement separate security approval, artifact promotion and withdrawal.
 - [ ] Implement short-lived signed download authorization only for approved artifacts.
@@ -130,20 +131,21 @@ V1 does not require paid app checkout, developer payouts, BG rewards, advanced a
 | 6 | Developer publishing | Developer workspace, immutable localized listing revisions, submissions, version metadata and private artifact intake. Exit: snapshot immutability and upload quarantine tests pass. |
 | 7 | Review and moderation | Publisher/app verification, review decisions, reports, copyright/takedown, appeals and release approval. Exit: state-machine and privilege-separation tests pass. |
 | 8 | User interactions | Experience reports, ratings, comments where approved, bookmarks, follows, reports and user library. Exit: abuse, privacy and moderation gates pass. |
-| 9 | Distribution | Verified Android APK provenance, scanning, signer continuity, authorization, CDN delivery, update metadata and withdrawal. iOS uses official App Store/TestFlight paths. Exit: end-to-end release/takedown/recovery evidence. |
+| 9 | Distribution | Verified Android APK provenance, Worker-managed external API scanning (no separate VPS/self-hosted scanner), signer continuity, authorization, CDN delivery, update metadata and withdrawal. iOS uses official App Store/TestFlight paths. Exit: provider/legal/price review, multi-engine result reconciliation, exact-object evidence, fail-closed behavior and end-to-end release/takedown/recovery evidence. |
 | 10 | Security and operations | Threat controls, privileged operations, audit, support, analytics, alerting, incident and recovery runbooks. Exit: operational drills and least-privilege evidence. |
 | 11 | Full integration testing | End-to-end, tenant isolation, security, performance, compatibility, migration, cache, failure/recovery and accessibility tests. Exit: all critical defects resolved or explicitly accepted. |
 | 12 | Deployment and V1 closure | Production readiness and deployment only under separate explicit approval. Exit: monitored release, backup/recovery verification and signed V1 acceptance. |
 
 ### Round 6 execution record — developer listing submission
 
-The developer listing submission slice is implemented in the current review branch and is pending PR review/CI. It adds the authenticated, idempotent submission API; server-built localized snapshot; immutable submission/revision membership; atomic audit and outbox writes; and disposable-PostgreSQL migration/privilege assertions. See `docs/contracts/GLOBE_PLAY_DEVELOPER_SUBMISSION_CONTRACT.md`.
+Developer listing submission and private Android APK quarantine intake are now present on `main` (submission implementation PR #84; artifact-intake PR #105, merged as `061e5faac9c8ef208478a5565301f207c7efd857`). PR #105 adds resumable private R2 multipart upload, upload history/resume/abort, quarantine persistence and upload-only validation. Its completion state is not scan approval, security approval or release authorization.
 
-This does not close Round 6 in full: artifact intake, package metadata and upload quarantine remain outstanding. It does not start or complete Round 7: reviewer queues, findings, decisions, changes-requested revision creation, appeals and staff review Worker/DB-role isolation remain outstanding. Do not mark Globe Play V1 launch-ready based on this stage.
+Round 6 is not fully closed: immutable listing submission and APK intake are implemented, but full media lifecycle, submit-time revalidation and remaining Stage 6 acceptance evidence must be reconciled against the current source and CI. Scanner provider orchestration and malware verdicts belong to Round 9 under `docs/contracts/GLOBE_PLAY_EXTERNAL_APK_SCAN_PROVIDER_CONTRACT.md`; they must not be falsely marked complete in Round 6. Round 7 reviewer queues, findings, decisions, changes-requested revision creation, appeals and staff review Worker/DB-role isolation remain separate and incomplete. Do not mark Globe Play V1 launch-ready.
 
 ### Cross-round gates
 - Round 3 may inspect infrastructure read-only before approval, but no cloud resource creation, secrets, DNS, public R2 exposure, Staging migration or Production action is inferred from this plan.
 - No PR is merged without explicit user authorization. Never merge another engineer's PR.
+- APK scanning is an external-provider integration executed by the existing Globe Play Worker; no independent VPS, public R2 bucket or self-hosted scanning service is part of the approved V1 topology.
 - Code/CI success, Staging runtime verification, Production deployment and product/legal acceptance are reported separately.
 - No BG reward activation, token ledger or Mainnet operation is part of Globe Play V1.
 

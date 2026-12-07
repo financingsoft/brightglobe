@@ -51,11 +51,11 @@ test("artifact upload session is tenant-scoped, immutable and remains quarantine
     assert.ok(version);
     assert.equal(version.platform, "android");
     assert.equal(version.status, "draft");
-    assert.equal(version.packageIdentifier, "com.example.artifacttest");
     const listedVersions = await listMarketplaceAppVersions(db, {
       developerId: organization.id, appId: app.id, actorCanonicalUserId: ownerId
     });
     assert.equal(listedVersions.some((item) => item.id === version.id), true);
+    assert.equal(listedVersions.find((item) => item.id === version.id)?.packageIdentifier, "com.example.artifacttest");
 
     const uploadId = createUuidV7(now.getTime());
     const objectVersionId = createUuidV7(now.getTime());

@@ -51,6 +51,7 @@ test("artifact upload session is tenant-scoped, immutable and remains quarantine
     assert.ok(version);
     assert.equal(version.platform, "android");
     assert.equal(version.status, "draft");
+    assert.equal(version.packageIdentifier, "com.example.artifacttest");
     const listedVersions = await listMarketplaceAppVersions(db, {
       developerId: organization.id, appId: app.id, actorCanonicalUserId: ownerId
     });

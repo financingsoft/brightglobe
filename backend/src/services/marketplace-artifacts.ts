@@ -88,7 +88,7 @@ export async function listMarketplaceAppVersions(db: Database, input: {
   if (!app) throw new MarketplaceArtifactError("NOT_FOUND", "The app was not found.");
   return db.select({
     id: appVersions.id, platform: appVersions.platform, versionName: appVersions.versionName,
-    versionCode: appVersions.versionCode, status: appVersions.status,
+    packageIdentifier: appVersions.packageIdentifier, versionCode: appVersions.versionCode, status: appVersions.status,
     createdAt: appVersions.createdAt, updatedAt: appVersions.updatedAt
   }).from(appVersions).where(eq(appVersions.appId, input.appId))
     .orderBy(desc(appVersions.createdAt), desc(appVersions.id)).limit(50);

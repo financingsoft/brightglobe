@@ -429,3 +429,16 @@ No Production launch until applicable gates pass and separate explicit Productio
 
 ### Contract precedence and rollout
 This amendment is intended to align the detailed contracts listed in the Round 2 conflict review. If any older clause conflicts with this proposed amendment, implementation remains blocked until the conflict is explicitly resolved and the amendment is accepted. This text does not authorize migrations, provisioning, deployment, DNS changes, secrets, reward activation or PR merge.
+
+
+## 15. Final contract completeness clarifications (2026-12-07)
+
+The residual cross-cutting requirements and priority decisions are maintained in `docs/contracts/GLOBE_PLAY_V1_FINAL_CONTRACT_COMPLETENESS_ADDENDUM.md`. In summary:
+
+- Developer API and secure webhooks are P1, gated by scoped credentials, quotas, signed/versioned events, replay protection, retry/dead-letter handling and safe callback validation.
+- Publisher/app trust is evidence-based and multi-dimensional. Verification, rights, package provenance, signer continuity, scan freshness and release/takedown state must not be collapsed into an opaque or purchasable score. Unknown evidence is not a pass.
+- Crash/ANR/retention/install quality telemetry is optional P1 and may be reported only with trustworthy provenance, coverage and privacy approval. No mandatory SDK or invented install metrics are part of V1.
+- V1 platform support is explicit: verified Android APK hosting only; iOS/iPadOS App Store/TestFlight by default; desktop verified external distribution links; web/PWA compatibility only where substantiated. Unsupported artifact/platform combinations fail closed.
+- User/publisher support and service communications use audited, access-controlled case types and do not expose reporter identity or restricted evidence.
+
+These clarifications do not change the existing V1 exclusions (paid checkout, subscriptions, payouts, ads, BD/BG rewards, marketplace ledger, unrestricted IPA/desktop binary hosting, advanced personalization). The implementation plan remains the only scope, priority, sequence and acceptance authority. This section does not authorize implementation or deployment.

@@ -228,11 +228,6 @@ export const appVersions = marketplace.table("app_versions", {
   uniqueIndex("app_versions_app_platform_code_uidx").on(t.appId, t.platform, t.versionCode).where(sql.raw("version_code IS NOT NULL")),
   index("app_versions_app_platform_status_idx").on(t.appId, t.platform, t.status),
   check("app_versions_platform_check", sql.raw("platform IN ('android','ios','web','windows','macos','linux')")),
-  check("app_versions_package_identifier_check", sql.raw("package_identifier IS NULL OR package_identifier ~ '^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+
-  check("app_versions_status_check", sql.raw("status IN ('draft','submitted','scanning','approved','rejected','withdrawn')"))
-]);
-
-")),
   check("app_versions_status_check", sql.raw("status IN ('draft','submitted','scanning','approved','rejected','withdrawn')"))
 ]);
 

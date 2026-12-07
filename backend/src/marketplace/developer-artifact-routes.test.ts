@@ -58,6 +58,7 @@ function setup(options: { authenticated?: boolean; bucket?: boolean } = {}) {
         uploadedByCanonicalUserId: user.canonicalUserId
       }
     }) : null,
+    get: async () => ({ arrayBuffer: async () => new Uint8Array([0x50, 0x4b, 0x03, 0x04]).buffer }),
     delete: async () => { calls.push("delete-object"); }
   };
   const base: DeveloperArtifactRouteDependencies = {
@@ -150,6 +151,32 @@ test("rejects an oversized or malformed APK declaration before touching R2", asy
   );
   assert.equal(response.status, 400);
   assert.deepEqual(calls, []);
+});
+
+test("rejects completed objects that do not have an APK ZIP signature", async () => {
+  const fixture = setup();
+  const originalGet = fixture.bucket.get;
+  fixture.bucket.get = async () => ({ arrayBuffer: async () => new Uint8Array([0x4d, 0x5a, 0x00, 0x00]).buffer });
+  const init = await fixture.app.request(
+    "/developers/" + developerId + "/apps/" + appId + "/versions/" + versionId + "/artifact-uploads",
+    { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": "apk-invalid-magic-0001" },
+      body: JSON.stringify({ fileName: "release.apk", sizeBytes: 1, contentType: "application/vnd.android.package-archive" }) }
+  );
+  assert.equal(init.status, 201);
+  const sessionId = fixture.session.id;
+  await fixture.app.request(
+    "/developers/" + developerId + "/apps/" + appId + "/versions/" + versionId + "/artifact-uploads/" + sessionId + "/parts/1",
+    { method: "PUT", headers: { "Content-Type": "application/octet-stream" }, body: new Uint8Array([0x4d]) }
+  );
+  const response = await fixture.app.request(
+    "/developers/" + developerId + "/apps/" + appId + "/versions/" + versionId + "/artifact-uploads/" + sessionId + "/complete",
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ parts: [{ partNumber: 1, etag: "part-etag" }] }) }
+  );
+  assert.equal(response.status, 415);
+  assert.ok(fixture.calls.includes("delete-object"));
+  assert.ok(fixture.calls.includes("db-reject"));
+  assert.equal(fixture.calls.some((call) => call.startsWith("db-complete:")), false);
+  fixture.bucket.get = originalGet;
 });
 
 test("uploads bounded binary parts and completes only into quarantine, never approval", async () => {

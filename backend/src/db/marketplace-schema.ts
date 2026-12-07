@@ -3,6 +3,7 @@ import {
   AnyPgColumn,
   bigint,
   check,
+  foreignKey,
   index,
   integer,
   jsonb,

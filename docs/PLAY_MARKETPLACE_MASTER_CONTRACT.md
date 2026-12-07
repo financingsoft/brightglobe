@@ -297,7 +297,11 @@ No placeholder, fabricated, copied-without-rights or misleading metadata may be 
 - Release tracks support internal preview/beta/production where appropriate.
 - Staged rollout, pause, halt, rollback and withdrawal are auditable.
 - Package provenance includes SHA-256, package ID, signer identity/fingerprint, version and scanner result.
-- Uploads enter private quarantine; approval is separate from scan completion.
+- Uploads enter private R2 quarantine; approval is separate from scan completion.
+- APK scanning is orchestrated by the existing Globe Play Cloudflare Worker using approved external scanning-provider APIs. V1 must not require a separately operated VPS or self-hosted scanning server.
+- Provider integrations are asynchronous, adapter-based and least-privilege. The Worker may submit a streamed R2 object body or a short-lived, narrowly scoped R2 URL only when the provider explicitly supports private URL ingestion; quarantine objects are never made public for scanning.
+- External provider use requires documented commercial-use rights, sample confidentiality/data-retention terms, region handling, quotas, pricing and incident notification. Public/free API tiers prohibited for commercial use must never be used for production submissions.
+- A provider verdict is evidence only. No provider, callback, hash lookup or aggregate score may approve an artifact or release; independent security/release authorization remains mandatory.
 - Signed download URLs are short-lived and issued only after current authorization and approval checks.
 - iOS defaults to official App Store/TestFlight. Do not imply universal IPA sideloading.
 - Download click/start/completion are distinct metrics; none is automatically a verified install.

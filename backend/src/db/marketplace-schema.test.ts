@@ -14,6 +14,10 @@ const expectedTables = [
   "appListingSubmissionRevisions",
   "appListingRevisionCategories",
   "appListingRevisionMedia",
+  "listingMediaObjectVersions",
+  "listingMediaUploadSessions",
+  "listingMediaUploadParts",
+  "listingMediaScanEvidence"
   "appListingPlatformTargets",
   "appVersions",
   "storageObjectVersions",

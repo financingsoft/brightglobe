@@ -17,7 +17,7 @@ const expectedTables = [
   "listingMediaObjectVersions",
   "listingMediaUploadSessions",
   "listingMediaUploadParts",
-  "listingMediaScanEvidence"
+  "listingMediaScanEvidence",
   "appListingPlatformTargets",
   "appVersions",
   "storageObjectVersions",

@@ -13,6 +13,14 @@ import {
 import { resolveDeveloperRequestIdentity } from "./marketplace/developer-identity.js";
 import { createResendDeveloperInvitationDelivery } from "./marketplace/developer-invitation-email.js";
 import { createDeveloperPrivateApp, type DeveloperRateLimitBinding } from "./marketplace/developer-private-app.js";
+import type { ArtifactQuarantineBucket } from "./marketplace/developer-artifact-routes.js";
+import {
+  abortMarketplaceArtifactUpload, completeMarketplaceArtifactUpload,
+  createMarketplaceAppVersion, createMarketplaceArtifactUploadSession,
+  getMarketplaceArtifactUploadSession, listMarketplaceAppVersions,
+  listMarketplaceArtifactUploadSessions, recordMarketplaceArtifactUploadPart,
+  rejectMarketplaceArtifactUpload
+} from "./services/marketplace-artifacts.js";
 
 interface MarketplacePrivateBindings extends WorkerBindings {
   DEVELOPER_PORTAL_ORIGINS?: string;
@@ -21,6 +29,8 @@ interface MarketplacePrivateBindings extends WorkerBindings {
   DEVELOPER_INVITATION_RESEND_API_KEY?: string;
   DEVELOPER_INVITATION_EMAIL_FROM?: string;
   DEVELOPER_RATE_LIMITER?: DeveloperRateLimitBinding;
+  ARTIFACT_QUARANTINE?: ArtifactQuarantineBucket;
+  ARTIFACT_QUARANTINE_BUCKET_NAME?: string;
 }
 
 function readPrivateConfiguration(bindings: MarketplacePrivateBindings) {
@@ -93,6 +103,23 @@ const worker = {
         appDependencies: {
           resolveIdentity: (incomingRequest) => resolveDeveloperRequestIdentity(db, auth, incomingRequest),
           apps: appTransactions, rateLimit
+        },
+        artifactDependencies: {
+          resolveIdentity: (incomingRequest) => resolveDeveloperRequestIdentity(db, auth, incomingRequest),
+          artifacts: {
+            listVersions: (input) => listMarketplaceAppVersions(db, input),
+            listUploadSessions: (input) => listMarketplaceArtifactUploadSessions(db, input),
+            createVersion: (input) => createMarketplaceAppVersion(db, input),
+            createUploadSession: (input) => createMarketplaceArtifactUploadSession(db, input),
+            getUploadSession: (input) => getMarketplaceArtifactUploadSession(db, input),
+            recordUploadPart: (input) => recordMarketplaceArtifactUploadPart(db, input),
+            completeUpload: (input) => completeMarketplaceArtifactUpload(db, input),
+            abortUpload: (input) => abortMarketplaceArtifactUpload(db, input),
+            rejectUpload: (input) => rejectMarketplaceArtifactUpload(db, input)
+          },
+          quarantineBucket: bindings.ARTIFACT_QUARANTINE,
+          quarantineBucketName: bindings.ARTIFACT_QUARANTINE_BUCKET_NAME,
+          rateLimit
         },
         allowedOrigins: configuration.allowedOrigins,
         rateLimiter: configuration.rateLimiter

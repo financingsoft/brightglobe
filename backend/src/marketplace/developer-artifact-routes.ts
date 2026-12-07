@@ -35,6 +35,9 @@ export interface ArtifactQuarantineBucket {
     etag: string;
     customMetadata?: Record<string, string>;
   } | null>;
+  get(key: string, options: { range: { offset: number; length: number } }): Promise<{
+    arrayBuffer(): Promise<ArrayBuffer>;
+  } | null>;
   delete(key: string): Promise<void>;
 }
 
@@ -346,6 +349,20 @@ export function createDeveloperArtifactRoutes(dependencies: DeveloperArtifactRou
           uploadId, actorCanonicalUserId: currentActor.canonicalUserId, reasonCode: "OBJECT_METADATA_MISMATCH"
         }).catch(() => undefined);
         return respond(context, { error: { code: "UPLOAD_OBJECT_MISMATCH", message: "The completed object did not match the immutable upload session." } }, 409);
+      }
+      // APK is a ZIP-based package. Check only the bounded file signature here;
+      // archive traversal, decompression limits and malware analysis belong to the
+      // independent scanner, never to the publisher-facing Worker.
+      const headerObject = await bucket.get(session.objectKey, { range: { offset: 0, length: 4 } });
+      const header = headerObject ? new Uint8Array(await headerObject.arrayBuffer()) : new Uint8Array();
+      const isZipLocalFileHeader = header.length === 4 &&
+        header[0] === 0x50 && header[1] === 0x4b && header[2] === 0x03 && header[3] === 0x04;
+      if (!isZipLocalFileHeader) {
+        await bucket.delete(session.objectKey).catch(() => undefined);
+        await dependencies.artifacts.rejectUpload({
+          uploadId, actorCanonicalUserId: currentActor.canonicalUserId, reasonCode: "APK_MAGIC_BYTES_INVALID"
+        }).catch(() => undefined);
+        return respond(context, { error: { code: "APK_SIGNATURE_INVALID", message: "The uploaded file is not a valid ZIP-based APK package." } }, 415);
       }
       const data = await dependencies.artifacts.completeUpload({
         uploadId, actorCanonicalUserId: currentActor.canonicalUserId,

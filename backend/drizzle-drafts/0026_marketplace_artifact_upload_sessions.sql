@@ -4,11 +4,8 @@
 
 -- Android package identity is part of the private artifact intake contract.
 -- The preceding marketplace foundation migration does not define this column.
-ALTER TABLE marketplace.app_versions
-  ADD COLUMN package_identifier varchar(255);
-ALTER TABLE marketplace.app_versions
-  ADD CONSTRAINT app_versions_package_identifier_check
-  CHECK (package_identifier IS NULL OR package_identifier ~ '^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+
+ALTER TABLE marketplace.app_versions ADD COLUMN package_identifier varchar(255);
+ALTER TABLE marketplace.app_versions ADD CONSTRAINT app_versions_package_identifier_check CHECK (package_identifier IS NULL OR package_identifier ~ '^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$');
 
 CREATE TABLE marketplace.storage_object_versions (
   id uuid PRIMARY KEY,

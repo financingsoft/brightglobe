@@ -217,6 +217,7 @@ export const appVersions = marketplace.table("app_versions", {
   platform: varchar("platform", { length: 24 }).notNull(),
   versionName: varchar("version_name", { length: 80 }).notNull(),
   versionCode: varchar("version_code", { length: 80 }),
+  packageIdentifier: varchar("package_identifier", { length: 255 }),
   releaseNotes: text("release_notes"),
   status: varchar("status", { length: 20 }).notNull().default("draft"),
   createdByCanonicalUserId: uuid("created_by_canonical_user_id").notNull().references(() => canonicalUsers.id, { onDelete: "restrict" }),
@@ -228,6 +229,120 @@ export const appVersions = marketplace.table("app_versions", {
   index("app_versions_app_platform_status_idx").on(t.appId, t.platform, t.status),
   check("app_versions_platform_check", sql.raw("platform IN ('android','ios','web','windows','macos','linux')")),
   check("app_versions_status_check", sql.raw("status IN ('draft','submitted','scanning','approved','rejected','withdrawn')"))
+]);
+
+export const storageObjectVersions = marketplace.table("storage_object_versions", {
+  id: uuid("id").primaryKey(),
+  storageProvider: varchar("storage_provider", { length: 16 }).notNull().default("r2"),
+  bucketName: varchar("bucket_name", { length: 128 }).notNull(),
+  objectKey: text("object_key").notNull(),
+  expectedSizeBytes: bigint("expected_size_bytes", { mode: "number" }).notNull(),
+  sizeBytes: bigint("size_bytes", { mode: "number" }),
+  contentType: varchar("content_type", { length: 120 }).notNull(),
+  objectEtag: varchar("object_etag", { length: 255 }),
+  sha256: varchar("sha256", { length: 64 }),
+  status: varchar("status", { length: 24 }).notNull().default("uploading"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  verifiedAt: timestamp("verified_at", { withTimezone: true })
+}, (t) => [
+  uniqueIndex("storage_object_versions_bucket_key_uidx").on(t.bucketName, t.objectKey),
+  index("storage_object_versions_status_idx").on(t.status, t.createdAt),
+  check("storage_object_versions_provider_check", sql.raw("storage_provider = 'r2'")),
+  check("storage_object_versions_bucket_check", sql.raw("length(btrim(bucket_name)) BETWEEN 3 AND 128")),
+  check("storage_object_versions_key_check", sql.raw("object_key LIKE 'quarantine/%' OR object_key LIKE 'approved/%'")),
+  check("storage_object_versions_expected_size_check", sql.raw("expected_size_bytes BETWEEN 1 AND 2147483648")),
+  check("storage_object_versions_size_check", sql.raw("size_bytes IS NULL OR size_bytes = expected_size_bytes")),
+  check("storage_object_versions_content_type_check", sql.raw("content_type = 'application/vnd.android.package-archive'")),
+  check("storage_object_versions_etag_check", sql.raw("object_etag IS NULL OR length(btrim(object_etag)) BETWEEN 1 AND 255")),
+  check("storage_object_versions_sha_check", sql.raw("sha256 IS NULL OR (length(sha256) = 64 AND sha256 !~ '[^a-f0-9]')")),
+  check("storage_object_versions_status_check", sql.raw("status IN ('uploading','quarantined','approved','rejected','aborted','expired','deleted')")),
+  check("storage_object_versions_verified_check", sql.raw("(status = 'approved' AND size_bytes = expected_size_bytes AND object_etag IS NOT NULL AND sha256 IS NOT NULL AND verified_at IS NOT NULL) OR (status <> 'approved' AND verified_at IS NULL)"))
+]);
+
+export const appArtifactUploadSessions = marketplace.table("app_artifact_upload_sessions", {
+  id: uuid("id").primaryKey(),
+  appVersionId: uuid("app_version_id").notNull().references(() => appVersions.id, { onDelete: "restrict" }),
+  developerId: uuid("developer_id").notNull().references(() => developers.id, { onDelete: "restrict" }),
+  uploadedByCanonicalUserId: uuid("uploaded_by_canonical_user_id").notNull().references(() => canonicalUsers.id, { onDelete: "restrict" }),
+  idempotencyKey: varchar("idempotency_key", { length: 128 }).notNull(),
+  objectKey: text("object_key").notNull(),
+  r2UploadId: text("r2_upload_id").notNull(),
+  storageObjectVersionId: uuid("storage_object_version_id").notNull().references(() => storageObjectVersions.id, { onDelete: "restrict" }),
+  originalFileName: varchar("original_file_name", { length: 255 }).notNull(),
+  declaredMime: varchar("declared_mime", { length: 120 }).notNull(),
+  expectedSizeBytes: bigint("expected_size_bytes", { mode: "number" }).notNull(),
+  claimedSha256: varchar("claimed_sha256", { length: 64 }),
+  partSizeBytes: integer("part_size_bytes").notNull(),
+  expectedPartCount: integer("expected_part_count").notNull(),
+  status: varchar("status", { length: 24 }).notNull().default("uploading"),
+  objectEtag: varchar("object_etag", { length: 255 }),
+  uploadedSizeBytes: bigint("uploaded_size_bytes", { mode: "number" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
+}, (t) => [
+  uniqueIndex("app_artifact_upload_sessions_object_key_uidx").on(t.objectKey),
+  uniqueIndex("app_artifact_upload_sessions_idempotency_uidx").on(t.developerId, t.appVersionId, t.uploadedByCanonicalUserId, t.idempotencyKey),
+  uniqueIndex("app_artifact_upload_sessions_object_version_uidx").on(t.storageObjectVersionId),
+  index("app_artifact_upload_sessions_version_status_idx").on(t.appVersionId, t.status, t.createdAt),
+  index("app_artifact_upload_sessions_uploader_status_idx").on(t.uploadedByCanonicalUserId, t.status, t.expiresAt),
+  check("app_artifact_upload_sessions_mime_check", sql.raw("declared_mime = 'application/vnd.android.package-archive'")),
+  check("app_artifact_upload_sessions_idempotency_check", sql.raw("length(btrim(idempotency_key)) BETWEEN 16 AND 128")),
+  check("app_artifact_upload_sessions_object_key_check", sql.raw("object_key LIKE 'quarantine/%'")),
+  check("app_artifact_upload_sessions_size_check", sql.raw("expected_size_bytes BETWEEN 1 AND 2147483648")),
+  check("app_artifact_upload_sessions_hash_check", sql.raw("claimed_sha256 IS NULL OR (length(claimed_sha256) = 64 AND claimed_sha256 !~ '[^a-f0-9]')")),
+  check("app_artifact_upload_sessions_part_size_check", sql.raw("part_size_bytes = 8388608")),
+  check("app_artifact_upload_sessions_part_count_check", sql.raw("expected_part_count = ceil(expected_size_bytes::numeric / part_size_bytes)::integer AND expected_part_count BETWEEN 1 AND 256")),
+  check("app_artifact_upload_sessions_status_check", sql.raw("status IN ('uploading','uploaded_quarantined','aborted','expired','rejected')")),
+  check("app_artifact_upload_sessions_completion_check", sql.raw("(status = 'uploaded_quarantined' AND object_etag IS NOT NULL AND uploaded_size_bytes = expected_size_bytes AND completed_at IS NOT NULL) OR (status <> 'uploaded_quarantined' AND completed_at IS NULL)"))
+]);
+
+
+export const appArtifactUploadParts = marketplace.table("app_artifact_upload_parts", {
+  uploadSessionId: uuid("upload_session_id").notNull().references(() => appArtifactUploadSessions.id, { onDelete: "restrict" }),
+  partNumber: integer("part_number").notNull(),
+  uploadedByCanonicalUserId: uuid("uploaded_by_canonical_user_id").notNull().references(() => canonicalUsers.id, { onDelete: "restrict" }),
+  etag: varchar("etag", { length: 255 }).notNull(),
+  sizeBytes: integer("size_bytes").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
+}, (t) => [
+  primaryKey({ columns: [t.uploadSessionId, t.partNumber], name: "app_artifact_upload_parts_pk" }),
+  index("app_artifact_upload_parts_uploader_idx").on(t.uploadedByCanonicalUserId, t.createdAt),
+  check("app_artifact_upload_parts_number_check", sql.raw("part_number BETWEEN 1 AND 256")),
+  check("app_artifact_upload_parts_etag_check", sql.raw("length(btrim(etag)) BETWEEN 1 AND 255")),
+  check("app_artifact_upload_parts_size_check", sql.raw("size_bytes BETWEEN 1 AND 8388608"))
+]);
+
+
+export const appArtifactScanRuns = marketplace.table("app_artifact_scan_runs", {
+  id: uuid("id").primaryKey(),
+  uploadSessionId: uuid("upload_session_id").notNull().references(() => appArtifactUploadSessions.id, { onDelete: "restrict" }),
+  appVersionId: uuid("app_version_id").notNull().references(() => appVersions.id, { onDelete: "restrict" }),
+  quarantineStorageObjectVersionId: uuid("quarantine_storage_object_version_id").notNull().references(() => storageObjectVersions.id, { onDelete: "restrict" }),
+  objectEtag: varchar("object_etag", { length: 255 }).notNull(),
+  scannerEngine: varchar("scanner_engine", { length: 32 }).notNull(),
+  scannerVersion: varchar("scanner_version", { length: 64 }).notNull(),
+  signatureDatabaseVersion: varchar("signature_database_version", { length: 64 }).notNull(),
+  sha256: varchar("sha256", { length: 64 }).notNull(),
+  verdict: varchar("verdict", { length: 16 }).notNull(),
+  packageIdentifier: varchar("package_identifier", { length: 255 }),
+  versionName: varchar("version_name", { length: 80 }),
+  versionCode: varchar("version_code", { length: 80 }),
+  signerFingerprint: varchar("signer_fingerprint", { length: 64 }),
+  findings: jsonb("findings").notNull().default(sql.raw("'[]'::jsonb")),
+  scanDurationMs: integer("scan_duration_ms").notNull(),
+  startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+  completedAt: timestamp("completed_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
+}, (t) => [
+  uniqueIndex("app_artifact_scan_runs_idempotency_uidx").on(t.uploadSessionId, t.objectEtag, t.scannerEngine, t.scannerVersion, t.signatureDatabaseVersion),
+  index("app_artifact_scan_runs_verdict_idx").on(t.verdict, t.completedAt),
+  check("app_artifact_scan_runs_sha_check", sql.raw("length(sha256) = 64 AND sha256 !~ '[^a-f0-9]'")),
+  check("app_artifact_scan_runs_verdict_check", sql.raw("verdict IN ('clean','suspicious','malicious','error')")),
+  check("app_artifact_scan_runs_duration_check", sql.raw("scan_duration_ms >= 0"))
 ]);
 
 export const appArtifacts = marketplace.table("app_artifacts", {
@@ -495,6 +610,10 @@ export const marketplaceSchema = {
   appListingRevisionMedia,
   appListingPlatformTargets,
   appVersions,
+  storageObjectVersions,
+  appArtifactUploadSessions,
+  appArtifactUploadParts,
+  appArtifactScanRuns,
   appArtifacts,
   distributionSources,
   reviews,

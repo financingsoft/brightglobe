@@ -395,3 +395,10 @@ This baseline does not authorize Neon migrations, cloud provisioning, Worker dep
 ## 9. Source inspection gap evidence
 
 The inspected source mapping and concrete gaps are tracked in `docs/contracts/GLOBE_PLAY_V1_CANONICAL_FIELD_SOURCE_MAP.md`. This snapshot explicitly marks partial and unverified source status, separating code presence from end-to-end completion. The next implementation stage must close the hard gaps listed there and produce cross-layer evidence. It is not an accepted field-complete state.
+
+
+## Revision 1.2 — Final completeness addendum (2026-12-07)
+
+The final cross-contract completeness pass is recorded in `docs/contracts/GLOBE_PLAY_V1_FINAL_CONTRACT_COMPLETENESS_ADDENDUM.md`. It maps the previously proposed capability groups to existing authoritative contracts and adds only residual clarifications: scoped Developer API/webhook security (P1), evidence-based publisher/app trust semantics (V1 baseline; advanced scoring deferred), privacy-gated app quality telemetry (P1), a binding V1 platform/artifact matrix, and support/service-communication requirements.
+
+This revision does not create a competing delivery schedule, duplicate G-01–G-40, or change V1 scope. The 12-round sequence, priority classification, exclusions and Definition of Done above remain authoritative. Contract closeout is not implementation completion; all source, automated-test, Staging and owner-acceptance evidence remains separately required. No migration, provisioning, deployment, external integration, signing, store submission, Production action or PR merge is authorized.

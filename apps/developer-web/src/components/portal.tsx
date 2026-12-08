@@ -925,6 +925,7 @@ export function EditAppForm({ developerId, appId }: { developerId: string; appId
 
   const revision = app?.localizations.find((item) => item.locale === selectedLocale);
   const editable = app?.status === "draft" && revision?.status === "draft";
+  const canUploadListingMedia = app?.status === "draft";
   return <PortalShell><main className="container narrow">
     <div className="breadcrumb"><Link href={"/organizations/" + developerId}>{tx(locale, "Organization", "组织")}</Link><span>/</span><span>{tx(locale, "App details", "应用详情")}</span></div>
     {loading ? <div className="card muted">{tx(locale, "Loading app…", "正在加载应用…")}</div> : !session ? <div className="card"><p>{tx(locale, "Sign in to manage this app.", "登录后才能管理此应用。")}</p><Link className="btn" href="/login">{tx(locale, "Sign in", "登录")}</Link></div> : error && !app ? <div className="error" role="alert">{error}</div> : app ? <>
@@ -954,13 +955,13 @@ export function EditAppForm({ developerId, appId }: { developerId: string; appId
         <div><div className="eyebrow">Listing media</div><h2>{tx(locale, "Icons, screenshots & video", "图标、截图与视频")}</h2><p className="muted">{tx(locale, "Upload listing assets to private quarantine using resumable 8 MiB parts. Files remain unavailable until trusted byte validation and security scanning are completed.", "使用可续传的 8 MiB 分片将资料素材上传到私有隔离区。完成可信字节验证和安全扫描前，文件不会开放使用。")}</p></div>
         <div className="form-row">
           <div className="field"><label htmlFor="listing-media-file">{tx(locale, "Image or video (max 500 MiB)", "图片或视频（最大 500 MiB）")}</label><input id="listing-media-file" type="file" accept="image/jpeg,image/png,image/webp,image/avif,video/mp4,video/webm" onChange={(event) => setListingMediaFile(event.target.files?.[0] ?? null)} /></div>
-          <div className="field" style={{ alignContent: "end" }}><button type="button" className="btn" disabled={busy || !listingMediaFile} onClick={() => listingMediaFile && void uploadListingMedia(listingMediaFile)}>{busy ? tx(locale, "Uploading…", "正在上传…") : tx(locale, "Upload media to quarantine", "上传媒体至隔离区")}</button></div>
+          <div className="field" style={{ alignContent: "end" }}><button type="button" className="btn" disabled={busy || !canUploadListingMedia || !listingMediaFile} onClick={() => listingMediaFile && void uploadListingMedia(listingMediaFile)}>{busy ? tx(locale, "Uploading…", "正在上传…") : tx(locale, "Upload media to quarantine", "上传媒体至隔离区")}</button></div>
         </div>
         {listingMediaProgress ? <p className="muted" role="status">{listingMediaProgress}</p> : null}
         {listingMediaUploads.length ? <div className="list">
           {listingMediaUploads.map((item) => <div className="list-item" key={item.id}>
             <div><div className="item-title">{item.declaredMime ?? "Listing media"}</div><div className="item-meta">{(item.expectedSizeBytes / 1024 / 1024).toFixed(1)} MiB · {new Date(item.createdAt ?? item.expiresAt).toLocaleString()}</div><div className="item-meta">{tx(locale, "Scan:", "扫描：")} {item.scanStatus ?? (item.status === "uploaded_quarantined" ? "pending" : "not started")} · {tx(locale, "Attachable:", "可关联：")} {item.attachable ? tx(locale, "Yes", "是") : tx(locale, "No", "否")}</div></div>
-            <div className="inline-actions"><span className="pill gray">{item.status}</span>{item.status === "uploading" && listingMediaFile ? <button type="button" className="btn secondary small" disabled={busy} onClick={() => void uploadListingMedia(listingMediaFile, item.id)}>{tx(locale, "Resume", "继续上传")}</button> : null}{item.status === "uploading" ? <button type="button" className="btn danger small" disabled={busy} onClick={() => void abortListingMediaUpload(item.id)}>{tx(locale, "Abort", "中止")}</button> : null}</div>
+            <div className="inline-actions"><span className="pill gray">{item.status}</span>{item.status === "uploading" && listingMediaFile ? <button type="button" className="btn secondary small" disabled={busy || !canUploadListingMedia} onClick={() => void uploadListingMedia(listingMediaFile, item.id)}>{tx(locale, "Resume", "继续上传")}</button> : null}{item.status === "uploading" ? <button type="button" className="btn danger small" disabled={busy || !canUploadListingMedia} onClick={() => void abortListingMediaUpload(item.id)}>{tx(locale, "Abort", "中止")}</button> : null}</div>
           </div>)}
         </div> : <div className="empty">{tx(locale, "No listing media uploads yet.", "还没有上传资料媒体。")}</div>}
         <p className="security-note">{tx(locale, "Quarantined media is not attached to a listing revision, not publicly accessible and not submission-ready. Clean scan evidence and media-slot validation are separate required gates.", "隔离中的媒体不会关联到资料版本，不会公开访问，也不能用于提交。可信扫描证据和媒体槽位验证仍是独立的必需关卡。")}</p>

@@ -749,6 +749,8 @@ export const marketplaceSchema = {
   apps,
   appListingRevisions,
   appListingSubmissions,
+  appListingReviewAssignments,
+  appListingReviewEvents,
   appListingSubmissionRevisions,
   appListingRevisionCategories,
   appListingRevisionMedia,

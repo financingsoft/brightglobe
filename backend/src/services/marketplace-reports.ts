@@ -296,7 +296,7 @@ export async function claimMarketplaceListingReport(
   validateStaffInput(input.reportId, input.staffPrincipalId, now);
   return db.transaction(async (tx) => {
     const [report] = await tx.select().from(appListingReports).where(eq(appListingReports.id, input.reportId))
-      .for("update").limit(1);
+      .limit(1).for("update");
     if (!report) throw new MarketplaceReportError("NOT_FOUND", "The report was not found.");
     if (report.status !== "open") throw new MarketplaceReportError("ALREADY_ASSIGNED", "The report is no longer available to claim.");
     await tx.update(appListingReports).set({
@@ -333,7 +333,7 @@ export async function recordMarketplaceListingReportFinding(
   const evidence = validateEvidence(input.evidence);
   return db.transaction(async (tx) => {
     const [report] = await tx.select().from(appListingReports).where(eq(appListingReports.id, input.reportId))
-      .for("update").limit(1);
+      .limit(1).for("update");
     if (!report) throw new MarketplaceReportError("NOT_FOUND", "The report was not found.");
     const replay = await replayStaffEvent(tx, report.id, input.staffPrincipalId, decision.idempotencyKey, "finding", decision.reasonCode, decision.note);
     if (replay) return { reportId: report.id, eventId: replay.id, replayed: true };
@@ -362,7 +362,7 @@ export async function dismissMarketplaceListingReport(
   const decision = validateDecisionInput(input.idempotencyKey, input.reasonCode, input.note);
   return db.transaction(async (tx) => {
     const [report] = await tx.select().from(appListingReports).where(eq(appListingReports.id, input.reportId))
-      .for("update").limit(1);
+      .limit(1).for("update");
     if (!report) throw new MarketplaceReportError("NOT_FOUND", "The report was not found.");
     const replay = await replayStaffEvent(tx, report.id, input.staffPrincipalId, decision.idempotencyKey, "dismissed", decision.reasonCode, decision.note);
     if (replay) return { reportId: report.id, status: "dismissed" as const, replayed: true };
@@ -395,7 +395,7 @@ export async function executeMarketplaceListingTakedown(
   const decision = validateDecisionInput(input.idempotencyKey, input.reasonCode, input.note);
   return db.transaction(async (tx) => {
     const [report] = await tx.select().from(appListingReports).where(eq(appListingReports.id, input.reportId))
-      .for("update").limit(1);
+      .limit(1).for("update");
     if (!report) throw new MarketplaceReportError("NOT_FOUND", "The report was not found.");
     const replay = await replayStaffEvent(tx, report.id, input.staffPrincipalId, decision.idempotencyKey, "takedown", decision.reasonCode, decision.note);
     if (replay) return { reportId: report.id, status: "actioned" as const, replayed: true };
@@ -403,7 +403,7 @@ export async function executeMarketplaceListingTakedown(
     if (!report.assignedToStaffPrincipalId || report.assignedToStaffPrincipalId === input.staffPrincipalId) {
       throw new MarketplaceReportError("FOUR_EYES_REQUIRED", "The takedown approver must differ from the assigned report reviewer.");
     }
-    const [app] = await tx.select().from(apps).where(eq(apps.id, report.appId)).for("update").limit(1);
+    const [app] = await tx.select().from(apps).where(eq(apps.id, report.appId)).limit(1).for("update");
     if (!app || app.status !== "published" || app.takedownReportId !== null) {
       throw new MarketplaceReportError("INVALID_STATE", "The app is not in a state that permits this takedown.");
     }
@@ -447,7 +447,7 @@ export async function restoreMarketplaceListingTakedown(
   const decision = validateDecisionInput(input.idempotencyKey, input.reasonCode, input.note);
   return db.transaction(async (tx) => {
     const [report] = await tx.select().from(appListingReports).where(eq(appListingReports.id, input.reportId))
-      .for("update").limit(1);
+      .limit(1).for("update");
     if (!report) throw new MarketplaceReportError("NOT_FOUND", "The report was not found.");
     const replay = await replayStaffEvent(tx, report.id, input.staffPrincipalId, decision.idempotencyKey, "restored", decision.reasonCode, decision.note);
     if (replay) return { reportId: report.id, status: "restored" as const, replayed: true };
@@ -455,7 +455,7 @@ export async function restoreMarketplaceListingTakedown(
         report.assignedToStaffPrincipalId === input.staffPrincipalId) {
       throw new MarketplaceReportError("FOUR_EYES_REQUIRED", "Restoration requires a distinct approver from the original report reviewer.");
     }
-    const [app] = await tx.select().from(apps).where(eq(apps.id, report.appId)).for("update").limit(1);
+    const [app] = await tx.select().from(apps).where(eq(apps.id, report.appId)).limit(1).for("update");
     if (!app || app.status !== "suspended" || app.takedownReportId !== report.id) {
       throw new MarketplaceReportError("INVALID_STATE", "The app is not suspended by this report.");
     }

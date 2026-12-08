@@ -151,8 +151,17 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'invalid listing report state transition' USING ERRCODE = '23514';
   END IF;
-  IF NEW.status = 'in_review' AND NEW.assigned_to_staff_principal_id IS NULL THEN
-    RAISE EXCEPTION 'a report in review must have an assigned staff principal' USING ERRCODE = '23514';
+  IF NEW.assigned_to_staff_principal_id IS DISTINCT FROM OLD.assigned_to_staff_principal_id
+     AND NOT (OLD.status = 'open' AND NEW.status = 'in_review' AND NEW.assigned_to_staff_principal_id IS NOT NULL) THEN
+    RAISE EXCEPTION 'report assignment can only be set during the initial claim transition' USING ERRCODE = '23514';
+  END IF;
+  IF NEW.status = 'in_review' AND (
+       NEW.assigned_to_staff_principal_id IS NULL OR NOT EXISTS (
+         SELECT 1 FROM public.staff_principals sp
+         WHERE sp.id = NEW.assigned_to_staff_principal_id AND sp.status = 'active'
+       )
+     ) THEN
+    RAISE EXCEPTION 'a report in review must have an active assigned staff principal' USING ERRCODE = '23514';
   END IF;
   IF NEW.status = 'actioned' AND
      (NEW.takedown_at IS NULL OR NEW.takedown_by_staff_principal_id IS NULL OR NEW.resolved_by_staff_principal_id IS NULL

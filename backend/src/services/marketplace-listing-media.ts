@@ -141,13 +141,31 @@ export async function listMarketplaceListingMediaUploadSessions(db: Database, in
     expectedPartCount: listingMediaUploadSessions.expectedPartCount, partSizeBytes: listingMediaUploadSessions.partSizeBytes,
     expiresAt: listingMediaUploadSessions.expiresAt, completedAt: listingMediaUploadSessions.completedAt,
     declaredMime: listingMediaObjectVersions.declaredMime, objectKey: listingMediaObjectVersions.objectKey,
-    createdAt: listingMediaUploadSessions.createdAt
+    objectStatus: listingMediaObjectVersions.status, detectedMime: listingMediaObjectVersions.detectedMime,
+    sha256: listingMediaObjectVersions.sha256, createdAt: listingMediaUploadSessions.createdAt
   }).from(listingMediaUploadSessions).innerJoin(listingMediaObjectVersions, eq(listingMediaUploadSessions.objectVersionId, listingMediaObjectVersions.id))
     .where(and(eq(listingMediaUploadSessions.developerId, input.developerId),
       eq(listingMediaUploadSessions.uploadedByCanonicalUserId, input.actorCanonicalUserId),
       like(listingMediaObjectVersions.objectKey, appObjectPrefix(input.developerId, input.appId) + "%")))
     .orderBy(desc(listingMediaUploadSessions.createdAt)).limit(100);
-  return rows.map(({ objectKey: _objectKey, ...row }) => row);
+  const objectIds = rows.map((row) => row.objectVersionId);
+  const evidence = objectIds.length ? await db.select({
+    objectVersionId: listingMediaScanEvidence.objectVersionId,
+    objectSha256: listingMediaScanEvidence.objectSha256,
+    detectedMime: listingMediaScanEvidence.detectedMime
+  }).from(listingMediaScanEvidence).where(and(
+    inArray(listingMediaScanEvidence.objectVersionId, objectIds),
+    eq(listingMediaScanEvidence.scanStatus, "clean"),
+    gt(listingMediaScanEvidence.validUntil, new Date())
+  )).orderBy(desc(listingMediaScanEvidence.scannedAt)) : [];
+  return rows.map(({ objectKey: _objectKey, sha256, ...row }) => {
+    const hasEvidence = evidence.some((item) => item.objectVersionId === row.objectVersionId &&
+      item.objectSha256 === sha256 && item.detectedMime === row.detectedMime);
+    return {
+      ...row, scanStatus: hasEvidence ? "clean" : row.objectStatus === "rejected" ? "rejected" : "pending",
+      attachable: row.objectStatus === "clean" && hasEvidence
+    };
+  });
 }
 
 export async function getMarketplaceListingMediaUploadSession(db: Database, input: {

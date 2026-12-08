@@ -4,7 +4,10 @@ import {
   appListingReportEvents,
   appListingReports,
   appListingRevisions,
+  appListingRevisionCategories,
   apps,
+  categories,
+  developers,
   domainOutbox
 } from "../db/marketplace-schema.js";
 import { canonicalUsers, staffAuditEvents } from "../db/schema.js";
@@ -407,6 +410,31 @@ export async function executeMarketplaceListingTakedown(
     if (!app || app.status !== "published" || app.takedownReportId !== null) {
       throw new MarketplaceReportError("INVALID_STATE", "The app is not in a state that permits this takedown.");
     }
+    const [publisher] = await tx.select({ slug: developers.slug }).from(developers)
+      .where(eq(developers.id, app.developerId)).limit(1);
+    const publishedRevisions = await tx.select({
+      id: appListingRevisions.id,
+      contentLocale: appListingRevisions.contentLocale
+    }).from(appListingRevisions).where(and(
+      eq(appListingRevisions.appId, app.id),
+      eq(appListingRevisions.status, "published")
+    ));
+    if (!publisher || publishedRevisions.length === 0) {
+      throw new MarketplaceReportError("INVALID_STATE", "The published listing projection identity is incomplete.");
+    }
+    const categoryRows = await tx.select({ slug: categories.slug })
+      .from(appListingRevisionCategories)
+      .innerJoin(categories, eq(appListingRevisionCategories.categoryId, categories.id))
+      .where(inArray(appListingRevisionCategories.revisionId, publishedRevisions.map((revision) => revision.id)));
+    const locale = publishedRevisions[0]!.contentLocale;
+    const invalidationTags = [...new Set([
+      "app:" + app.slug,
+      "app:" + app.slug + ":reviews",
+      "app:" + app.slug + ":rating",
+      ...publishedRevisions.map((revision) => "locale:" + revision.contentLocale),
+      "developer:" + publisher.slug,
+      ...categoryRows.map((category) => "category:" + category.slug)
+    ])];
     await tx.update(appListingReports).set({
       status: "actioned", decisionCode: decision.reasonCode, decisionNote: decision.note,
       resolvedByStaffPrincipalId: input.staffPrincipalId, resolvedAt: now,
@@ -420,8 +448,8 @@ export async function executeMarketplaceListingTakedown(
     await tx.insert(domainOutbox).values({
       eventId, eventType: "app.projection.delete.v1", schemaVersion: 1,
       aggregateType: "app", aggregateId: app.id, aggregateVersion: nextVersion,
-      payload: { appId: app.id, slug: app.slug, reportId: report.id, reasonCode: decision.reasonCode, action: "takedown" },
-      invalidationTags: ["app:" + app.slug, "developer", "category", "locale"],
+      payload: { slug: app.slug, locale },
+      invalidationTags,
       occurredAt: now, availableAt: now, createdAt: now
     });
     await tx.insert(appListingReportEvents).values({

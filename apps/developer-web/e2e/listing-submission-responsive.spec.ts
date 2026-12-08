@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 const developerId = "11111111-1111-4111-8111-111111111111";
 const appId = "22222222-2222-4222-8222-222222222222";
@@ -53,8 +53,8 @@ function appDetail(submitted: boolean) {
   };
 }
 
-async function mockSession(page: Parameters<typeof test>[0] extends never ? never : any) {
-  await page.route("**/staging/api/auth/get-session**", async (route: any) => {
+async function mockSession(page: Page) {
+  await page.route("**/staging/api/auth/get-session**", async (route) => {
     await route.fulfill({
       status: 200,
       contentType: "application/json",

@@ -551,8 +551,12 @@ export async function getMarketplaceApp(db: Database, input: { developerId: stri
     db.select({ revisionId: appListingRevisionCategories.revisionId, id: categories.id, slug: categories.slug })
       .from(appListingRevisionCategories).innerJoin(categories, eq(appListingRevisionCategories.categoryId, categories.id))
       .where(inArray(appListingRevisionCategories.revisionId, revisionIds)),
-    db.select({ revisionId: appListingPlatformTargets.revisionId, platform: appListingPlatformTargets.platform })
-      .from(appListingPlatformTargets).where(inArray(appListingPlatformTargets.revisionId, revisionIds))
+    db.select({
+      revisionId: appListingPlatformTargets.revisionId, platform: appListingPlatformTargets.platform,
+      architecture: appListingPlatformTargets.architecture, minimumOsVersion: appListingPlatformTargets.minimumOsVersion,
+      maximumOsVersion: appListingPlatformTargets.maximumOsVersion, deviceFamilies: appListingPlatformTargets.deviceFamilies,
+      availabilityStatus: appListingPlatformTargets.availabilityStatus, regionAllowlist: appListingPlatformTargets.regionAllowlist
+    }).from(appListingPlatformTargets).where(inArray(appListingPlatformTargets.revisionId, revisionIds))
   ]) : [[], []];
   const localizations = revisions.map((revision) => ({
     id: revision.id, revisionNumber: revision.revisionNumber, locale: revision.contentLocale,
@@ -561,7 +565,12 @@ export async function getMarketplaceApp(db: Database, input: { developerId: stri
     supportUrl: revision.supportUrl, contentRating: revision.contentRating,
     privacyDisclosure: revision.privacyDisclosure, rightsConfirmed: revision.rightsConfirmed, status: revision.status,
     categories: categoryRows.filter((row) => row.revisionId === revision.id).map(({ id, slug }) => ({ id, slug })),
-    platforms: platformRows.filter((row) => row.revisionId === revision.id).map((row) => row.platform)
+    platforms: platformRows.filter((row) => row.revisionId === revision.id).map((row) => row.platform),
+    platformTargets: platformRows.filter((row) => row.revisionId === revision.id).map((row) => ({
+      platform: row.platform, architecture: row.architecture, minimumOsVersion: row.minimumOsVersion,
+      maximumOsVersion: row.maximumOsVersion, deviceFamilies: row.deviceFamilies,
+      availabilityStatus: row.availabilityStatus, regionAllowlist: row.regionAllowlist ?? []
+    }))
   }));
   return { ...app, localizations };
 }
@@ -616,7 +625,7 @@ export async function updateMarketplaceAppDraft(db: Database, input: {
     const metadata = {
       ...listing,
       categoryIds: [...(categoryIds ?? existingCategories.map((row) => row.categoryId))].sort(),
-      platforms: [...(input.platforms ?? existingPlatforms.map((row) => row.platform as AppPlatform))].sort()
+      platforms: [...(input.platformTargets?.map((target) => target.platform) ?? input.platforms ?? existingPlatforms.map((row) => row.platform as AppPlatform))].sort()
     };
     await tx.update(appListingRevisions).set({
       name: listing.name, tagline: listing.tagline, description: listing.description,

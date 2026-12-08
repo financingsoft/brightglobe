@@ -67,9 +67,13 @@ function validateCopyrightNotice(value: unknown): CopyrightNoticeInput {
   if (notice.goodFaithStatement !== true || notice.accuracyStatement !== true || notice.authorityStatement !== true) {
     throw new MarketplaceReportError("INVALID_INPUT", "Copyright notices require the good-faith, accuracy and authority declarations.");
   }
+  const claimantEmail = normalizedText(notice.claimantEmail, 5, 320);
+  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(claimantEmail)) {
+    throw new MarketplaceReportError("INVALID_INPUT", "A valid claimant contact email is required.");
+  }
   return {
     claimantName: normalizedText(notice.claimantName, 2, 200),
-    claimantEmail: normalizedText(notice.claimantEmail, 5, 320),
+    claimantEmail,
     claimantPhone: normalizedText(notice.claimantPhone, 5, 40),
     claimantAddress: normalizedText(notice.claimantAddress, 5, 2000),
     copyrightedWork: normalizedText(notice.copyrightedWork, 10, 4000),

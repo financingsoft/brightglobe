@@ -834,7 +834,8 @@ export const marketplaceSchema = {
   domainOutbox,
   projectionEventReceipts,
   projectionAggregateWatermarks
-};")),
+};
+")),
   check("app_listing_appeal_events_note_check", sql.raw("note IS NULL OR length(note) <= 10000")),
   check("app_listing_appeal_events_evidence_check", sql.raw("jsonb_typeof(evidence) = 'object'")),
   check("app_listing_appeal_events_idempotency_check", sql.raw("idempotency_key IS NULL OR length(btrim(idempotency_key)) BETWEEN 16 AND 128"))
@@ -957,7 +958,8 @@ export const marketplaceSchema = {
   domainOutbox,
   projectionEventReceipts,
   projectionAggregateWatermarks
-};")),
+};
+")),
   check("app_listing_reports_details_check", sql.raw("length(btrim(details)) BETWEEN 20 AND 10000")),
   check("app_listing_reports_evidence_check", sql.raw("jsonb_typeof(evidence) = 'object'")),
   check("app_listing_reports_idempotency_check", sql.raw("length(btrim(idempotency_key)) BETWEEN 16 AND 128")),
@@ -1072,7 +1074,8 @@ export const marketplaceSchema = {
   domainOutbox,
   projectionEventReceipts,
   projectionAggregateWatermarks
-};")),
+};
+")),
   check("app_listing_report_events_note_check", sql.raw("note IS NULL OR length(note) <= 10000")),
   check("app_listing_report_events_evidence_check", sql.raw("jsonb_typeof(evidence) = 'object'")),
   check("app_listing_report_events_idempotency_check", sql.raw("idempotency_key IS NULL OR length(btrim(idempotency_key)) BETWEEN 16 AND 128"))

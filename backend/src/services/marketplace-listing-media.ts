@@ -395,10 +395,20 @@ export async function attachMarketplaceListingMedia(db: Database, input: {
       developerId: input.developerId, objectVersionId: input.objectVersionId,
       mediaType: input.mediaType as typeof MEDIA_TYPES[number], now
     });
-    const [duplicate] = await tx.select({ id: appListingRevisionMedia.id }).from(appListingRevisionMedia)
-      .where(and(eq(appListingRevisionMedia.revisionId, input.revisionId),
-        eq(appListingRevisionMedia.objectVersionId, input.objectVersionId))).limit(1);
-    if (duplicate) throw new MarketplaceListingMediaError("CONFLICT", "This media object is already attached to the revision.");
+    const [duplicate] = await tx.select({
+      id: appListingRevisionMedia.id, mediaType: appListingRevisionMedia.mediaType,
+      altText: appListingRevisionMedia.altText, sortOrder: appListingRevisionMedia.sortOrder
+    }).from(appListingRevisionMedia).where(and(
+      eq(appListingRevisionMedia.revisionId, input.revisionId),
+      eq(appListingRevisionMedia.objectVersionId, input.objectVersionId)
+    )).limit(1);
+    if (duplicate) {
+      if (duplicate.mediaType === input.mediaType && duplicate.altText === input.altText.trim()) {
+        return { id: duplicate.id, revisionId: input.revisionId, objectVersionId: input.objectVersionId,
+          mediaType: input.mediaType, altText: duplicate.altText, sortOrder: duplicate.sortOrder, idempotentReplay: true };
+      }
+      throw new MarketplaceListingMediaError("CONFLICT", "This media object is already attached to the revision with different metadata.");
+    }
     const existing = await tx.select({ sortOrder: appListingRevisionMedia.sortOrder })
       .from(appListingRevisionMedia).where(eq(appListingRevisionMedia.revisionId, input.revisionId));
     const sortOrder = existing.reduce((max, row) => Math.max(max, row.sortOrder), -1) + 1;
@@ -412,7 +422,7 @@ export async function attachMarketplaceListingMedia(db: Database, input: {
       action: "listing_media.attached", targetType: "app_listing_revision_media",
       targetId: id, now, metadata: { developerId: input.developerId, appId: input.appId, revisionId: input.revisionId, objectVersionId: input.objectVersionId, mediaType: input.mediaType, sortOrder }
     }));
-    return { id, revisionId: input.revisionId, objectVersionId: input.objectVersionId, mediaType: input.mediaType, altText: input.altText.trim(), sortOrder };
+    return { id, revisionId: input.revisionId, objectVersionId: input.objectVersionId, mediaType: input.mediaType, altText: input.altText.trim(), sortOrder, idempotentReplay: false };
   }).catch(translateDatabaseError);
 }
 
@@ -431,6 +441,9 @@ export async function replaceMarketplaceListingMedia(db: Database, input: {
       eq(appListingRevisionMedia.id, input.mediaId), eq(appListingRevisionMedia.revisionId, input.revisionId)
     )).for("update").limit(1);
     if (!existing) throw new MarketplaceListingMediaError("NOT_FOUND", "The Listing media item was not found.");
+    if (existing.objectVersionId === input.objectVersionId && existing.altText === input.altText.trim()) {
+      return { id: input.mediaId, objectVersionId: input.objectVersionId, altText: existing.altText, idempotentReplay: true };
+    }
     await requireCleanListingMedia(tx, {
       developerId: input.developerId, objectVersionId: input.objectVersionId,
       mediaType: existing.mediaType as typeof MEDIA_TYPES[number], now
@@ -447,7 +460,7 @@ export async function replaceMarketplaceListingMedia(db: Database, input: {
       action: "listing_media.replaced", targetType: "app_listing_revision_media",
       targetId: input.mediaId, now, metadata: { developerId: input.developerId, appId: input.appId, revisionId: input.revisionId, previousObjectVersionId: existing.objectVersionId, objectVersionId: input.objectVersionId }
     }));
-    return { id: input.mediaId, objectVersionId: input.objectVersionId, altText: input.altText.trim() };
+    return { id: input.mediaId, objectVersionId: input.objectVersionId, altText: input.altText.trim(), idempotentReplay: false };
   }).catch(translateDatabaseError);
 }
 
@@ -463,14 +476,14 @@ export async function removeMarketplaceListingMedia(db: Database, input: {
       .from(appListingRevisionMedia).where(and(
         eq(appListingRevisionMedia.id, input.mediaId), eq(appListingRevisionMedia.revisionId, input.revisionId)
       )).for("update").limit(1);
-    if (!existing) throw new MarketplaceListingMediaError("NOT_FOUND", "The Listing media item was not found.");
+    if (!existing) return { id: input.mediaId, removed: true, idempotentReplay: true };
     await tx.delete(appListingRevisionMedia).where(eq(appListingRevisionMedia.id, input.mediaId));
     await tx.insert(auditEvents).values(audit({
       id: createUuidV7(now.getTime()), actorId: input.actorCanonicalUserId,
       action: "listing_media.removed", targetType: "app_listing_revision_media",
       targetId: input.mediaId, now, metadata: { developerId: input.developerId, appId: input.appId, revisionId: input.revisionId, objectVersionId: existing.objectVersionId }
     }));
-    return { id: input.mediaId, removed: true };
+    return { id: input.mediaId, removed: true, idempotentReplay: false };
   }).catch(translateDatabaseError);
 }
 
@@ -486,11 +499,14 @@ export async function reorderMarketplaceListingMedia(db: Database, input: {
   return db.transaction(async (tx) => {
     await requireUploadRole(tx, input.developerId, input.actorCanonicalUserId);
     await requireDraftListingRevision(tx, input, true);
-    const rows = await tx.select({ id: appListingRevisionMedia.id })
+    const rows = await tx.select({ id: appListingRevisionMedia.id, sortOrder: appListingRevisionMedia.sortOrder })
       .from(appListingRevisionMedia).where(eq(appListingRevisionMedia.revisionId, input.revisionId))
-      .for("update");
+      .orderBy(asc(appListingRevisionMedia.sortOrder)).for("update");
     if (rows.length !== input.mediaIds.length || rows.some((row) => !input.mediaIds.includes(row.id))) {
       throw new MarketplaceListingMediaError("CONFLICT", "The order must include every current media item exactly once.");
+    }
+    if (rows.every((row, index) => row.id === input.mediaIds[index])) {
+      return { revisionId: input.revisionId, mediaIds: input.mediaIds, idempotentReplay: true };
     }
     for (const [sortOrder, id] of input.mediaIds.entries()) {
       await tx.update(appListingRevisionMedia).set({ sortOrder })
@@ -501,7 +517,7 @@ export async function reorderMarketplaceListingMedia(db: Database, input: {
       action: "listing_media.reordered", targetType: "app_listing_revision",
       targetId: input.revisionId, now, metadata: { developerId: input.developerId, appId: input.appId, mediaIds: input.mediaIds }
     }));
-    return { revisionId: input.revisionId, mediaIds: input.mediaIds };
+    return { revisionId: input.revisionId, mediaIds: input.mediaIds, idempotentReplay: false };
   }).catch(translateDatabaseError);
 }
 

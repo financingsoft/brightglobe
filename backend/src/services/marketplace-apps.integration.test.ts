@@ -143,6 +143,13 @@ test("Marketplace app draft transactions enforce tenant access, localization and
       mediaType: "icon", altText: "Sample game icon"
     });
     assert.equal(attachedIcon.sortOrder, 0);
+    const attachReplay = await attachMarketplaceListingMedia(db, {
+      developerId: organization.id, appId: created.id, revisionId: enRevision.id,
+      objectVersionId: mediaObjectVersionId, actorCanonicalUserId: ownerId,
+      mediaType: "icon", altText: "Sample game icon"
+    });
+    assert.equal(attachReplay.id, attachedIcon.id);
+    assert.equal(attachReplay.idempotentReplay, true);
     const initialMedia = await listMarketplaceListingRevisionMedia(db, {
       developerId: organization.id, appId: created.id, revisionId: enRevision.id, actorCanonicalUserId: ownerId
     });
@@ -185,15 +192,31 @@ test("Marketplace app draft transactions enforce tenant access, localization and
       developerId: organization.id, appId: created.id, revisionId: enRevision.id, actorCanonicalUserId: ownerId
     });
     assert.equal(reordered[0]?.id, attachedScreenshot.id);
+    const reorderReplay = await reorderMarketplaceListingMedia(db, {
+      developerId: organization.id, appId: created.id, revisionId: enRevision.id,
+      mediaIds: [attachedScreenshot.id, attachedIcon.id], actorCanonicalUserId: ownerId
+    });
+    assert.equal(reorderReplay.idempotentReplay, true);
     await removeMarketplaceListingMedia(db, {
       developerId: organization.id, appId: created.id, revisionId: enRevision.id,
       mediaId: attachedScreenshot.id, actorCanonicalUserId: ownerId
     });
+    const removeReplay = await removeMarketplaceListingMedia(db, {
+      developerId: organization.id, appId: created.id, revisionId: enRevision.id,
+      mediaId: attachedScreenshot.id, actorCanonicalUserId: ownerId
+    });
+    assert.equal(removeReplay.idempotentReplay, true);
     await replaceMarketplaceListingMedia(db, {
       developerId: organization.id, appId: created.id, revisionId: enRevision.id,
       mediaId: attachedIcon.id, objectVersionId: replacementObjectId,
       actorCanonicalUserId: ownerId, altText: "Replacement icon"
     });
+    const replaceReplay = await replaceMarketplaceListingMedia(db, {
+      developerId: organization.id, appId: created.id, revisionId: enRevision.id,
+      mediaId: attachedIcon.id, objectVersionId: replacementObjectId,
+      actorCanonicalUserId: ownerId, altText: "Replacement icon"
+    });
+    assert.equal(replaceReplay.idempotentReplay, true);
     const finalMedia = await listMarketplaceListingRevisionMedia(db, {
       developerId: organization.id, appId: created.id, revisionId: enRevision.id, actorCanonicalUserId: ownerId
     });

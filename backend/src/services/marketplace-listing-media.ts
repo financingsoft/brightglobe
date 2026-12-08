@@ -284,7 +284,12 @@ const MEDIA_TYPES = ["icon", "screenshot", "banner", "video"] as const;
 
 async function requireDraftListingRevision(db: Pick<Database, "select">, input: {
   developerId: string; appId: string; revisionId: string;
-}) {
+}, lock = false) {
+  if (lock) {
+    const [lockedRevision] = await db.select({ id: appListingRevisions.id }).from(appListingRevisions)
+      .where(eq(appListingRevisions.id, input.revisionId)).for("update").limit(1);
+    if (!lockedRevision) throw new MarketplaceListingMediaError("NOT_FOUND", "The draft Listing revision was not found.");
+  }
   const [revision] = await db.select({
     id: appListingRevisions.id, status: appListingRevisions.status,
     appStatus: apps.status, developerStatus: developers.status,
@@ -295,7 +300,7 @@ async function requireDraftListingRevision(db: Pick<Database, "select">, input: 
       eq(appListingRevisions.id, input.revisionId),
       eq(appListingRevisions.appId, input.appId),
       eq(apps.developerId, input.developerId)
-    )).for("update").limit(1);
+    )).limit(1);
   if (!revision) throw new MarketplaceListingMediaError("NOT_FOUND", "The draft Listing revision was not found.");
   if (revision.status !== "draft" || revision.appStatus !== "draft") {
     throw new MarketplaceListingMediaError("CONFLICT", "Listing media can only be changed on a draft revision.");
@@ -381,7 +386,7 @@ export async function attachMarketplaceListingMedia(db: Database, input: {
   }
   return db.transaction(async (tx) => {
     await requireUploadRole(tx, input.developerId, input.actorCanonicalUserId);
-    await requireDraftListingRevision(tx, input);
+    await requireDraftListingRevision(tx, input, true);
     await requireCleanListingMedia(tx, {
       developerId: input.developerId, objectVersionId: input.objectVersionId,
       mediaType: input.mediaType as typeof MEDIA_TYPES[number], now
@@ -417,7 +422,7 @@ export async function replaceMarketplaceListingMedia(db: Database, input: {
   }
   return db.transaction(async (tx) => {
     await requireUploadRole(tx, input.developerId, input.actorCanonicalUserId);
-    await requireDraftListingRevision(tx, input);
+    await requireDraftListingRevision(tx, input, true);
     const [existing] = await tx.select().from(appListingRevisionMedia).where(and(
       eq(appListingRevisionMedia.id, input.mediaId), eq(appListingRevisionMedia.revisionId, input.revisionId)
     )).for("update").limit(1);
@@ -449,7 +454,7 @@ export async function removeMarketplaceListingMedia(db: Database, input: {
   const now = input.now ?? new Date();
   return db.transaction(async (tx) => {
     await requireUploadRole(tx, input.developerId, input.actorCanonicalUserId);
-    await requireDraftListingRevision(tx, input);
+    await requireDraftListingRevision(tx, input, true);
     const [existing] = await tx.select({ id: appListingRevisionMedia.id, objectVersionId: appListingRevisionMedia.objectVersionId })
       .from(appListingRevisionMedia).where(and(
         eq(appListingRevisionMedia.id, input.mediaId), eq(appListingRevisionMedia.revisionId, input.revisionId)
@@ -476,7 +481,7 @@ export async function reorderMarketplaceListingMedia(db: Database, input: {
   }
   return db.transaction(async (tx) => {
     await requireUploadRole(tx, input.developerId, input.actorCanonicalUserId);
-    await requireDraftListingRevision(tx, input);
+    await requireDraftListingRevision(tx, input, true);
     const rows = await tx.select({ id: appListingRevisionMedia.id })
       .from(appListingRevisionMedia).where(eq(appListingRevisionMedia.revisionId, input.revisionId))
       .for("update");

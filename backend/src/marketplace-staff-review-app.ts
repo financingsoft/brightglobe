@@ -12,7 +12,7 @@ import { decideMarketplaceListingAppeal, MarketplaceAppealError } from "./servic
 import {
   claimMarketplaceListingReport, dismissMarketplaceListingReport, executeMarketplaceListingTakedown,
   getMarketplaceListingReportForStaff, listMarketplaceListingReports, MarketplaceReportError,
-  recordMarketplaceListingReportFinding, restoreMarketplaceListingTakedown
+  recordMarketplaceListingReportFinding
 } from "./services/marketplace-reports.js";
 
 export interface StaffReviewRateLimitBinding {
@@ -543,35 +543,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     }
   );
 
-  reportRoutes.post(
-    "/:reportId/restore",
-    createRequireStaffPermissionWithStepUp(options.db, options.auth, "globe.play.listing.takedown"),
-    async (context) => {
-      const body = await context.req.json().catch(() => null) as { reasonCode?: unknown; note?: unknown } | null;
-      if (!body || typeof body.reasonCode !== "string" || typeof body.note !== "string") {
-        return privateJson({ error: { code: "INVALID_INPUT", message: "A restoration reason and decision note are required." } }, 400);
-      }
-      try {
-        const result = await restoreMarketplaceListingTakedown(options.db, {
-          reportId: context.req.param("reportId"),
-          staffPrincipalId: context.get("staffAuth").staffPrincipalId,
-          idempotencyKey: context.req.header("Idempotency-Key") ?? "",
-          reasonCode: body.reasonCode,
-          note: body.note
-        });
-        return privateJson({ data: result }, result.replayed ? 200 : 201);
-      } catch (error) {
-        if (error instanceof MarketplaceReportError) {
-          const status = error.code === "NOT_FOUND" ? 404
-            : error.code === "INVALID_INPUT" ? 400
-            : error.code === "FOUR_EYES_REQUIRED" ? 403
-            : error.code === "IDEMPOTENCY_CONFLICT" || error.code === "INVALID_STATE" ? 409 : 422;
-          return privateJson({ error: { code: error.code, message: error.message } }, status);
-        }
-        throw error;
-      }
-    }
-  );
+
 
   app.route("/api/v1/staff/play", listingRoutes);
   app.route("/api/v1/staff/play-reports", reportRoutes);

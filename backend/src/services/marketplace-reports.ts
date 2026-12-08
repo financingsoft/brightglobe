@@ -302,14 +302,17 @@ async function appendStaffAudit(tx: Parameters<Parameters<Database["transaction"
 
 export async function claimMarketplaceListingReport(
   db: Database,
-  input: { reportId: string; staffPrincipalId: string; now?: Date }
+  input: { reportId: string; staffPrincipalId: string; idempotencyKey: string; now?: Date }
 ) {
   const now = input.now ?? new Date();
   validateStaffInput(input.reportId, input.staffPrincipalId, now);
+  const idempotencyKey = validateIdempotencyKey(input.idempotencyKey);
   return db.transaction(async (tx) => {
     const [report] = await tx.select().from(appListingReports).where(eq(appListingReports.id, input.reportId))
       .limit(1).for("update");
     if (!report) throw new MarketplaceReportError("NOT_FOUND", "The report was not found.");
+    const replay = await replayStaffEvent(tx, report.id, input.staffPrincipalId, idempotencyKey, "assigned", "report.claimed", "Report claimed for independent review.");
+    if (replay) return { reportId: report.id, status: "in_review" as const, assignedToStaffPrincipalId: input.staffPrincipalId, replayed: true };
     if (report.status !== "open") throw new MarketplaceReportError("ALREADY_ASSIGNED", "The report is no longer available to claim.");
     await tx.update(appListingReports).set({
       status: "in_review",
@@ -325,13 +328,14 @@ export async function claimMarketplaceListingReport(
       reasonCode: "report.claimed",
       note: "Report claimed for independent review.",
       evidence: {},
+      idempotencyKey,
       createdAt: now
     });
     await appendStaffAudit(tx, {
       staffPrincipalId: input.staffPrincipalId, action: "globe.play.report.claim",
       reportId: report.id, appId: report.appId, reason: "Claimed a Globe Play user report.", now
     });
-    return { reportId: report.id, status: "in_review" as const, assignedToStaffPrincipalId: input.staffPrincipalId };
+    return { reportId: report.id, status: "in_review" as const, assignedToStaffPrincipalId: input.staffPrincipalId, replayed: false };
   });
 }
 

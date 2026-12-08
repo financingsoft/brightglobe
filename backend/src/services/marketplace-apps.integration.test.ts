@@ -6,7 +6,7 @@ import { and, eq } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import { schema } from "../db/schema.js";
 import {
-  apps, appListingRevisions, appListingSubmissions, appListingSubmissionRevisions, auditEvents, domainOutbox, marketplaceSchema
+  apps, appListingRevisions, appListingSubmissions, appListingSubmissionRevisions, appListingRevisionMedia, listingMediaObjectVersions, listingMediaScanEvidence, auditEvents, domainOutbox, marketplaceSchema
 } from "../db/marketplace-schema.js";
 import { createUuidV7 } from "../identity/ids.js";
 import { createDeveloperOrganization } from "./marketplace-developers.js";
@@ -107,12 +107,50 @@ test("Marketplace app draft transactions enforce tenant access, localization and
     assert.ok(enRevision);
     await pool.query("INSERT INTO marketplace.app_listing_revision_categories (revision_id, category_id) VALUES ($1, $2)", [enRevision.id, categoryId]);
 
+    const mediaObjectVersionId = createUuidV7();
+    const mediaEvidenceId = createUuidV7();
+    const mediaRevisionRowId = createUuidV7();
+    const mediaObjectSha256 = "b".repeat(64);
+    const mediaEvidenceSha256 = "c".repeat(64);
+    const mediaClient = await pool.connect();
+    try {
+      await mediaClient.query("SET ROLE brightglobe_play_developer_app");
+      await mediaClient.query(
+        "INSERT INTO marketplace.listing_media_object_versions (id, developer_id, uploaded_by_canonical_user_id, bucket_name, object_key, declared_mime, expected_size_bytes) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        [mediaObjectVersionId, organization.id, ownerId, "listing-media-test", "quarantine/listing-media/" + organization.id + "/" + created.id + "/" + mediaObjectVersionId, "image/png", 1]
+      );
+      await mediaClient.query(
+        "UPDATE marketplace.listing_media_object_versions SET status = 'quarantined', size_bytes = 1, object_etag = 'listing-media-etag', updated_at = now() WHERE id = $1",
+        [mediaObjectVersionId]
+      );
+      await mediaClient.query("RESET ROLE");
+      await mediaClient.query("SET ROLE brightglobe_play_scanner");
+      await mediaClient.query(
+        "UPDATE marketplace.listing_media_object_versions SET status = 'clean', detected_mime = 'image/png', sha256 = $2, verified_at = now(), updated_at = now() WHERE id = $1",
+        [mediaObjectVersionId, mediaObjectSha256]
+      );
+      await mediaClient.query(
+        "INSERT INTO marketplace.listing_media_scan_evidence (id, object_version_id, scanner_principal, scanner_version, policy_version, scan_status, detected_mime, object_sha256, evidence_sha256, scanned_at, valid_until) VALUES ($1, $2, current_user, 'integration-scanner-1', 'listing-media-policy-1', 'clean', 'image/png', $3, $4, now(), now() + interval '1 hour')",
+        [mediaEvidenceId, mediaObjectVersionId, mediaObjectSha256, mediaEvidenceSha256]
+      );
+      await mediaClient.query("RESET ROLE");
+      await mediaClient.query("SET ROLE brightglobe_play_developer_app");
+      await mediaClient.query(
+        "INSERT INTO marketplace.app_listing_revision_media (id, revision_id, media_type, object_version_id, alt_text, sort_order) VALUES ($1, $2, 'icon', $3, 'Sample game icon', 0)",
+        [mediaRevisionRowId, enRevision.id, mediaObjectVersionId]
+      );
+      await mediaClient.query("RESET ROLE");
+    } finally {
+      await mediaClient.query("RESET ROLE").catch(() => undefined);
+      mediaClient.release();
+    }
+
     const submission = await submitMarketplaceListing(db, {
       developerId: organization.id,
       appId: created.id,
       actorCanonicalUserId: ownerId,
       idempotencyKey: "integration-submission-key-0001",
-      now: new Date("2026-11-29T12:00:00.000Z")
+      now: new Date()
     });
     assert.equal(submission.status, "submitted");
     assert.equal(submission.revisionCount, 2);
@@ -122,7 +160,7 @@ test("Marketplace app draft transactions enforce tenant access, localization and
       appId: created.id,
       actorCanonicalUserId: ownerId,
       idempotencyKey: "integration-submission-key-0001",
-      now: new Date("2026-11-29T12:01:00.000Z")
+      now: new Date(Date.now() + 60_000)
     });
     assert.equal(replay.id, submission.id);
     assert.equal(replay.idempotentReplay, true);
@@ -130,8 +168,15 @@ test("Marketplace app draft transactions enforce tenant access, localization and
     const [storedSubmission] = await db.select().from(appListingSubmissions)
       .where(eq(appListingSubmissions.id, submission.id));
     assert.equal(storedSubmission?.snapshotChecksum, submission.snapshotChecksum);
-    const storedSnapshot = storedSubmission?.snapshot as { revisions?: unknown[] } | undefined;
+    const storedSnapshot = storedSubmission?.snapshot as { revisions?: Array<{ locale?: string; media?: Array<{ objectVersionId?: string; objectSha256?: string; scanEvidence?: { id?: string; evidenceSha256?: string; policyVersion?: string } }> }> } | undefined;
     assert.equal(storedSnapshot?.revisions?.length, 2);
+    const englishSnapshot = storedSnapshot?.revisions?.find((item) => item.locale === "en");
+    assert.equal(englishSnapshot?.media?.length, 1);
+    assert.equal(englishSnapshot?.media?.[0]?.objectVersionId, mediaObjectVersionId);
+    assert.equal(englishSnapshot?.media?.[0]?.objectSha256, mediaObjectSha256);
+    assert.equal(englishSnapshot?.media?.[0]?.scanEvidence?.id, mediaEvidenceId);
+    assert.equal(englishSnapshot?.media?.[0]?.scanEvidence?.evidenceSha256, mediaEvidenceSha256);
+    assert.equal(englishSnapshot?.media?.[0]?.scanEvidence?.policyVersion, "listing-media-policy-1");
     const submissionRevisionRows = await db.select().from(appListingSubmissionRevisions)
       .where(eq(appListingSubmissionRevisions.submissionId, submission.id));
     assert.equal(submissionRevisionRows.length, 2);

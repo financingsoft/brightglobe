@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Pool as PgPool } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
+import { eq } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import { schema } from "../db/schema.js";
 import {
-  apps, appListingAppeals, appListingAppealEvents, appListingRevisions,
-  appListingReviewAssignments, appListingReviewEvents, appListingSubmissions,
+  appListingAppeals, appListingAppealEvents, appListingRevisions,
+  appListingReviewEvents, appListingSubmissions,
   appListingSubmissionRevisions, marketplaceSchema
 } from "../db/marketplace-schema.js";
 import { createUuidV7 } from "../identity/ids.js";

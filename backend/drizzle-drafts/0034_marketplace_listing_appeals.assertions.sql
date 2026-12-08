@@ -3,6 +3,7 @@ DECLARE v_dev name := 'brightglobe_play_developer_app'; v_staff name := 'brightg
 BEGIN
   IF NOT has_table_privilege(v_dev, 'marketplace.app_listing_appeals', 'INSERT')
      OR NOT has_column_privilege(v_dev, 'marketplace.app_listing_appeals', 'reason', 'INSERT')
+     OR NOT has_column_privilege(v_dev, 'marketplace.app_listing_appeal_events', 'actor_staff_principal_id', 'INSERT')
      OR NOT has_column_privilege(v_dev, 'marketplace.app_listing_appeals', 'status', 'SELECT')
      OR has_table_privilege(v_dev, 'marketplace.app_listing_appeals', 'UPDATE')
      OR has_table_privilege(v_dev, 'marketplace.app_listing_appeals', 'DELETE')
@@ -14,6 +15,7 @@ BEGIN
   IF NOT has_table_privilege(v_staff, 'marketplace.app_listing_appeals', 'SELECT')
      OR NOT has_column_privilege(v_staff, 'marketplace.app_listing_appeals', 'status', 'UPDATE')
      OR NOT has_table_privilege(v_staff, 'marketplace.app_listing_appeal_events', 'INSERT')
+     OR NOT has_column_privilege(v_staff, 'marketplace.app_listing_appeal_events', 'actor_canonical_user_id', 'INSERT')
      OR has_table_privilege(v_staff, 'marketplace.app_listing_appeal_events', 'UPDATE')
      OR has_table_privilege(v_staff, 'marketplace.app_listing_appeal_events', 'DELETE')
      OR NOT has_column_privilege(v_staff, 'marketplace.app_listing_submissions', 'reviewed_by_staff_principal_id', 'UPDATE')

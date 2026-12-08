@@ -175,8 +175,9 @@ BEGIN
        OR NOT EXISTS (SELECT 1 FROM public.staff_principals sp WHERE sp.id = NEW.actor_staff_principal_id AND sp.status = 'active') THEN
       RAISE EXCEPTION 'staff Worker may append report events only for its active server-resolved staff principal' USING ERRCODE = '42501';
     END IF;
-  ELSIF NEW.actor_type <> 'reporter' OR NEW.actor_staff_principal_id IS NOT NULL OR NEW.actor_canonical_user_id IS NULL THEN
-    RAISE EXCEPTION 'non-staff roles may append reporter events only' USING ERRCODE = '42501';
+  ELSIF current_user = 'brightglobe_play_developer_app' AND
+        (NEW.actor_type <> 'reporter' OR NEW.actor_staff_principal_id IS NOT NULL OR NEW.actor_canonical_user_id IS NULL) THEN
+    RAISE EXCEPTION 'developer Worker may append reporter events only' USING ERRCODE = '42501';
   END IF;
   RETURN NEW;
 END;

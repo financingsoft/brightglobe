@@ -593,6 +593,48 @@
       "invalidationTags": [],
       "notes": "Replaces or removes one media row on a draft revision; replacement requires current clean evidence.",
       "implementationStatus": "implemented-module"
+    },
+    {
+      "id": "staff-review-queue-api",
+      "pattern": "/api/v1/staff/play/submissions",
+      "surface": "admin-console",
+      "access": "privileged",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "notes": "Dedicated staff review Worker; submitted listing queue requires server-resolved globe.play.listing.read and returns private submission metadata only.",
+      "implementationStatus": "implemented-module"
+    },
+    {
+      "id": "staff-review-submission-detail-api",
+      "pattern": "/api/v1/staff/play/submissions/{submissionId}",
+      "surface": "admin-console",
+      "access": "privileged",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "notes": "Dedicated staff review Worker; immutable submission snapshot and append-only review events require server-resolved listing read permission.",
+      "implementationStatus": "implemented-module"
+    },
+    {
+      "id": "staff-review-step-up-api",
+      "pattern": "/api/v1/staff/step-up/",
+      "surface": "admin-console",
+      "access": "privileged",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "notes": "Existing BrightGlobe Staff TOTP verification issues session/action-bound single-use step-up grants for approved high-risk Marketplace actions.",
+      "implementationStatus": "implemented-module"
     }
   ]
 }

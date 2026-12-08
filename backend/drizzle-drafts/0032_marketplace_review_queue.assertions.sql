@@ -8,7 +8,7 @@ BEGIN
     'marketplace.app_listing_review_assignments'::regclass,
     'marketplace.app_listing_review_events'::regclass
   ) AND contype = 'f';
-  IF v_count <> 4 THEN
+  IF v_count <> 5 THEN
     RAISE EXCEPTION 'Expected four restrictive foreign keys for review assignment/event records; found %', v_count;
   END IF;
 

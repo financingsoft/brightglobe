@@ -165,9 +165,12 @@ CREATE TABLE marketplace.app_listing_appeal_events (
 );
 CREATE INDEX app_listing_appeal_events_appeal_created_idx
   ON marketplace.app_listing_appeal_events(appeal_id, created_at);
-CREATE UNIQUE INDEX app_listing_appeal_events_idempotency_uidx
-  ON marketplace.app_listing_appeal_events(appeal_id, actor_type, actor_canonical_user_id, actor_staff_principal_id, idempotency_key)
-  WHERE idempotency_key IS NOT NULL;
+CREATE UNIQUE INDEX app_listing_appeal_events_developer_idempotency_uidx
+  ON marketplace.app_listing_appeal_events(appeal_id, actor_canonical_user_id, idempotency_key)
+  WHERE actor_type = 'developer' AND idempotency_key IS NOT NULL;
+CREATE UNIQUE INDEX app_listing_appeal_events_staff_idempotency_uidx
+  ON marketplace.app_listing_appeal_events(appeal_id, actor_staff_principal_id, idempotency_key)
+  WHERE actor_type = 'staff' AND idempotency_key IS NOT NULL;
 
 CREATE OR REPLACE FUNCTION marketplace.reject_listing_appeal_event_mutation()
 RETURNS trigger LANGUAGE plpgsql AS $$

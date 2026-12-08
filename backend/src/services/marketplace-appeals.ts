@@ -330,7 +330,6 @@ export async function decideMarketplaceListingAppeal(
     if (input.outcome === "overturned") {
       await tx.update(appListingSubmissions).set({
         status: "changes_requested",
-        reviewedByCanonicalUserId: null,
         reviewedByStaffPrincipalId: input.staffPrincipalId,
         reviewedAt: now,
         decisionCode: "appeal_overturned",

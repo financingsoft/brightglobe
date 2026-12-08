@@ -285,12 +285,7 @@ const MEDIA_TYPES = ["icon", "screenshot", "banner", "video"] as const;
 async function requireDraftListingRevision(db: Pick<Database, "select">, input: {
   developerId: string; appId: string; revisionId: string;
 }, lock = false) {
-  if (lock) {
-    const [lockedRevision] = await db.select({ id: appListingRevisions.id }).from(appListingRevisions)
-      .where(eq(appListingRevisions.id, input.revisionId)).for("update").limit(1);
-    if (!lockedRevision) throw new MarketplaceListingMediaError("NOT_FOUND", "The draft Listing revision was not found.");
-  }
-  const [revision] = await db.select({
+  const selectRevision = () => db.select({
     id: appListingRevisions.id, status: appListingRevisions.status,
     appStatus: apps.status, developerStatus: developers.status,
     verificationStatus: developers.verificationStatus
@@ -301,7 +296,16 @@ async function requireDraftListingRevision(db: Pick<Database, "select">, input: 
       eq(appListingRevisions.appId, input.appId),
       eq(apps.developerId, input.developerId)
     )).limit(1);
+  let [revision] = await selectRevision();
   if (!revision) throw new MarketplaceListingMediaError("NOT_FOUND", "The draft Listing revision was not found.");
+  if (lock) {
+    const [lockedRevision] = await db.select({ id: appListingRevisions.id }).from(appListingRevisions)
+      .where(and(eq(appListingRevisions.id, revision.id), eq(appListingRevisions.appId, input.appId)))
+      .for("update").limit(1);
+    if (!lockedRevision) throw new MarketplaceListingMediaError("NOT_FOUND", "The draft Listing revision was not found.");
+    [revision] = await selectRevision();
+    if (!revision) throw new MarketplaceListingMediaError("NOT_FOUND", "The draft Listing revision was not found.");
+  }
   if (revision.status !== "draft" || revision.appStatus !== "draft") {
     throw new MarketplaceListingMediaError("CONFLICT", "Listing media can only be changed on a draft revision.");
   }

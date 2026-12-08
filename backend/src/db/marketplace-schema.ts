@@ -828,8 +828,7 @@ export const marketplaceSchema = {
   domainOutbox,
   projectionEventReceipts,
   projectionAggregateWatermarks
-};
-")),
+};")),
   check("app_listing_appeal_events_note_check", sql.raw("note IS NULL OR length(note) <= 10000")),
   check("app_listing_appeal_events_evidence_check", sql.raw("jsonb_typeof(evidence) = 'object'")),
   check("app_listing_appeal_events_idempotency_check", sql.raw("idempotency_key IS NULL OR length(btrim(idempotency_key)) BETWEEN 16 AND 128"))

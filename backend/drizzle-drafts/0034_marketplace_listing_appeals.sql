@@ -172,6 +172,42 @@ CREATE UNIQUE INDEX app_listing_appeal_events_staff_idempotency_uidx
   ON marketplace.app_listing_appeal_events(appeal_id, actor_staff_principal_id, idempotency_key)
   WHERE actor_type = 'staff' AND idempotency_key IS NOT NULL;
 
+CREATE OR REPLACE FUNCTION marketplace.guard_listing_appeal_event_actor()
+RETURNS trigger LANGUAGE plpgsql AS $
+BEGIN
+  IF current_user = 'brightglobe_play_developer_app' THEN
+    IF NEW.actor_type <> 'developer' OR NEW.actor_staff_principal_id IS NOT NULL
+       OR NEW.actor_canonical_user_id IS NULL OR NEW.event_type <> 'opened'
+       OR NOT EXISTS (
+         SELECT 1
+         FROM marketplace.app_listing_appeals a
+         JOIN marketplace.developer_memberships m ON m.developer_id = a.developer_id
+         WHERE a.id = NEW.appeal_id
+           AND m.canonical_user_id = NEW.actor_canonical_user_id
+           AND m.status = 'active'
+           AND m.role IN ('owner','admin')
+       ) THEN
+      RAISE EXCEPTION 'developer Worker may only append its authenticated owner/admin appeal-opened event'
+        USING ERRCODE = '42501';
+    END IF;
+  ELSIF current_user = 'brightglobe_play_staff_review_app' THEN
+    IF NEW.actor_type <> 'staff' OR NEW.actor_canonical_user_id IS NOT NULL
+       OR NEW.actor_staff_principal_id IS NULL OR NEW.event_type NOT IN ('finding','decided')
+       OR NOT EXISTS (
+         SELECT 1 FROM public.staff_principals sp
+         WHERE sp.id = NEW.actor_staff_principal_id AND sp.status = 'active'
+       ) THEN
+      RAISE EXCEPTION 'Staff Review Worker may only append events for its active server-resolved staff principal'
+        USING ERRCODE = '42501';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$;
+CREATE TRIGGER app_listing_appeal_events_actor_guard
+  BEFORE INSERT ON marketplace.app_listing_appeal_events
+  FOR EACH ROW EXECUTE FUNCTION marketplace.guard_listing_appeal_event_actor();
+
 CREATE OR REPLACE FUNCTION marketplace.reject_listing_appeal_event_mutation()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN

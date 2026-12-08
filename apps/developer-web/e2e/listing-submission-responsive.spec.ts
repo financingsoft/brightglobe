@@ -103,8 +103,10 @@ for (const viewport of [
     await mockSession(page);
 
     let submitted = false;
-    let patchPayload: Record<string, unknown> | null = null;
-    let submissionRequest: { body: unknown; idempotencyKey: string | null } | null = null;
+    const captured: {
+      patchPayload?: Record<string, unknown>;
+      submissionRequest?: { body: unknown; idempotencyKey: string | null };
+    } = {};
 
     await page.route(apiOrigin + "/**", async (route) => {
       const request = route.request();
@@ -144,12 +146,12 @@ for (const viewport of [
         return;
       }
       if (path === "/developers/" + developerId + "/apps/" + appId + "/localizations/en" && method === "PATCH") {
-        patchPayload = request.postDataJSON() as Record<string, unknown>;
+        captured.patchPayload = request.postDataJSON() as Record<string, unknown>;
         await fulfillJson(route, { data: { id: revisionId } });
         return;
       }
       if (path === "/developers/" + developerId + "/apps/" + appId + "/submissions" && method === "POST") {
-        submissionRequest = {
+        captured.submissionRequest = {
           body: request.postDataJSON(),
           idempotencyKey: request.headers()["idempotency-key"] ?? null
         };
@@ -172,12 +174,12 @@ for (const viewport of [
     await submit.click();
 
     await expect(page.getByRole("status").filter({ hasText: "Listing submission #1" })).toBeVisible();
-    expect(patchPayload).not.toBeNull();
-    expect(patchPayload?.rightsConfirmed).toBe(true);
-    expect(patchPayload?.privacyDisclosure).toEqual(privacyDisclosure);
-    expect(Array.isArray(patchPayload?.platformTargets)).toBe(true);
-    expect(submissionRequest).not.toBeNull();
-    expect(submissionRequest?.body).toEqual({});
-    expect(submissionRequest?.idempotencyKey).toMatch(/^[A-Za-z0-9._:-]{16,128}$/);
+    expect(captured.patchPayload).toBeDefined();
+    expect(captured.patchPayload?.rightsConfirmed).toBe(true);
+    expect(captured.patchPayload?.privacyDisclosure).toEqual(privacyDisclosure);
+    expect(Array.isArray(captured.patchPayload?.platformTargets)).toBe(true);
+    expect(captured.submissionRequest).toBeDefined();
+    expect(captured.submissionRequest?.body).toEqual({});
+    expect(captured.submissionRequest?.idempotencyKey).toMatch(/^[A-Za-z0-9._:-]{16,128}$/);
   });
 }

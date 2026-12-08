@@ -44,6 +44,11 @@ GRANT INSERT (
 GRANT SELECT ON TABLE
   marketplace.apps,
   marketplace.app_listing_submissions,
+  marketplace.app_listing_submission_revisions,
+  marketplace.app_listing_revisions,
+  marketplace.app_listing_revision_categories,
+  marketplace.app_listing_revision_media,
+  marketplace.app_listing_platform_targets,
   marketplace.app_listing_review_assignments,
   marketplace.app_listing_review_events
 TO brightglobe_play_staff_review_app;
@@ -52,6 +57,13 @@ GRANT INSERT ON TABLE marketplace.app_listing_review_assignments
 GRANT INSERT ON TABLE marketplace.app_listing_review_events
   TO brightglobe_play_staff_review_app;
 GRANT UPDATE (status, updated_at) ON TABLE marketplace.app_listing_submissions
+  TO brightglobe_play_staff_review_app;
+GRANT INSERT ON TABLE marketplace.app_listing_revisions,
+  marketplace.app_listing_revision_categories,
+  marketplace.app_listing_revision_media,
+  marketplace.app_listing_platform_targets
+  TO brightglobe_play_staff_review_app;
+GRANT UPDATE (status, completed_at) ON TABLE marketplace.app_listing_review_assignments
   TO brightglobe_play_staff_review_app;
 
 -- Explicitly absent: developer membership/invitation writes, submission snapshot

@@ -11,6 +11,7 @@ import {
   appListingPlatformTargets,
   apps
 } from "./db/marketplace-schema.js";
+import { staffAuditEvents } from "./db/schema.js";
 import { createUuidV7, isUuidV7 } from "./identity/ids.js";
 
 export type ListingReviewAssignmentErrorCode =
@@ -406,5 +407,155 @@ export async function requestListingChanges(
       createdAt: now
     });
     return { submissionId: submission.id, status: "changes_requested", draftRevisionIds, replayed: false };
+  });
+}
+
+
+export type ListingReviewDecision = "approved" | "rejected";
+export class ListingReviewDecisionError extends Error {
+  constructor(readonly code: "INVALID_INPUT" | "NOT_FOUND" | "INVALID_STATE" | "NOT_ASSIGNED" | "FOUR_EYES_REQUIRED" | "IDEMPOTENCY_CONFLICT", message: string) {
+    super(message);
+    this.name = "ListingReviewDecisionError";
+  }
+}
+
+/**
+ * Records an independent, TOTP-gated listing decision. The approval authority
+ * must be distinct from the assigned reviewer who recorded findings.
+ * Listing approval does not authorize artifact scanning, release approval,
+ * publication projection changes, or distribution.
+ */
+export async function decideListingReview(
+  db: Database,
+  input: {
+    submissionId: string;
+    approverStaffPrincipalId: string;
+    idempotencyKey: string;
+    decision: ListingReviewDecision;
+    reasonCode: string;
+    note: string;
+    now?: Date;
+  }
+): Promise<{ submissionId: string; status: ListingReviewDecision; eventId: string; replayed: boolean }> {
+  const now = input.now ?? new Date();
+  const key = typeof input.idempotencyKey === "string" ? input.idempotencyKey.trim() : "";
+  const reasonCode = typeof input.reasonCode === "string" ? input.reasonCode.trim() : "";
+  const note = typeof input.note === "string" ? input.note.trim() : "";
+  if (!isUuidV7(input.submissionId) || !isUuidV7(input.approverStaffPrincipalId) ||
+      key.length < 16 || key.length > 128 ||
+      (input.decision !== "approved" && input.decision !== "rejected") ||
+      !/^[a-z][a-z0-9_.-]{1,47}$/.test(reasonCode) ||
+      note.length < 8 || note.length > 10000 || Number.isNaN(now.getTime())) {
+    throw new ListingReviewDecisionError("INVALID_INPUT", "A valid decision, idempotency key, reason code and meaningful decision note are required.");
+  }
+
+  return db.transaction(async (tx) => {
+    const [submission] = await tx.select({
+      id: appListingSubmissions.id,
+      appId: appListingSubmissions.appId,
+      status: appListingSubmissions.status
+    }).from(appListingSubmissions)
+      .where(eq(appListingSubmissions.id, input.submissionId))
+      .limit(1)
+      .for("update");
+    if (!submission) throw new ListingReviewDecisionError("NOT_FOUND", "The listing submission was not found.");
+
+    const [prior] = await tx.select({
+      id: appListingReviewEvents.id,
+      eventType: appListingReviewEvents.eventType,
+      reasonCode: appListingReviewEvents.reasonCode,
+      note: appListingReviewEvents.note
+    }).from(appListingReviewEvents)
+      .where(and(
+        eq(appListingReviewEvents.submissionId, submission.id),
+        eq(appListingReviewEvents.actorStaffPrincipalId, input.approverStaffPrincipalId),
+        eq(appListingReviewEvents.idempotencyKey, key)
+      )).limit(1);
+    if (prior) {
+      if (prior.eventType !== input.decision || prior.reasonCode !== reasonCode || prior.note !== note) {
+        throw new ListingReviewDecisionError("IDEMPOTENCY_CONFLICT", "This idempotency key was already used for another review action.");
+      }
+      return { submissionId: submission.id, status: input.decision, eventId: prior.id, replayed: true };
+    }
+    if (submission.status !== "in_review") {
+      throw new ListingReviewDecisionError("INVALID_STATE", "Only a listing currently under review can receive a final decision.");
+    }
+
+    const [assignment] = await tx.select({
+      id: appListingReviewAssignments.id,
+      reviewerStaffPrincipalId: appListingReviewAssignments.reviewerStaffPrincipalId
+    }).from(appListingReviewAssignments)
+      .where(and(
+        eq(appListingReviewAssignments.submissionId, submission.id),
+        eq(appListingReviewAssignments.status, "active")
+      )).limit(1);
+    if (!assignment) throw new ListingReviewDecisionError("NOT_ASSIGNED", "An active reviewer assignment is required.");
+    if (assignment.reviewerStaffPrincipalId === input.approverStaffPrincipalId) {
+      throw new ListingReviewDecisionError("FOUR_EYES_REQUIRED", "The listing approver must be a different staff principal from the assigned reviewer.");
+    }
+
+    const [finding] = await tx.select({ id: appListingReviewEvents.id })
+      .from(appListingReviewEvents)
+      .where(and(
+        eq(appListingReviewEvents.submissionId, submission.id),
+        eq(appListingReviewEvents.actorStaffPrincipalId, assignment.reviewerStaffPrincipalId),
+        eq(appListingReviewEvents.eventType, "finding")
+      )).limit(1);
+    if (!finding) {
+      throw new ListingReviewDecisionError("FOUR_EYES_REQUIRED", "The assigned reviewer must record at least one finding before an independent decision.");
+    }
+
+    const revisions = await tx.select({ revisionId: appListingSubmissionRevisions.revisionId })
+      .from(appListingSubmissionRevisions)
+      .where(eq(appListingSubmissionRevisions.submissionId, submission.id));
+    if (revisions.length === 0 || revisions.length > 8) {
+      throw new ListingReviewDecisionError("INVALID_STATE", "The immutable submitted revision set is incomplete.");
+    }
+    const revisionIds = revisions.map((row) => row.revisionId);
+    const [app] = await tx.select({ id: apps.id }).from(apps)
+      .where(eq(apps.id, submission.appId)).limit(1).for("update");
+    if (!app) throw new ListingReviewDecisionError("NOT_FOUND", "The listing app was not found.");
+
+    await tx.update(appListingSubmissions).set({
+      status: input.decision,
+      reviewedAt: now,
+      decisionCode: reasonCode,
+      decisionNote: note,
+      updatedAt: now
+    }).where(eq(appListingSubmissions.id, submission.id));
+    await tx.update(appListingRevisions).set({
+      status: input.decision,
+      reviewedAt: now,
+      decisionCode: reasonCode,
+      decisionNote: note,
+      updatedAt: now
+    }).where(inArray(appListingRevisions.id, revisionIds));
+    await tx.update(appListingReviewAssignments).set({
+      status: "completed",
+      completedAt: now
+    }).where(eq(appListingReviewAssignments.id, assignment.id));
+
+    const eventId = createUuidV7(now.getTime());
+    await tx.insert(appListingReviewEvents).values({
+      id: eventId,
+      submissionId: submission.id,
+      actorStaffPrincipalId: input.approverStaffPrincipalId,
+      eventType: input.decision,
+      reasonCode,
+      note,
+      evidence: { reviewerStaffPrincipalId: assignment.reviewerStaffPrincipalId, revisionIds },
+      idempotencyKey: key,
+      createdAt: now
+    });
+    await tx.insert(staffAuditEvents).values({
+      id: createUuidV7(now.getTime() + 1),
+      actorStaffId: input.approverStaffPrincipalId,
+      subjectStaffId: assignment.reviewerStaffPrincipalId,
+      action: "globe.play.listing." + input.decision,
+      reason: note.slice(0, 1000),
+      metadata: { submissionId: submission.id, reasonCode, revisionIds },
+      createdAt: now
+    });
+    return { submissionId: submission.id, status: input.decision, eventId, replayed: false };
   });
 }

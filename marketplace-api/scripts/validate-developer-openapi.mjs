@@ -15,7 +15,18 @@ const expected = [
   ["/api/v1/play/developers/{developerId}/apps", "post", "201"],
   ["/api/v1/play/developers/{developerId}/apps/{appId}", "get", "200"],
   ["/api/v1/play/developers/{developerId}/apps/{appId}/localizations/{locale}", "patch", "200"],
-  ["/api/v1/play/developers/{developerId}/apps/{appId}/submissions", "post", "202"]
+  ["/api/v1/play/developers/{developerId}/apps/{appId}/submissions", "post", "202"],
+  ["/api/v1/play/developers/{developerId}/apps/{appId}/listing-media-uploads", "get", "200"],
+  ["/api/v1/play/developers/{developerId}/apps/{appId}/listing-media-uploads", "post", "201"],
+  ["/api/v1/play/developers/{developerId}/apps/{appId}/listing-media-uploads/{uploadId}", "get", "200"],
+  ["/api/v1/play/developers/{developerId}/apps/{appId}/listing-media-uploads/{uploadId}/parts/{partNumber}", "put", "200"],
+  ["/api/v1/play/developers/{developerId}/apps/{appId}/listing-media-uploads/{uploadId}/complete", "post", "200"],
+  ["/api/v1/play/developers/{developerId}/apps/{appId}/listing-media-uploads/{uploadId}/abort", "post", "200"],
+  ["/api/v1/play/developers/{developerId}/apps/{appId}/revisions/{revisionId}/media", "get", "200"],
+  ["/api/v1/play/developers/{developerId}/apps/{appId}/revisions/{revisionId}/media", "post", "201"],
+  ["/api/v1/play/developers/{developerId}/apps/{appId}/revisions/{revisionId}/media/order", "patch", "200"],
+  ["/api/v1/play/developers/{developerId}/apps/{appId}/revisions/{revisionId}/media/{mediaId}", "patch", "200"],
+  ["/api/v1/play/developers/{developerId}/apps/{appId}/revisions/{revisionId}/media/{mediaId}", "delete", "200"]
 ];
 if (spec.openapi !== "3.1.0") failures.push("Private developer OpenAPI version must be 3.1.0.");
 const appCreate = spec.paths["/api/v1/play/developers/{developerId}/apps"]?.post?.requestBody?.content?.["application/json"]?.schema;

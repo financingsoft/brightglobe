@@ -2553,6 +2553,974 @@
           }
         }
       }
+    },
+    "/api/v1/play/developers/{developerId}/apps/{appId}/listing-media-uploads": {
+      "parameters": [
+        {
+          "name": "developerId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "appId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "listListingMediaUploads",
+        "summary": "List private Listing media upload sessions",
+        "description": "Returns only the authenticated uploader's tenant-scoped upload history; no storage key or public URL.",
+        "responses": {
+          "200": {
+            "description": "List private Listing media upload sessions",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "example": "private, no-store, max-age=0"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Insufficient organization role"
+          },
+          "404": {
+            "description": "Tenant-owned app, revision or media not found"
+          },
+          "409": {
+            "description": "Lifecycle conflict or trusted clean scan evidence missing"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Private storage or service unavailable"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createListingMediaUpload",
+        "summary": "Create a private Listing media quarantine upload session",
+        "description": "Creates a private R2 multipart session; uploaded media remains quarantined and unattachable.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "declaredMime",
+                  "expectedSizeBytes"
+                ],
+                "properties": {
+                  "declaredMime": {
+                    "type": "string",
+                    "enum": [
+                      "image/jpeg",
+                      "image/png",
+                      "image/webp",
+                      "image/avif",
+                      "video/mp4",
+                      "video/webm"
+                    ]
+                  },
+                  "expectedSizeBytes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 524288000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Create a private Listing media quarantine upload session",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "example": "private, no-store, max-age=0"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Insufficient organization role"
+          },
+          "404": {
+            "description": "Tenant-owned app, revision or media not found"
+          },
+          "409": {
+            "description": "Lifecycle conflict or trusted clean scan evidence missing"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Private storage or service unavailable"
+          }
+        },
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 128
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/play/developers/{developerId}/apps/{appId}/listing-media-uploads/{uploadId}": {
+      "parameters": [
+        {
+          "name": "developerId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "appId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "uploadId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getListingMediaUpload",
+        "summary": "Get private Listing media upload status",
+        "description": "Returns uploader-owned upload progress and safe status metadata.",
+        "responses": {
+          "200": {
+            "description": "Get private Listing media upload status",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "example": "private, no-store, max-age=0"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Insufficient organization role"
+          },
+          "404": {
+            "description": "Tenant-owned app, revision or media not found"
+          },
+          "409": {
+            "description": "Lifecycle conflict or trusted clean scan evidence missing"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Private storage or service unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/play/developers/{developerId}/apps/{appId}/listing-media-uploads/{uploadId}/parts/{partNumber}": {
+      "parameters": [
+        {
+          "name": "developerId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "appId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "uploadId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "partNumber",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 64
+          }
+        }
+      ],
+      "put": {
+        "operationId": "uploadListingMediaPart",
+        "summary": "Upload one Listing media part",
+        "description": "Accepts one exact-size binary part into private quarantine.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Upload one Listing media part",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "example": "private, no-store, max-age=0"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Insufficient organization role"
+          },
+          "404": {
+            "description": "Tenant-owned app, revision or media not found"
+          },
+          "409": {
+            "description": "Lifecycle conflict or trusted clean scan evidence missing"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Private storage or service unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/play/developers/{developerId}/apps/{appId}/listing-media-uploads/{uploadId}/complete": {
+      "parameters": [
+        {
+          "name": "developerId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "appId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "uploadId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "completeListingMediaUpload",
+        "summary": "Complete private Listing media upload",
+        "description": "Completes the R2 object into quarantine only; scan remains pending and attachment is denied.",
+        "responses": {
+          "200": {
+            "description": "Complete private Listing media upload",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "example": "private, no-store, max-age=0"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Insufficient organization role"
+          },
+          "404": {
+            "description": "Tenant-owned app, revision or media not found"
+          },
+          "409": {
+            "description": "Lifecycle conflict or trusted clean scan evidence missing"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Private storage or service unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/play/developers/{developerId}/apps/{appId}/listing-media-uploads/{uploadId}/abort": {
+      "parameters": [
+        {
+          "name": "developerId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "appId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "uploadId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "abortListingMediaUpload",
+        "summary": "Abort private Listing media upload",
+        "description": "Aborts the multipart session and records its lifecycle transition.",
+        "responses": {
+          "200": {
+            "description": "Abort private Listing media upload",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "example": "private, no-store, max-age=0"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Insufficient organization role"
+          },
+          "404": {
+            "description": "Tenant-owned app, revision or media not found"
+          },
+          "409": {
+            "description": "Lifecycle conflict or trusted clean scan evidence missing"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Private storage or service unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/play/developers/{developerId}/apps/{appId}/revisions/{revisionId}/media": {
+      "parameters": [
+        {
+          "name": "developerId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "appId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "revisionId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "listListingRevisionMedia",
+        "summary": "List media attached to a draft localization revision",
+        "description": "Returns media metadata and current evidence status without bucket keys or scanner internals.",
+        "responses": {
+          "200": {
+            "description": "List media attached to a draft localization revision",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "example": "private, no-store, max-age=0"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Insufficient organization role"
+          },
+          "404": {
+            "description": "Tenant-owned app, revision or media not found"
+          },
+          "409": {
+            "description": "Lifecycle conflict or trusted clean scan evidence missing"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Private storage or service unavailable"
+          }
+        }
+      },
+      "post": {
+        "operationId": "attachListingRevisionMedia",
+        "summary": "Attach trusted media to a draft localization revision",
+        "description": "Attaches only a same-tenant clean object with current clean scan evidence bound to its exact digest.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "objectVersionId",
+                  "mediaType",
+                  "altText"
+                ],
+                "properties": {
+                  "objectVersionId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "mediaType": {
+                    "type": "string",
+                    "enum": [
+                      "icon",
+                      "screenshot",
+                      "banner",
+                      "video"
+                    ]
+                  },
+                  "altText": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 240
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Attach trusted media to a draft localization revision",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "example": "private, no-store, max-age=0"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Insufficient organization role"
+          },
+          "404": {
+            "description": "Tenant-owned app, revision or media not found"
+          },
+          "409": {
+            "description": "Lifecycle conflict or trusted clean scan evidence missing"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Private storage or service unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/play/developers/{developerId}/apps/{appId}/revisions/{revisionId}/media/order": {
+      "parameters": [
+        {
+          "name": "developerId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "appId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "revisionId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "patch": {
+        "operationId": "reorderListingRevisionMedia",
+        "summary": "Reorder draft Listing media",
+        "description": "Atomically replaces the complete media order; every current media row must appear exactly once.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "mediaIds"
+                ],
+                "properties": {
+                  "mediaIds": {
+                    "type": "array",
+                    "maxItems": 100,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Reorder draft Listing media",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "example": "private, no-store, max-age=0"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Insufficient organization role"
+          },
+          "404": {
+            "description": "Tenant-owned app, revision or media not found"
+          },
+          "409": {
+            "description": "Lifecycle conflict or trusted clean scan evidence missing"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Private storage or service unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/play/developers/{developerId}/apps/{appId}/revisions/{revisionId}/media/{mediaId}": {
+      "parameters": [
+        {
+          "name": "developerId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "appId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "revisionId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "mediaId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "patch": {
+        "operationId": "replaceListingRevisionMedia",
+        "summary": "Replace a draft Listing media item",
+        "description": "Replaces one item only with a same-tenant clean object and current matching scan evidence.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "objectVersionId",
+                  "altText"
+                ],
+                "properties": {
+                  "objectVersionId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "altText": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 240
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Replace a draft Listing media item",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "example": "private, no-store, max-age=0"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Insufficient organization role"
+          },
+          "404": {
+            "description": "Tenant-owned app, revision or media not found"
+          },
+          "409": {
+            "description": "Lifecycle conflict or trusted clean scan evidence missing"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Private storage or service unavailable"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeListingRevisionMedia",
+        "summary": "Remove a draft Listing media item",
+        "description": "Removes one media association from the editable draft revision.",
+        "responses": {
+          "200": {
+            "description": "Remove a draft Listing media item",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "example": "private, no-store, max-age=0"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Insufficient organization role"
+          },
+          "404": {
+            "description": "Tenant-owned app, revision or media not found"
+          },
+          "409": {
+            "description": "Lifecycle conflict or trusted clean scan evidence missing"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Private storage or service unavailable"
+          }
+        }
+      }
     }
   }
 }

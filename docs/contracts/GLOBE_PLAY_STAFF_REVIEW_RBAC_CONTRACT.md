@@ -1,6 +1,6 @@
 # Globe Play V1 — Staff Review RBAC Contract
 
-- Status: permission catalog and initial role seeds merged in PR #83; reviewer routes and workflow are not yet implemented. Role mapping is provisional pending the listing-approval/release-approval separation correction.
+- Status: listing/release authority separation is merged in PR #122; immutable queue, dedicated Staff Review Worker, claim, findings, changes-requested and listing decisions are merged in PRs #123–#124. Independent listing appeal workflow is implemented on the current Round 7 branch and awaits PR review. No Staff Review Worker deployment or real staff-role provisioning.
 - Scope: reuse the existing BrightGlobe staff principal, RBAC, access-governance and TOTP step-up foundation.
 - Authority: `docs/PLAY_MARKETPLACE_IMPLEMENTATION_PLAN.md` and the Globe Play V1 contracts.
 - Non-goals: creating a second staff identity system, changing Payload or Better Auth core, applying migrations to any shared database, or granting roles to real staff accounts.
@@ -30,9 +30,9 @@ Role grants are seeded as role definitions only. No staff principal receives any
 
 1. Resolve staff identity from the authenticated Better Auth session and active server-side grants only. Never accept a role, permission, principal ID or reviewer identity from request body or headers.
 2. Every reviewer operation must scope the target app, revision, artifact or release to the exact submitted aggregate and immutable snapshot.
-3. Listing reviewer and release approver must be distinct principals for the same listing/revision. Artifact security finding author and release approver must also be distinct for high-risk releases.
+3. Listing reviewer and listing approver must be distinct principals for the same listing/revision. An appeal reviewer must differ from every original finding author and the original listing decision-maker. Artifact security finding author and release approver must also be distinct for high-risk releases.
 4. A reviewer cannot approve their own submission or a revision they authored; enforce this in the domain service transaction, not only in UI.
-5. Listing approval, release approval and distribution revocation must use the existing session-bound, action-bound, single-use TOTP step-up grant.
+5. Listing approval, appeal decision, release approval and distribution revocation must use the existing session-bound, action-bound, single-use TOTP step-up grant. Appeal decisions reuse the `globe.play.listing.approve` action binding; no new staff identity or parallel permission system is introduced.
 6. Record append-only staff audit evidence for assignment, review finding, decision, release approval and emergency revocation. Never log secrets, raw step-up tokens or private artifact contents.
 7. Fail closed when staff authorization, step-up, audit persistence or required evidence is unavailable.
 8. Keep listing revision, app version, artifact scan, release and distribution-source states separate. A listing approval does not imply artifact approval or release approval.
@@ -40,15 +40,15 @@ Role grants are seeded as role definitions only. No staff principal receives any
 
 ## Developer submission integration
 
-The developer publishing stage now submits the current localized draft revisions as an immutable `app_listing_submissions` envelope. The developer Worker can create and read the envelope, but cannot mutate reviewer fields or submission membership. The reviewer decision path must remain in a separately authorized staff surface/Worker with a dedicated least-privilege database role; do not mount reviewer endpoints on the developer Worker or reuse its DB grants.
+The developer publishing stage submits localized draft revisions as an immutable `app_listing_submissions` envelope. The developer Worker can open and read a tenant-scoped appeal for a rejected submission, but cannot read staff appeal events or update appeal decisions. Appeal decisions remain in the separately authorized Staff Review Worker with a dedicated least-privilege DB role. The developer Worker cannot mutate reviewer fields, submitted snapshots, or submission membership.
 
 ## Current implementation boundary
 
-This change adds the permission key union, high-risk step-up operation keys, deterministic role/permission seed migration and migration journal entry, plus a test for release-approval action binding. It does **not** add reviewer queues, review/decision services, route mounts, staff assignment UI, R2/Queue bindings, artifact scanner integration or download revocation. Those remain open P0 work.
+Round 7 merged PRs #122–#124 add listing/release authority separation, immutable review queue/events, dedicated Staff Review Worker, transactional claim, idempotent findings, fresh draft revisions for changes requested, and TOTP-gated four-eyes listing decisions. The current branch adds developer owner/admin appeals, independent appeal decisions, fresh draft creation after an overturned rejection, staff audit records and least-privilege grants. Staff console UI/E2E, copyright/report/takedown lifecycle, Worker deployment, artifact scanner integration and download revocation remain open.
 
-Migration `0033_globe_play_staff_review_rbac.sql` is a draft in source control only. It has not been applied to Neon or any other database.
+Draft migrations `0033_marketplace_staff_review_worker_role.sql` and `0034_marketplace_listing_appeals.sql` remain source-control/CI fixtures only. They have not been applied to Neon or any shared database.
 
 
 ## Contract closeout clarification — listing vs release authority
 
-The current PR #83 seed gives `globe.play.listing.approve` to `globe_play_release_approver`. This is not the final operating model and must not be treated as approval that release approvers may decide listing submissions. Before Round 7 acceptance, seed a dedicated listing-approver role or an explicitly separate listing-approval grant, and add negative tests proving listing approval does not confer release approval and release approval does not confer listing approval. TOTP step-up does not substitute for two-person approval where four-eyes controls apply. Existing BrightGlobe staff identity/RBAC/access governance remains the only staff identity system; do not create a parallel identity store.
+PR #122 corrected the original PR #83 role seed: `globe.play.listing.approve` is now assigned to a dedicated `globe_play_listing_approver` role and removed from `globe_play_release_approver`. The roles remain definition-only; no staff principal is assigned automatically. Keep negative tests proving listing approval does not confer release approval and release approval does not confer listing approval. TOTP step-up does not substitute for two-person approval where four-eyes controls apply. Existing BrightGlobe staff identity/RBAC/access governance remains the only staff identity system; do not create a parallel identity store.

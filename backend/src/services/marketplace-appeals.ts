@@ -304,7 +304,7 @@ export async function decideMarketplaceListingAppeal(
           websiteUrl: old.websiteUrl, privacyPolicyUrl: old.privacyPolicyUrl, supportUrl: old.supportUrl,
           contentRating: old.contentRating, privacyDisclosure: old.privacyDisclosure, rightsConfirmed: old.rightsConfirmed,
           metadataChecksum: old.metadataChecksum, status: "draft", submittedByCanonicalUserId: null,
-          reviewedByCanonicalUserId: null, reviewedByStaffPrincipalId: null, decisionCode: null, decisionNote: null,
+          reviewedByCanonicalUserId: null, decisionCode: null, decisionNote: null,
           submittedAt: null, reviewedAt: null, publishedAt: null, createdAt: now, updatedAt: now
         });
       }
@@ -366,7 +366,7 @@ export async function decideMarketplaceListingAppeal(
       reasonCode,
       note,
       evidence: { appealId: appeal.id, ...evidence },
-      idempotencyKey: key,
+      idempotencyKey: null,
       createdAt: now
     });
     await tx.insert(staffAuditEvents).values({

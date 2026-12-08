@@ -14,7 +14,8 @@ export type StaffStepUpOperation =
   | "bg.staff.access.execute"
   | "globe.play.listing.approve"
   | "globe.play.release.approve"
-  | "globe.play.distribution.revoke";
+  | "globe.play.distribution.revoke"
+  | "globe.play.listing.takedown";
 
 interface StaffStepUpBinding {
   staffPrincipalId: string;

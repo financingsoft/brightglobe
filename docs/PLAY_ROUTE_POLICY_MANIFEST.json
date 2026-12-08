@@ -703,21 +703,7 @@
       "locale": "none",
       "cacheKey": [],
       "invalidationTags": [],
-      "notes": "Active developer owner/admin may appeal a rejected immutable listing submission once; request is idempotent and evidence remains private.",
-      "implementationStatus": "implemented-module"
-    },
-    {
-      "id": "developer-listing-appeal-status-api",
-      "pattern": "/api/v1/play/developers/{developerId}/apps/{appId}/submissions/{submissionId}/appeal",
-      "surface": "marketplace-api",
-      "access": "authenticated",
-      "cache": "private-no-store",
-      "ttlSeconds": 0,
-      "seo": "noindex",
-      "locale": "none",
-      "cacheKey": [],
-      "invalidationTags": [],
-      "notes": "Tenant-scoped developer appeal status and decision response; staff findings and internal event evidence are never exposed.",
+      "notes": "POST opens one idempotent appeal for an active developer owner/admin; GET returns tenant-scoped appeal status and decision. Internal staff findings and appeal events are never exposed.",
       "implementationStatus": "implemented-module"
     },
     {

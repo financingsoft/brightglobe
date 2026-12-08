@@ -458,6 +458,13 @@ type AppVersion = {
   status: string; createdAt: string; updatedAt: string;
 };
 type UploadedArtifactPart = { partNumber: number; etag: string; sizeBytes: number };
+type UploadedListingMediaPart = { partNumber: number; etag: string; sizeBytes: number };
+type ListingMediaUploadSession = {
+  id: string; objectVersionId: string; status: string; expectedSizeBytes: number;
+  expectedPartCount?: number; partSizeBytes?: number; expiresAt: string; completedAt?: string | null;
+  createdAt?: string; declaredMime?: string; uploadedParts?: UploadedListingMediaPart[];
+  scanStatus?: string; attachable?: boolean;
+};
 type ArtifactUploadSession = {
   id: string; status: string; originalFileName: string; expectedSizeBytes: number;
   claimedSha256: string | null; uploadedSizeBytes: number | null;
@@ -686,6 +693,9 @@ export function EditAppForm({ developerId, appId }: { developerId: string; appId
   const [versions, setVersions] = useState<AppVersion[]>([]);
   const [selectedVersionId, setSelectedVersionId] = useState("");
   const [uploads, setUploads] = useState<ArtifactUploadSession[]>([]);
+  const [listingMediaUploads, setListingMediaUploads] = useState<ListingMediaUploadSession[]>([]);
+  const [listingMediaFile, setListingMediaFile] = useState<File | null>(null);
+  const [listingMediaProgress, setListingMediaProgress] = useState("");
   const [versionName, setVersionName] = useState("");
   const [packageIdentifier, setPackageIdentifier] = useState("");
   const [versionCode, setVersionCode] = useState("");
@@ -775,6 +785,84 @@ export function EditAppForm({ developerId, appId }: { developerId: string; appId
     return () => { active = false; };
   }, [session?.user?.id, developerId, appId, selectedVersionId]);
 
+  async function loadListingMediaUploads() {
+    try {
+      const rows = await developerApi<ListingMediaUploadSession[]>(
+        "/developers/" + encodeURIComponent(developerId) + "/apps/" + encodeURIComponent(appId) + "/listing-media-uploads"
+      );
+      setListingMediaUploads(rows);
+    } catch (caught) { setError(friendlyError(caught)); }
+  }
+
+  useEffect(() => {
+    if (!session?.user?.id) { setListingMediaUploads([]); return; }
+    let active = true;
+    const path = "/developers/" + encodeURIComponent(developerId) + "/apps/" + encodeURIComponent(appId) + "/listing-media-uploads";
+    void developerApi<ListingMediaUploadSession[]>(path).then((rows) => {
+      if (active) setListingMediaUploads(rows);
+    }).catch((caught) => {
+      if (active) setError(friendlyError(caught));
+    });
+    return () => { active = false; };
+  }, [session?.user?.id, developerId, appId]);
+
+  async function uploadListingMedia(file: File, existingUploadId?: string) {
+    const allowed = ["image/jpeg", "image/png", "image/webp", "image/avif", "video/mp4", "video/webm"];
+    if (!allowed.includes(file.type) || file.size < 1 || file.size > 500 * 1024 * 1024) {
+      setError(tx(locale, "Choose a supported image or video no larger than 500 MiB.", "请选择受支持且不超过 500 MiB 的图片或视频。"));
+      return;
+    }
+    setBusy(true); setError(""); setNotice(""); setListingMediaProgress("");
+    const basePath = "/developers/" + encodeURIComponent(developerId) + "/apps/" + encodeURIComponent(appId) + "/listing-media-uploads";
+    try {
+      let upload: ListingMediaUploadSession;
+      if (existingUploadId) {
+        upload = await developerApi<ListingMediaUploadSession>(basePath + "/" + encodeURIComponent(existingUploadId));
+        if (upload.status !== "uploading" || upload.expectedSizeBytes !== file.size || upload.declaredMime !== file.type) {
+          throw new Error("The selected file does not match this resumable media upload session.");
+        }
+      } else {
+        upload = await developerApi<ListingMediaUploadSession>(basePath, {
+          method: "POST",
+          headers: { "Idempotency-Key": crypto.randomUUID() },
+          body: JSON.stringify({ declaredMime: file.type, expectedSizeBytes: file.size })
+        });
+      }
+      if (!upload.expectedPartCount || !upload.partSizeBytes) throw new Error("The media upload session is missing its part plan.");
+      const parts: Array<{ partNumber: number; etag: string }> = (upload.uploadedParts ?? []).map(({ partNumber, etag }) => ({ partNumber, etag }));
+      const completed = new Set(parts.map((part) => part.partNumber));
+      for (let partNumber = 1; partNumber <= upload.expectedPartCount; partNumber += 1) {
+        if (completed.has(partNumber)) continue;
+        const start = (partNumber - 1) * upload.partSizeBytes;
+        const chunk = file.slice(start, Math.min(file.size, start + upload.partSizeBytes));
+        const part = await developerApi<{ partNumber: number; etag: string }>(
+          basePath + "/" + encodeURIComponent(upload.id) + "/parts/" + partNumber,
+          { method: "PUT", body: chunk, headers: { "Content-Type": "application/octet-stream" } }
+        );
+        parts.push(part);
+        setListingMediaProgress(tx(locale, "Uploading media part ", "正在上传媒体分片 ") + partNumber + "/" + upload.expectedPartCount);
+      }
+      await developerApi(basePath + "/" + encodeURIComponent(upload.id) + "/complete", { method: "POST" });
+      setNotice(tx(locale, "Media is in private quarantine. Trusted validation and scanning are pending; it cannot be attached or published yet.", "媒体已进入私有隔离区。可信验证和安全扫描尚未完成，目前不能关联到资料或发布。"));
+      setListingMediaFile(null); setListingMediaProgress("");
+      await loadListingMediaUploads();
+    } catch (caught) {
+      setError(friendlyError(caught));
+      await loadListingMediaUploads();
+    } finally { setBusy(false); }
+  }
+
+  async function abortListingMediaUpload(uploadId: string) {
+    setBusy(true); setError(""); setNotice("");
+    const basePath = "/developers/" + encodeURIComponent(developerId) + "/apps/" + encodeURIComponent(appId) + "/listing-media-uploads";
+    try {
+      await developerApi(basePath + "/" + encodeURIComponent(uploadId) + "/abort", { method: "POST" });
+      setNotice(tx(locale, "The incomplete media upload was aborted.", "未完成的媒体上传已中止。"));
+      await loadListingMediaUploads();
+    } catch (caught) { setError(friendlyError(caught)); }
+    finally { setBusy(false); }
+  }
+
   async function abortUpload(uploadId: string) {
     setBusy(true); setError(""); setNotice("");
     try {
@@ -862,6 +950,21 @@ export function EditAppForm({ developerId, appId }: { developerId: string; appId
           <div className="inline-actions end"><Link className="btn secondary" href={"/organizations/" + developerId}>{tx(locale, "Back", "返回")}</Link><button className="btn" disabled={busy}>{busy ? tx(locale, "Saving…", "正在保存…") : tx(locale, "Save draft", "保存草稿")}</button></div>
         </section>
       </form>}
+      <section className="card stack" style={{ marginTop: 22 }}>
+        <div><div className="eyebrow">Listing media</div><h2>{tx(locale, "Icons, screenshots & video", "图标、截图与视频")}</h2><p className="muted">{tx(locale, "Upload listing assets to private quarantine using resumable 8 MiB parts. Files remain unavailable until trusted byte validation and security scanning are completed.", "使用可续传的 8 MiB 分片将资料素材上传到私有隔离区。完成可信字节验证和安全扫描前，文件不会开放使用。")}</p></div>
+        <div className="form-row">
+          <div className="field"><label htmlFor="listing-media-file">{tx(locale, "Image or video (max 500 MiB)", "图片或视频（最大 500 MiB）")}</label><input id="listing-media-file" type="file" accept="image/jpeg,image/png,image/webp,image/avif,video/mp4,video/webm" onChange={(event) => setListingMediaFile(event.target.files?.[0] ?? null)} /></div>
+          <div className="field" style={{ alignContent: "end" }}><button type="button" className="btn" disabled={busy || !listingMediaFile} onClick={() => listingMediaFile && void uploadListingMedia(listingMediaFile)}>{busy ? tx(locale, "Uploading…", "正在上传…") : tx(locale, "Upload media to quarantine", "上传媒体至隔离区")}</button></div>
+        </div>
+        {listingMediaProgress ? <p className="muted" role="status">{listingMediaProgress}</p> : null}
+        {listingMediaUploads.length ? <div className="list">
+          {listingMediaUploads.map((item) => <div className="list-item" key={item.id}>
+            <div><div className="item-title">{item.declaredMime ?? "Listing media"}</div><div className="item-meta">{(item.expectedSizeBytes / 1024 / 1024).toFixed(1)} MiB · {new Date(item.createdAt ?? item.expiresAt).toLocaleString()}</div><div className="item-meta">{tx(locale, "Scan:", "扫描：")} {item.scanStatus ?? (item.status === "uploaded_quarantined" ? "pending" : "not started")} · {tx(locale, "Attachable:", "可关联：")} {item.attachable ? tx(locale, "Yes", "是") : tx(locale, "No", "否")}</div></div>
+            <div className="inline-actions"><span className="pill gray">{item.status}</span>{item.status === "uploading" && listingMediaFile ? <button type="button" className="btn secondary small" disabled={busy} onClick={() => void uploadListingMedia(listingMediaFile, item.id)}>{tx(locale, "Resume", "继续上传")}</button> : null}{item.status === "uploading" ? <button type="button" className="btn danger small" disabled={busy} onClick={() => void abortListingMediaUpload(item.id)}>{tx(locale, "Abort", "中止")}</button> : null}</div>
+          </div>)}
+        </div> : <div className="empty">{tx(locale, "No listing media uploads yet.", "还没有上传资料媒体。")}</div>}
+        <p className="security-note">{tx(locale, "Quarantined media is not attached to a listing revision, not publicly accessible and not submission-ready. Clean scan evidence and media-slot validation are separate required gates.", "隔离中的媒体不会关联到资料版本，不会公开访问，也不能用于提交。可信扫描证据和媒体槽位验证仍是独立的必需关卡。")}</p>
+      </section>
       <section className="card stack" style={{ marginTop: 22 }}>
         <div><div className="eyebrow">Android publishing</div><h2>{tx(locale, "Versions & APK uploads", "版本与 APK 上传")}</h2><p className="muted">{tx(locale, "Create Android version metadata, then upload the APK in resumable 8 MiB parts to private quarantine. Upload completion is not security approval or distribution authorization.", "创建 Android 版本信息，然后以可续传的 8 MiB 分片上传 APK 到私有隔离区。上传完成不代表安全批准或允许分发。")}</p></div>
         <form className="form" onSubmit={createVersion}>

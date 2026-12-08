@@ -635,6 +635,20 @@
       "invalidationTags": [],
       "notes": "Existing BrightGlobe Staff TOTP verification issues session/action-bound single-use step-up grants for approved high-risk Marketplace actions.",
       "implementationStatus": "implemented-module"
+    },
+    {
+      "id": "staff-review-claim-api",
+      "pattern": "/api/v1/staff/play/submissions/{submissionId}/claim",
+      "surface": "admin-console",
+      "access": "privileged",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "notes": "Dedicated staff review Worker; authenticated staff with server-resolved globe.play.listing.review atomically claims one submitted listing, transitions it to in_review and appends an assignment event.",
+      "implementationStatus": "implemented-module"
     }
   ]
 }

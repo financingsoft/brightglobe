@@ -6,6 +6,7 @@ import {
   getMarketplaceListingReportForReporter,
   MarketplaceReportError,
   submitMarketplaceListingReport,
+  type CopyrightNoticeInput,
   type MarketplaceListingReportType
 } from "./services/marketplace-reports.js";
 
@@ -52,7 +53,7 @@ export function createMarketplaceReportRoutes(db: Database, auth: BetterAuthInst
         reasonCode: body.reasonCode,
         details: body.details,
         evidence: body.evidence as Record<string, unknown> | undefined,
-        copyrightNotice: body.copyrightNotice as never,
+        copyrightNotice: body.copyrightNotice as CopyrightNoticeInput | undefined,
         idempotencyKey: context.req.header("Idempotency-Key") ?? ""
       });
       return privateJson({ data: result }, result.replayed ? 200 : 201);

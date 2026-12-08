@@ -28,10 +28,24 @@ test("Marketplace app draft transactions enforce tenant access, localization and
     await pool.query("INSERT INTO public.canonical_users (id) VALUES ($1)", [id]);
     return id;
   }
+  async function addStaffReviewer() {
+    const id = createUuidV7();
+    const authUserId = "marketplace-app-reviewer-" + id;
+    await pool.query(
+      'INSERT INTO public."user" (id, name, email, email_verified, two_factor_enabled) VALUES ($1, $2, $3, true, true)',
+      [authUserId, "Marketplace App Reviewer", authUserId + "@example.invalid"]
+    );
+    await pool.query(
+      "INSERT INTO public.staff_principals (id, auth_user_id, status, display_label) VALUES ($1, $2, 'active', 'Marketplace App Reviewer')",
+      [id, authUserId]
+    );
+    return id;
+  }
   try {
     await pool.query("SELECT 1 FROM marketplace.apps LIMIT 0");
     const ownerId = await addUser();
     const outsiderId = await addUser();
+    const reviewerStaffPrincipalId = await addStaffReviewer();
     const organization = await createDeveloperOrganization(db, {
       actorCanonicalUserId: ownerId,
       slug: "app-draft-" + ownerId.slice(-8),
@@ -282,7 +296,7 @@ test("Marketplace app draft transactions enforce tenant access, localization and
       (error: unknown) => error instanceof MarketplaceAppError && error.code === "CONFLICT"
     );
 
-    await pool.query("UPDATE marketplace.app_listing_revisions SET status = 'approved', reviewed_by_canonical_user_id = $2, reviewed_at = now() WHERE id = $1", [enRevision.id, outsiderId]);
+    await pool.query("UPDATE marketplace.app_listing_revisions SET status = 'approved', reviewed_by_staff_principal_id = $2, reviewed_by_canonical_user_id = NULL, reviewed_at = now() WHERE id = $1", [enRevision.id, reviewerStaffPrincipalId]);
     await pool.query("UPDATE marketplace.app_listing_revisions SET status = 'published', published_at = now() WHERE id = $1", [enRevision.id]);
     await pool.query("UPDATE marketplace.apps SET status = 'published', slug_locked_at = now(), published_at = now() WHERE id = $1", [created.id]);
     await assert.rejects(

@@ -13,13 +13,13 @@ ALTER TABLE marketplace.app_listing_submissions
   CHECK (
     status NOT IN ('changes_requested','approved','rejected')
     OR (reviewed_by_staff_principal_id IS NOT NULL AND reviewed_by_canonical_user_id IS NULL)
-  );
+  ) NOT VALID;
 ALTER TABLE marketplace.app_listing_revisions
   ADD CONSTRAINT app_listing_revisions_staff_decision_identity_check
   CHECK (
     status NOT IN ('approved','rejected')
     OR (reviewed_by_staff_principal_id IS NOT NULL AND reviewed_by_canonical_user_id IS NULL)
-  );
+  ) NOT VALID;
 
 -- Replace the legacy canonical-user reviewer guard. A staff principal is the
 -- authoritative reviewer identity; never overload a canonical end-user ID.
@@ -89,6 +89,11 @@ CREATE INDEX app_listing_appeals_developer_created_idx ON marketplace.app_listin
 CREATE OR REPLACE FUNCTION marketplace.guard_listing_appeal_intake()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
+  IF NEW.status <> 'open' OR NEW.decision_code IS NOT NULL OR NEW.decision_note IS NOT NULL
+     OR NEW.decided_by_staff_principal_id IS NOT NULL OR NEW.decided_at IS NOT NULL THEN
+    RAISE EXCEPTION 'developer appeal intake must start open without staff decision fields'
+      USING ERRCODE = '23514';
+  END IF;
   IF NOT EXISTS (
     SELECT 1
     FROM marketplace.app_listing_submissions s
@@ -125,9 +130,9 @@ CREATE TABLE marketplace.app_listing_appeal_events (
   idempotency_key varchar(128),
   created_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT app_listing_appeal_events_actor_check CHECK (
-    (actor_type = 'developer' AND actor_canonical_user_id IS NOT NULL AND actor_staff_principal_id IS NULL)
+    (actor_type = 'developer' AND actor_canonical_user_id IS NOT NULL AND actor_staff_principal_id IS NULL AND event_type IN ('opened','withdrawn'))
     OR
-    (actor_type = 'staff' AND actor_canonical_user_id IS NULL AND actor_staff_principal_id IS NOT NULL)
+    (actor_type = 'staff' AND actor_canonical_user_id IS NULL AND actor_staff_principal_id IS NOT NULL AND event_type IN ('finding','decided'))
   ),
   CONSTRAINT app_listing_appeal_events_type_check CHECK (event_type IN ('opened','finding','decided','withdrawn')),
   CONSTRAINT app_listing_appeal_events_reason_check CHECK (reason_code IS NULL OR reason_code ~ '^[a-z][a-z0-9_.-]{1,47}$'),

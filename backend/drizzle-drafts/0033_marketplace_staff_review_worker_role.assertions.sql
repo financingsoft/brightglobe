@@ -3,8 +3,12 @@ DECLARE
   v_role name := 'brightglobe_play_staff_review_app';
 BEGIN
   IF NOT has_schema_privilege(v_role, 'marketplace', 'USAGE')
-     OR NOT has_table_privilege(v_role, 'public."user"', 'SELECT')
-     OR NOT has_table_privilege(v_role, 'public."session"', 'SELECT')
+     OR NOT has_column_privilege(v_role, 'public."user"', 'id', 'SELECT')
+     OR NOT has_column_privilege(v_role, 'public."user"', 'two_factor_enabled', 'SELECT')
+     OR has_column_privilege(v_role, 'public."user"', 'email', 'UPDATE')
+     OR NOT has_column_privilege(v_role, 'public."session"', 'token', 'SELECT')
+     OR NOT has_column_privilege(v_role, 'public."session"', 'user_id', 'SELECT')
+     OR has_column_privilege(v_role, 'public."session"', 'token', 'UPDATE')
      OR NOT has_table_privilege(v_role, 'public.staff_principals', 'SELECT')
      OR NOT has_table_privilege(v_role, 'public.staff_role_assignments', 'SELECT')
      OR NOT has_table_privilege(v_role, 'marketplace.app_listing_submissions', 'SELECT')

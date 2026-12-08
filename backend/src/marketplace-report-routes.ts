@@ -61,6 +61,7 @@ export function createMarketplaceReportRoutes(db: Database, auth: BetterAuthInst
       if (error instanceof MarketplaceReportError) {
         const status = error.code === "INVALID_INPUT" ? 400
           : error.code === "FORBIDDEN" ? 403
+          : error.code === "RATE_LIMITED" ? 429
           : error.code === "NOT_FOUND" ? 404
           : error.code === "CONFLICT" || error.code === "IDEMPOTENCY_CONFLICT" ? 409 : 422;
         return privateJson({ error: { code: error.code, message: error.message } }, status);

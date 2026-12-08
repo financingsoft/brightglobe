@@ -173,7 +173,7 @@ CREATE UNIQUE INDEX app_listing_appeal_events_staff_idempotency_uidx
   WHERE actor_type = 'staff' AND idempotency_key IS NOT NULL;
 
 CREATE OR REPLACE FUNCTION marketplace.guard_listing_appeal_event_actor()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF current_user = 'brightglobe_play_developer_app' THEN
     IF NEW.actor_type <> 'developer' OR NEW.actor_staff_principal_id IS NOT NULL

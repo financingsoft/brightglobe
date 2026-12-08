@@ -1057,6 +1057,8 @@ export function EditAppForm({ developerId, appId }: { developerId: string; appId
     <div className="breadcrumb"><Link href={"/organizations/" + developerId}>{tx(locale, "Organization", "组织")}</Link><span>/</span><span>{tx(locale, "App details", "应用详情")}</span></div>
     {loading ? <div className="card muted">{tx(locale, "Loading app…", "正在加载应用…")}</div> : !session ? <div className="card"><p>{tx(locale, "Sign in to manage this app.", "登录后才能管理此应用。")}</p><Link className="btn" href="/login">{tx(locale, "Sign in", "登录")}</Link></div> : error && !app ? <div className="error" role="alert">{error}</div> : app ? <>
       <div className="page-head"><div><div className="eyebrow">Globe Play · {app.appType}</div><h1>{name || app.slug}</h1><p className="lead">{app.slug} · {tx(locale, "Draft status", "草稿状态")}: {app.status}</p></div><span className="pill gray">{revision?.status ?? "—"}</span></div>
+      {error ? <div className="error" role="alert" style={{ marginBottom: 18 }}>{error}</div> : null}
+      {notice ? <div className="notice" role="status" style={{ marginBottom: 18 }}>{notice}</div> : null}
       {!editable ? <div className="security-note">{tx(locale, "This app or locale is not an editable draft. Submitted and published content is kept immutable in this workflow.", "此应用或语言版本不是可编辑草稿。已提交或已发布内容在此流程中保持不可变。")}</div> : <form className="stack" onSubmit={save}>
         <section className="card form">
           <h2>{tx(locale, "Listing language", "资料语言")}</h2>
@@ -1089,7 +1091,6 @@ export function EditAppForm({ developerId, appId }: { developerId: string; appId
         <section className="card form"><h2>{tx(locale, "Platforms and categories for this locale", "此语言版本的平台和分类")}</h2>
           <div className="field"><label>{tx(locale, "Supported platforms", "支持的平台")}</label><PlatformPicker selected={platforms} onChange={setPlatforms} /></div>
           <div className="field"><label>{tx(locale, "Categories (up to 3)", "分类（最多 3 个）")}</label><CategoryPicker categories={categories} selected={categoryIds} onChange={setCategoryIds} /></div>
-          {error ? <div className="error" role="alert">{error}</div> : null}{notice ? <div className="notice" role="status">{notice}</div> : null}
           <div className="inline-actions end"><Link className="btn secondary" href={"/organizations/" + developerId}>{tx(locale, "Back", "返回")}</Link><button className="btn secondary" disabled={busy}>{busy ? tx(locale, "Saving…", "正在保存…") : tx(locale, "Save draft", "保存草稿")}</button><button type="button" className="btn" disabled={busy || !rightsConfirmed || !privacyDisclosureJson.trim()} onClick={() => void submitListing()}>{busy ? tx(locale, "Submitting…", "正在提交…") : tx(locale, "Submit all draft locales for review", "提交所有语言草稿进行审核")}</button></div>
         </section>
       </form>}
@@ -1177,8 +1178,6 @@ export function EditAppForm({ developerId, appId }: { developerId: string; appId
           </div>
           <p className="muted">{tx(locale, "uploaded_quarantined means the object is private and awaiting a trusted security scanner. It is not an approved artifact and cannot be downloaded.", "uploaded_quarantined 表示文件仍处于私有隔离状态，等待可信安全扫描。它不是已批准的安装包，不能下载。")}</p>
         </> : <div className="empty">{tx(locale, "Create an Android version to start APK intake.", "创建 Android 版本后即可上传 APK。")}</div>}
-        {error ? <div className="error" role="alert">{error}</div> : null}
-        {notice ? <div className="notice" role="status">{notice}</div> : null}
       </section>
     </> : null}
   </main></PortalShell>;

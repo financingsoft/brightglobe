@@ -9,7 +9,8 @@ CREATE TABLE marketplace.app_listing_review_assignments (
   reason text NOT NULL,
   CONSTRAINT app_listing_review_assignments_status_check CHECK (status IN ('active','completed','cancelled')),
   CONSTRAINT app_listing_review_assignments_completion_check CHECK ((status = 'active' AND completed_at IS NULL) OR (status <> 'active' AND completed_at IS NOT NULL)),
-  CONSTRAINT app_listing_review_assignments_reason_check CHECK (length(btrim(reason)) BETWEEN 8 AND 1000)
+  CONSTRAINT app_listing_review_assignments_reason_check CHECK (length(btrim(reason)) BETWEEN 8 AND 1000),
+  CONSTRAINT app_listing_review_assignments_self_claim_check CHECK (reviewer_staff_principal_id = assigned_by_staff_principal_id)
 );
 CREATE UNIQUE INDEX app_listing_review_assignments_one_active_reviewer_uidx
   ON marketplace.app_listing_review_assignments(submission_id, reviewer_staff_principal_id)

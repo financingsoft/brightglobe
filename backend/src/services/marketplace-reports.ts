@@ -194,34 +194,31 @@ export async function submitMarketplaceListingReport(
       if (!revision) throw new MarketplaceReportError("NOT_FOUND", "The published listing revision was not found.");
     }
 
+    const [active] = await tx.select({ id: appListingReports.id }).from(appListingReports)
+      .where(and(
+        eq(appListingReports.appId, input.appId),
+        eq(appListingReports.reporterCanonicalUserId, input.reporterCanonicalUserId),
+        eq(appListingReports.reportType, input.reportType),
+        inArray(appListingReports.status, ["open", "in_review"])
+      )).limit(1);
+    if (active) throw new MarketplaceReportError("CONFLICT", "An active report of this type already exists for this app.");
+
     const reportId = createUuidV7(now.getTime());
-    try {
-      await tx.insert(appListingReports).values({
-        id: reportId,
-        appId: input.appId,
-        revisionId: input.revisionId ?? null,
-        reporterCanonicalUserId: input.reporterCanonicalUserId,
-        reportType: input.reportType,
-        reasonCode,
-        details,
-        evidence,
-        copyrightNotice,
-        idempotencyKey,
-        status: "open",
-        createdAt: now,
-        updatedAt: now
-      });
-    } catch (error) {
-      const [active] = await tx.select({ id: appListingReports.id }).from(appListingReports)
-        .where(and(
-          eq(appListingReports.appId, input.appId),
-          eq(appListingReports.reporterCanonicalUserId, input.reporterCanonicalUserId),
-          eq(appListingReports.reportType, input.reportType),
-          inArray(appListingReports.status, ["open", "in_review"])
-        )).limit(1);
-      if (active) throw new MarketplaceReportError("CONFLICT", "An active report of this type already exists for this app.");
-      throw error;
-    }
+    await tx.insert(appListingReports).values({
+      id: reportId,
+      appId: input.appId,
+      revisionId: input.revisionId ?? null,
+      reporterCanonicalUserId: input.reporterCanonicalUserId,
+      reportType: input.reportType,
+      reasonCode,
+      details,
+      evidence,
+      copyrightNotice,
+      idempotencyKey,
+      status: "open",
+      createdAt: now,
+      updatedAt: now
+    });
     await tx.insert(appListingReportEvents).values({
       id: createUuidV7(now.getTime() + 1),
       reportId,

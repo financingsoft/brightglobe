@@ -55,15 +55,23 @@ test("listing reports enforce copyright notice evidence, reporter privacy, four-
       "INSERT INTO marketplace.apps (id, developer_id, slug, app_type, status, aggregate_version, created_by_canonical_user_id, created_at, updated_at) VALUES ($1, $2, $3, 'app', 'draft', 1, $4, $5, $5)",
       [appId, organization.id, "report-app-" + appId.slice(-8), reporterId, now]
     );
+    const reviewerId = await addStaffPrincipal("Report Reviewer");
+    const takedownApproverId = await addStaffPrincipal("Takedown Approver");
     await pool.query(
       "INSERT INTO marketplace.app_listing_revisions (id, app_id, revision_number, content_locale, name, description, metadata_checksum, status, created_at, updated_at) VALUES ($1, $2, 1, 'en-US', 'Reported App', 'A published listing used to exercise the report and takedown workflow.', $3, 'draft', $4, $4)",
       [revisionId, appId, "f".repeat(64), now]
     );
+    const categoryId = createUuidV7();
+    await pool.query("INSERT INTO marketplace.categories (id, slug, status) VALUES ($1, $2, 'active')", [categoryId, "report-category-" + categoryId.slice(-8)]);
+    await pool.query("INSERT INTO marketplace.category_localizations (category_id, locale, name) VALUES ($1, 'en-US', 'Report Test Category')", [categoryId]);
+    await pool.query("INSERT INTO marketplace.app_listing_revision_categories (revision_id, category_id) VALUES ($1, $2)", [revisionId, categoryId]);
+    await pool.query("INSERT INTO marketplace.app_listing_platform_targets (id, revision_id, platform) VALUES ($1, $2, 'android')", [createUuidV7(), revisionId]);
+    await pool.query(
+      "UPDATE marketplace.app_listing_revisions SET status = 'approved', reviewed_by_staff_principal_id = $2, reviewed_at = $3, decision_code = 'listing.approved', decision_note = 'Approved for the report lifecycle integration fixture.' WHERE id = $1",
+      [revisionId, reviewerId, now]
+    );
     await pool.query("UPDATE marketplace.app_listing_revisions SET status = 'published', published_at = $2 WHERE id = $1", [revisionId, now]);
     await pool.query("UPDATE marketplace.apps SET status = 'published' WHERE id = $1", [appId]);
-
-    const reviewerId = await addStaffPrincipal("Report Reviewer");
-    const takedownApproverId = await addStaffPrincipal("Takedown Approver");
     const restoreApproverId = await addStaffPrincipal("Restoration Approver");
     const notice = {
       claimantName: "Rights Holder",

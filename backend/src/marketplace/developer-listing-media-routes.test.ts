@@ -1,0 +1,156 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  createDeveloperListingMediaRoutes,
+  type DeveloperListingMediaRouteDependencies
+} from "./developer-listing-media-routes.js";
+import type { ArtifactQuarantineBucket, R2MultipartUploadBinding } from "./developer-artifact-routes.js";
+
+const actor = { canonicalUserId: "018f47b2-5c20-7a00-8000-000000000001" };
+const developerId = "018f47b2-5c20-7a00-8000-000000000002";
+const appId = "018f47b2-5c20-7a00-8000-000000000003";
+const uploadId = "018f47b2-5c20-7a00-8000-000000000004";
+const objectVersionId = "018f47b2-5c20-7a00-8000-000000000005";
+
+function setup(options: { authenticated?: boolean; bucket?: boolean } = {}) {
+  const calls: string[] = [];
+  const objectMetadata: Record<string, string> = {};
+  let objectExists = false;
+  let status = "uploading";
+  let uploadedParts: Array<{ partNumber: number; etag: string; sizeBytes: number }> = [];
+  const multipart: R2MultipartUploadBinding = {
+    uploadId: "r2-multipart-1",
+    uploadPart: async (partNumber, bytes) => {
+      calls.push("part:" + partNumber + ":" + bytes.byteLength);
+      return { partNumber, etag: "part-etag" };
+    },
+    complete: async (parts) => {
+      calls.push("r2-complete:" + parts.length);
+      objectExists = true;
+      return { etag: "object-etag" };
+    },
+    abort: async () => { calls.push("r2-abort"); }
+  };
+  const bucket: ArtifactQuarantineBucket = {
+    createMultipartUpload: async (_key, options) => {
+      calls.push("r2-create");
+      Object.assign(objectMetadata, options.customMetadata);
+      return multipart;
+    },
+    resumeMultipartUpload: () => multipart,
+    head: async () => objectExists ? ({ size: 1, etag: "object-etag", customMetadata: objectMetadata }) : null,
+    get: async () => ({ arrayBuffer: async () => new ArrayBuffer(0) }),
+    delete: async () => { calls.push("r2-delete"); }
+  };
+  const dependencies: DeveloperListingMediaRouteDependencies = {
+    resolveIdentity: async () => options.authenticated === false ? null : actor,
+    quarantineBucket: options.bucket === false ? undefined : bucket,
+    quarantineBucketName: "globe-play-listing-media-quarantine-test",
+    rateLimit: async () => true,
+    media: {
+      listUploadSessions: async () => [],
+      createUploadSession: async (input) => {
+        calls.push("db-create");
+        return {
+          id: input.id, objectVersionId: input.objectVersionId, status: "uploading",
+          expectedSizeBytes: input.expectedSizeBytes, expectedPartCount: input.expectedPartCount,
+          partSizeBytes: 8 * 1024 * 1024, expiresAt: input.expiresAt, uploadedParts: [],
+          objectKey: input.objectKey, r2UploadId: input.r2UploadId, idempotentReplay: false
+        };
+      },
+      getUploadSession: async () => ({
+        id: uploadId, objectVersionId, developerId, uploadedByCanonicalUserId: actor.canonicalUserId,
+        objectKey: `quarantine/listing-media/${developerId}/${appId}/${objectVersionId}`,
+        bucketName: "globe-play-listing-media-quarantine-test", r2UploadId: "r2-multipart-1",
+        declaredMime: "image/png", status, expectedSizeBytes: 1, expectedPartCount: 1,
+        partSizeBytes: 8 * 1024 * 1024, expiresAt: new Date(Date.now() + 60_000), uploadedParts
+      }),
+      recordUploadPart: async (input) => {
+        calls.push("db-part:" + input.partNumber);
+        uploadedParts = [{ partNumber: input.partNumber, etag: input.etag, sizeBytes: input.sizeBytes }];
+        return uploadedParts[0];
+      },
+      completeUpload: async (input) => {
+        calls.push("db-complete:" + input.uploadId);
+        status = "uploaded_quarantined";
+        return { id: uploadId, status, objectVersionId, idempotentReplay: false };
+      },
+      abortUpload: async () => {
+        calls.push("db-abort");
+        status = "aborted";
+        return { id: uploadId, status };
+      }
+    }
+  };
+  return { app: createDeveloperListingMediaRoutes(dependencies), calls, bucket };
+}
+
+test("Listing media upload requires an authenticated BrightGlobe publisher session", async () => {
+  const fixture = setup({ authenticated: false });
+  const response = await fixture.app.request(
+    `/developers/${developerId}/apps/${appId}/listing-media-uploads`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": "listing-media-key-0001" },
+      body: JSON.stringify({ declaredMime: "image/png", expectedSizeBytes: 1 })
+    }
+  );
+  assert.equal(response.status, 401);
+  assert.deepEqual(fixture.calls, []);
+});
+
+test("creates a private quarantine upload and never claims media is attachable", async () => {
+  const fixture = setup();
+  const response = await fixture.app.request(
+    `/developers/${developerId}/apps/${appId}/listing-media-uploads`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": "listing-media-key-0002" },
+      body: JSON.stringify({ declaredMime: "image/png", expectedSizeBytes: 1 })
+    }
+  );
+  assert.equal(response.status, 201);
+  const payload = await response.json() as { data: { status: string; scanStatus: string; attachable: boolean } };
+  assert.equal(payload.data.status, "uploading");
+  assert.equal(payload.data.scanStatus, "pending");
+  assert.equal(payload.data.attachable, false);
+  assert.ok(fixture.calls.includes("r2-create"));
+  assert.ok(fixture.calls.includes("db-create"));
+});
+
+test("uploads exact-size part and completes only into quarantined state", async () => {
+  const fixture = setup();
+  const part = await fixture.app.request(
+    `/developers/${developerId}/apps/${appId}/listing-media-uploads/${uploadId}/parts/1`,
+    { method: "PUT", headers: { "Content-Type": "application/octet-stream" }, body: new Uint8Array([0x89]) }
+  );
+  assert.equal(part.status, 200);
+  assert.ok(fixture.calls.includes("part:1:1"));
+  assert.ok(fixture.calls.includes("db-part:1"));
+
+  const complete = await fixture.app.request(
+    `/developers/${developerId}/apps/${appId}/listing-media-uploads/${uploadId}/complete`,
+    { method: "POST" }
+  );
+  assert.equal(complete.status, 200);
+  const payload = await complete.json() as { data: { status: string; scanStatus: string; attachable: boolean } };
+  assert.equal(payload.data.status, "uploaded_quarantined");
+  assert.equal(payload.data.scanStatus, "pending");
+  assert.equal(payload.data.attachable, false);
+  assert.ok(fixture.calls.includes("r2-complete:1"));
+  assert.ok(fixture.calls.includes("db-complete:" + uploadId));
+});
+
+test("missing private quarantine binding fails closed before creating a session", async () => {
+  const fixture = setup({ bucket: false });
+  const response = await fixture.app.request(
+    `/developers/${developerId}/apps/${appId}/listing-media-uploads`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": "listing-media-key-0003" },
+      body: JSON.stringify({ declaredMime: "image/png", expectedSizeBytes: 1 })
+    }
+  );
+  assert.equal(response.status, 503);
+  assert.deepEqual(fixture.calls, []);
+});

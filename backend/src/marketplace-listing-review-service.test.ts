@@ -8,7 +8,9 @@ import {
   recordListingReviewFinding,
   ListingReviewFindingError,
   requestListingChanges,
-  ListingReviewChangesRequestedError
+  ListingReviewChangesRequestedError,
+  decideListingReview,
+  ListingReviewDecisionError
 } from "./marketplace-listing-review-service.js";
 
 test("listing review claim rejects malformed identifiers before opening a transaction", async () => {
@@ -70,5 +72,19 @@ test("request listing changes validates idempotency and note before opening a tr
       note: "Please add the missing privacy policy URL."
     }),
     (error: unknown) => error instanceof ListingReviewChangesRequestedError && error.code === "INVALID_INPUT"
+  );
+});
+
+test("listing decision validates independent approval inputs before opening a transaction", async () => {
+  await assert.rejects(
+    () => decideListingReview({} as Database, {
+      submissionId: createUuidV7(),
+      approverStaffPrincipalId: createUuidV7(),
+      idempotencyKey: "short",
+      decision: "approved",
+      reasonCode: "policy.pass",
+      note: "The listing satisfies the review requirements."
+    }),
+    (error: unknown) => error instanceof ListingReviewDecisionError && error.code === "INVALID_INPUT"
   );
 });

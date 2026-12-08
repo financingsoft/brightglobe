@@ -40,7 +40,6 @@ export const developers = marketplace.table("developers", {
   status: varchar("status", { length: 24 }).notNull().default("pending"),
   createdByCanonicalUserId: uuid("created_by_canonical_user_id").notNull().references(() => canonicalUsers.id, { onDelete: "restrict" }),
   aggregateVersion: bigint("aggregate_version", { mode: "number" }).notNull().default(1),
-  takedownReportId: uuid("takedown_report_id"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
 }, (t) => [
@@ -127,6 +126,7 @@ export const apps = marketplace.table("apps", {
   status: varchar("status", { length: 20 }).notNull().default("draft"),
   slugLockedAt: timestamp("slug_locked_at", { withTimezone: true }),
   aggregateVersion: bigint("aggregate_version", { mode: "number" }).notNull().default(1),
+  takedownReportId: uuid("takedown_report_id"),
   createdByCanonicalUserId: uuid("created_by_canonical_user_id").notNull().references(() => canonicalUsers.id, { onDelete: "restrict" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -541,7 +541,6 @@ export const reviewRevisions = marketplace.table("review_revisions", {
   createdByCanonicalUserId: uuid("created_by_canonical_user_id").notNull().references(() => canonicalUsers.id, { onDelete: "restrict" }),
   moderationStatus: varchar("moderation_status", { length: 16 }).notNull().default("pending"),
   reviewedByCanonicalUserId: uuid("reviewed_by_canonical_user_id").references(() => canonicalUsers.id, { onDelete: "restrict" }),
-  reviewedByStaffPrincipalId: uuid("reviewed_by_staff_principal_id").references(() => staffPrincipals.id, { onDelete: "restrict" }),
   decisionCode: varchar("decision_code", { length: 40 }),
   reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
@@ -678,6 +677,7 @@ export const appListingSubmissions = marketplace.table("app_listing_submissions"
   revisionCount: smallint("revision_count").notNull(),
   submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),
   reviewedByCanonicalUserId: uuid("reviewed_by_canonical_user_id").references(() => canonicalUsers.id, { onDelete: "restrict" }),
+  reviewedByStaffPrincipalId: uuid("reviewed_by_staff_principal_id").references(() => staffPrincipals.id, { onDelete: "restrict" }),
   reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
   decisionCode: varchar("decision_code", { length: 40 }),
   decisionNote: text("decision_note"),

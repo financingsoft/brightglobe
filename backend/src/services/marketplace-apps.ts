@@ -13,7 +13,9 @@ import {
   categories,
   categoryLocalizations,
   developerMemberships,
-  developers
+  developers,
+  listingMediaObjectVersions,
+  listingMediaScanEvidence
 } from "../db/marketplace-schema.js";
 import { createUuidV7 } from "../identity/ids.js";
 import { platformCompatibilitySchema, type CanonicalPlatformCompatibility } from "../marketplace/canonical-listing-schema.js";
@@ -338,9 +340,54 @@ export async function submitMarketplaceListing(db: Database, input: {
         objectVersionId: appListingRevisionMedia.objectVersionId,
         altText: appListingRevisionMedia.altText,
         sortOrder: appListingRevisionMedia.sortOrder
-      }).from(appListingRevisionMedia).where(inArray(appListingRevisionMedia.revisionId, revisionIds))
+      }).from(appListingRevisionMedia).where(inArray(appListingRevisionMedia.revisionId, revisionIds)).for("update")
     ]);
+    const mediaObjectVersionIds = [...new Set(mediaRows.map((row) => row.objectVersionId))];
+    const mediaObjectRows = mediaObjectVersionIds.length ? await tx.select({
+      id: listingMediaObjectVersions.id,
+      developerId: listingMediaObjectVersions.developerId,
+      status: listingMediaObjectVersions.status,
+      sha256: listingMediaObjectVersions.sha256,
+      detectedMime: listingMediaObjectVersions.detectedMime
+    }).from(listingMediaObjectVersions).where(inArray(listingMediaObjectVersions.id, mediaObjectVersionIds)).for("update") : [];
+    const mediaScanEvidenceRows = mediaObjectVersionIds.length ? await tx.select({
+      id: listingMediaScanEvidence.id,
+      objectVersionId: listingMediaScanEvidence.objectVersionId,
+      scannerPrincipal: listingMediaScanEvidence.scannerPrincipal,
+      scannerVersion: listingMediaScanEvidence.scannerVersion,
+      policyVersion: listingMediaScanEvidence.policyVersion,
+      scanStatus: listingMediaScanEvidence.scanStatus,
+      detectedMime: listingMediaScanEvidence.detectedMime,
+      objectSha256: listingMediaScanEvidence.objectSha256,
+      evidenceSha256: listingMediaScanEvidence.evidenceSha256,
+      scannedAt: listingMediaScanEvidence.scannedAt,
+      validUntil: listingMediaScanEvidence.validUntil
+    }).from(listingMediaScanEvidence).where(inArray(listingMediaScanEvidence.objectVersionId, mediaObjectVersionIds))
+      .orderBy(desc(listingMediaScanEvidence.scannedAt)) : [];
+    const validatedMediaByObjectVersionId = new Map(mediaObjectRows.map((object) => {
+      const latestEvidence = mediaScanEvidenceRows.find((evidence) => evidence.objectVersionId === object.id);
+      const validEvidence = object.developerId === app.developerId && object.status === "clean" &&
+        Boolean(object.sha256) && Boolean(object.detectedMime) &&
+        latestEvidence?.scanStatus === "clean" &&
+        latestEvidence.objectSha256 === object.sha256 &&
+        latestEvidence.detectedMime === object.detectedMime &&
+        latestEvidence.scannedAt.getTime() <= now.getTime() &&
+        latestEvidence.validUntil.getTime() > now.getTime()
+        ? latestEvidence : null;
+      return [object.id, { object, evidence: validEvidence }] as const;
+    }));
     for (const revision of revisions) {
+      const revisionMediaRows = mediaRows.filter((row) => row.revisionId === revision.id);
+      const cleanScanEvidenceForAllRequiredMedia = revisionMediaRows.every((media) => {
+        const validated = validatedMediaByObjectVersionId.get(media.objectVersionId);
+        if (!validated?.evidence || !validated.object.detectedMime) return false;
+        return media.mediaType === "video"
+          ? validated.object.detectedMime.startsWith("video/")
+          : validated.object.detectedMime.startsWith("image/");
+      });
+      if (revisionMediaRows.length > 0 && !cleanScanEvidenceForAllRequiredMedia) {
+        throw new MarketplaceAppError("INVALID_INPUT", "Listing media readiness failed: MEDIA_SCAN_EVIDENCE_MISSING or MEDIA_OBJECT_MISMATCH.");
+      }
       const targets = platformRows.filter((row) => row.revisionId === revision.id).map((row) => ({
         platform: row.platform, architecture: row.architecture, minimumOsVersion: row.minimumOsVersion,
         maximumOsVersion: row.maximumOsVersion, deviceFamilies: row.deviceFamilies ?? [],
@@ -354,7 +401,7 @@ export async function submitMarketplaceListing(db: Database, input: {
       };
       const blockers = evaluateListingReadiness({
         listing, platformTargets: targets, requiredMediaSlots: [], satisfiedMediaSlots: [],
-        rightsEvidencePresent: revision.rightsConfirmed, cleanScanEvidenceForAllRequiredMedia: true
+        rightsEvidencePresent: revision.rightsConfirmed, cleanScanEvidenceForAllRequiredMedia
       });
       if (blockers.length) throw new MarketplaceAppError("INVALID_INPUT", "Listing readiness failed: " + blockers.map((item) => item.code + " (" + item.path + ")").join(", "));
     }
@@ -377,12 +424,31 @@ export async function submitMarketplaceListing(db: Database, input: {
       const categoriesForRevision = categoryRows.filter((row) => row.revisionId === revision.id)
         .map((row) => row.categoryId).sort();
       const media = mediaRows.filter((row) => row.revisionId === revision.id)
-        .map((row) => ({
-          mediaType: row.mediaType,
-          objectVersionId: row.objectVersionId,
-          altText: row.altText,
-          sortOrder: row.sortOrder
-        }))
+        .map((row) => {
+          const validated = validatedMediaByObjectVersionId.get(row.objectVersionId);
+          if (!validated?.evidence || !validated.object.sha256 || !validated.object.detectedMime) {
+            throw new MarketplaceAppError("INVALID_INPUT", "Listing media scan evidence changed before submission snapshot creation.");
+          }
+          return {
+            mediaType: row.mediaType,
+            objectVersionId: row.objectVersionId,
+            altText: row.altText,
+            sortOrder: row.sortOrder,
+            detectedMime: validated.object.detectedMime,
+            objectSha256: validated.object.sha256,
+            scanEvidence: {
+              id: validated.evidence.id,
+              scannerPrincipal: validated.evidence.scannerPrincipal,
+              scannerVersion: validated.evidence.scannerVersion,
+              policyVersion: validated.evidence.policyVersion,
+              scanStatus: validated.evidence.scanStatus,
+              objectSha256: validated.evidence.objectSha256,
+              evidenceSha256: validated.evidence.evidenceSha256,
+              scannedAt: validated.evidence.scannedAt,
+              validUntil: validated.evidence.validUntil
+            }
+          };
+        })
         .sort((a, b) => a.sortOrder - b.sortOrder || a.mediaType.localeCompare(b.mediaType));
       return {
         revisionId: revision.id,

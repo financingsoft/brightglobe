@@ -23,9 +23,9 @@ export interface CopyrightNoticeInput {
   claimantAddress: string;
   copyrightedWork: string;
   infringingMaterial: string;
-  goodFaithStatement: true;
-  accuracyStatement: true;
-  authorityStatement: true;
+  goodFaithStatement: boolean;
+  accuracyStatement: boolean;
+  authorityStatement: boolean;
   electronicSignature: string;
 }
 

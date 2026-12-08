@@ -37,6 +37,7 @@ test("Marketplace app draft transactions enforce tenant access, localization and
       slug: "app-draft-" + ownerId.slice(-8),
       displayName: "App Draft Publisher"
     });
+    await pool.query("UPDATE marketplace.developers SET status = 'active', verification_status = 'verified' WHERE id = $1", [organization.id]);
     const created = await createMarketplaceApp(db, {
       developerId: organization.id,
       actorCanonicalUserId: ownerId,

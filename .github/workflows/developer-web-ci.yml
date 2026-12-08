@@ -53,3 +53,7 @@ jobs:
         run: npm run typecheck
       - name: Build developer portal
         run: npm run build
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Verify desktop/mobile listing submission parity
+        run: npm run test:e2e

@@ -32,7 +32,7 @@ export interface CopyrightNoticeInput {
 export type MarketplaceReportErrorCode =
   | "INVALID_INPUT" | "NOT_FOUND" | "FORBIDDEN" | "CONFLICT"
   | "IDEMPOTENCY_CONFLICT" | "ALREADY_ASSIGNED" | "NOT_ASSIGNED"
-  | "INVALID_STATE" | "FOUR_EYES_REQUIRED";
+  | "INVALID_STATE" | "FOUR_EYES_REQUIRED" | "RATE_LIMITED";
 
 export class MarketplaceReportError extends Error {
   constructor(readonly code: MarketplaceReportErrorCode, message: string) {
@@ -172,7 +172,7 @@ export async function submitMarketplaceListingReport(
         gt(appListingReports.createdAt, new Date(now.getTime() - 24 * 60 * 60 * 1000))
       )).limit(10);
     if (recentReports.length >= 10) {
-      throw new MarketplaceReportError("FORBIDDEN", "The daily report submission limit has been reached.");
+      throw new MarketplaceReportError("RATE_LIMITED", "The daily report submission limit has been reached.");
     }
 
     const [app] = await tx.select({ id: apps.id, status: apps.status })

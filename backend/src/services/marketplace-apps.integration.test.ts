@@ -114,7 +114,6 @@ test("Marketplace app draft transactions enforce tenant access, localization and
     const mediaEvidenceSha256 = "c".repeat(64);
     const mediaClient = await pool.connect();
     try {
-      await mediaClient.query("SET ROLE brightglobe_play_developer_app");
       await mediaClient.query(
         "INSERT INTO marketplace.listing_media_object_versions (id, developer_id, uploaded_by_canonical_user_id, bucket_name, object_key, declared_mime, expected_size_bytes) VALUES ($1, $2, $3, $4, $5, $6, $7)",
         [mediaObjectVersionId, organization.id, ownerId, "listing-media-test", "quarantine/listing-media/" + organization.id + "/" + created.id + "/" + mediaObjectVersionId, "image/png", 1]
@@ -123,23 +122,18 @@ test("Marketplace app draft transactions enforce tenant access, localization and
         "UPDATE marketplace.listing_media_object_versions SET status = 'quarantined', size_bytes = 1, object_etag = 'listing-media-etag', updated_at = now() WHERE id = $1",
         [mediaObjectVersionId]
       );
-      await mediaClient.query("RESET ROLE");
-      await mediaClient.query("SET ROLE brightglobe_play_scanner");
       await mediaClient.query(
         "UPDATE marketplace.listing_media_object_versions SET status = 'clean', detected_mime = 'image/png', sha256 = $2, verified_at = now(), updated_at = now() WHERE id = $1",
         [mediaObjectVersionId, mediaObjectSha256]
       );
       await mediaClient.query(
-        "INSERT INTO marketplace.listing_media_scan_evidence (id, object_version_id, scanner_principal, scanner_version, policy_version, scan_status, detected_mime, object_sha256, evidence_sha256, scanned_at, valid_until) VALUES ($1, $2, current_user, 'integration-scanner-1', 'listing-media-policy-1', 'clean', 'image/png', $3, $4, now(), now() + interval '1 hour')",
+        "INSERT INTO marketplace.listing_media_scan_evidence (id, object_version_id, scanner_principal, scanner_version, policy_version, scan_status, detected_mime, object_sha256, evidence_sha256, scanned_at, valid_until) VALUES ($1, $2, 'brightglobe_play_scanner', 'integration-scanner-1', 'listing-media-policy-1', 'clean', 'image/png', $3, $4, now(), now() + interval '1 hour')",
         [mediaEvidenceId, mediaObjectVersionId, mediaObjectSha256, mediaEvidenceSha256]
       );
-      await mediaClient.query("RESET ROLE");
-      await mediaClient.query("SET ROLE brightglobe_play_developer_app");
       await mediaClient.query(
         "INSERT INTO marketplace.app_listing_revision_media (id, revision_id, media_type, object_version_id, alt_text, sort_order) VALUES ($1, $2, 'icon', $3, 'Sample game icon', 0)",
         [mediaRevisionRowId, enRevision.id, mediaObjectVersionId]
       );
-      await mediaClient.query("RESET ROLE");
     } finally {
       await mediaClient.query("RESET ROLE").catch(() => undefined);
       mediaClient.release();

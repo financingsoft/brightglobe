@@ -112,7 +112,7 @@ export async function submitMarketplaceListingAppeal(
             existing.reason !== reason || stableJson(existing.evidence) !== stableJson(evidence)) {
           throw new MarketplaceAppealError("IDEMPOTENCY_CONFLICT", "This idempotency key was already used for another appeal request.");
         }
-        return { appealId: existing.id, submissionId: submission.id, status: existing.status, replayed: true };
+        return { appealId: existing.id, submissionId: submission.id, status: existing.status as "open" | "upheld" | "overturned" | "withdrawn", replayed: true };
       }
       throw new MarketplaceAppealError("CONFLICT", "This rejected submission already has an appeal record.");
     }

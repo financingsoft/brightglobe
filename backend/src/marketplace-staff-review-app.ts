@@ -574,7 +574,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
   );
 
   app.route("/api/v1/staff/play", listingRoutes);
-  app.route("/api/v1/staff/play/reports", reportRoutes);
+  app.route("/api/v1/staff/play-reports", reportRoutes);
   app.route("/api/v1/staff/step-up", createStaffStepUpRoutes(options.db, options.auth));
   app.notFound(() => privateJson({ error: { code: "NOT_FOUND", message: "The requested endpoint does not exist." } }, 404));
   app.onError((error) => {

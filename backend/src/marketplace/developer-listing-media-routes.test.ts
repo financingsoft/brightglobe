@@ -11,8 +11,10 @@ const developerId = "018f47b2-5c20-7a00-8000-000000000002";
 const appId = "018f47b2-5c20-7a00-8000-000000000003";
 const uploadId = "018f47b2-5c20-7a00-8000-000000000004";
 const objectVersionId = "018f47b2-5c20-7a00-8000-000000000005";
+const revisionId = "018f47b2-5c20-7a00-8000-000000000006";
+const mediaId = "018f47b2-5c20-7a00-8000-000000000007";
 
-function setup(options: { authenticated?: boolean; bucket?: boolean } = {}) {
+function setup(options: { authenticated?: boolean; bucket?: boolean; mediaNotReady?: boolean } = {}) {
   const calls: string[] = [];
   const objectMetadata: Record<string, string> = { developerId, appId, objectVersionId, uploadId, uploadedBy: actor.canonicalUserId };
   let objectExists = false;
@@ -75,6 +77,11 @@ function setup(options: { authenticated?: boolean; bucket?: boolean } = {}) {
         status = "uploaded_quarantined";
         return { id: uploadId, status, objectVersionId, idempotentReplay: false };
       },
+      listRevisionMedia: async () => [],
+      attachMedia: async (input) => { calls.push("media-attach:" + input.objectVersionId); if (options.mediaNotReady) throw Object.assign(new Error("pending scan"), { code: "MEDIA_NOT_READY" }); return { id: mediaId, ...input }; },
+      replaceMedia: async (input) => { calls.push("media-replace:" + input.mediaId); return { id: input.mediaId }; },
+      removeMedia: async (input) => { calls.push("media-remove:" + input.mediaId); return { id: input.mediaId, removed: true }; },
+      reorderMedia: async (input) => { calls.push("media-reorder:" + input.mediaIds.join(",")); return input; },
       abortUpload: async () => {
         calls.push("db-abort");
         status = "aborted";
@@ -84,6 +91,41 @@ function setup(options: { authenticated?: boolean; bucket?: boolean } = {}) {
   };
   return { app: createDeveloperListingMediaRoutes(dependencies), calls, bucket, objectMetadata };
 }
+
+
+test("Listing media revision APIs support attach, replace, remove and reorder", async () => {
+  const fixture = setup();
+  const base = `/developers/${developerId}/apps/${appId}/revisions/${revisionId}/media`;
+  const attach = await fixture.app.request(base, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ objectVersionId, mediaType: "icon", altText: "App icon" }) });
+  assert.equal(attach.status, 201);
+  assert.ok(fixture.calls.includes("media-attach:" + objectVersionId));
+  const reorder = await fixture.app.request(base + "/order", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mediaIds: [mediaId] }) });
+  assert.equal(reorder.status, 200);
+  assert.ok(fixture.calls.includes("media-reorder:" + mediaId));
+  const replace = await fixture.app.request(base + "/" + mediaId, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ objectVersionId, altText: "Updated icon" }) });
+  assert.equal(replace.status, 200);
+  assert.ok(fixture.calls.includes("media-replace:" + mediaId));
+  const remove = await fixture.app.request(base + "/" + mediaId, { method: "DELETE" });
+  assert.equal(remove.status, 200);
+  assert.ok(fixture.calls.includes("media-remove:" + mediaId));
+});
+
+test("Listing media attach fails closed when trusted scan evidence is missing", async () => {
+  const fixture = setup({ mediaNotReady: true });
+  const response = await fixture.app.request(
+    `/developers/${developerId}/apps/${appId}/revisions/${revisionId}/media`,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ objectVersionId, mediaType: "icon", altText: "App icon" }) }
+  );
+  assert.equal(response.status, 409);
+  const payload = await response.json() as { error: { code: string } };
+  assert.equal(payload.error.code, "MEDIA_NOT_READY");
+});
+
+test("Listing media revision APIs reject unauthenticated access", async () => {
+  const fixture = setup({ authenticated: false });
+  const response = await fixture.app.request(`/developers/${developerId}/apps/${appId}/revisions/${revisionId}/media`);
+  assert.equal(response.status, 401);
+});
 
 test("Listing media upload requires an authenticated BrightGlobe publisher session", async () => {
   const fixture = setup({ authenticated: false });

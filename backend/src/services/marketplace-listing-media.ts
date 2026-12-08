@@ -1,8 +1,8 @@
-import { and, asc, desc, eq, like } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, like } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import {
-  apps, auditEvents, developerMemberships, developers, domainOutbox,
-  listingMediaObjectVersions, listingMediaUploadParts, listingMediaUploadSessions
+  apps, appListingRevisions, appListingRevisionMedia, auditEvents, developerMemberships, developers, domainOutbox,
+  listingMediaObjectVersions, listingMediaScanEvidence, listingMediaUploadParts, listingMediaUploadSessions
 } from "../db/marketplace-schema.js";
 import { createUuidV7 } from "../identity/ids.js";
 
@@ -12,16 +12,16 @@ const MIME_TYPES = ["image/jpeg", "image/png", "image/webp", "image/avif", "vide
 const UPLOAD_ROLES = ["owner", "admin", "release_manager"] as const;
 
 export class MarketplaceListingMediaError extends Error {
-  constructor(readonly code: "INVALID_INPUT" | "NOT_FOUND" | "FORBIDDEN" | "CONFLICT", message: string) {
+  constructor(readonly code: "INVALID_INPUT" | "NOT_FOUND" | "FORBIDDEN" | "CONFLICT" | "MEDIA_NOT_READY", message: string) {
     super(message);
     this.name = "MarketplaceListingMediaError";
   }
 }
 
-function audit(input: { id: string; actorId: string; action: string; targetId: string; now: Date; metadata?: Record<string, unknown> }) {
+function audit(input: { id: string; actorId: string; action: string; targetId: string; now: Date; metadata?: Record<string, unknown>; targetType?: string }) {
   return {
     id: input.id, actorCanonicalUserId: input.actorId, actorType: "user" as const,
-    action: input.action, targetType: "listing_media_upload_session", targetId: input.targetId,
+    action: input.action, targetType: input.targetType ?? "listing_media_upload_session", targetId: input.targetId,
     correlationId: crypto.randomUUID(), metadata: input.metadata ?? {}, createdAt: input.now
   };
 }
@@ -141,13 +141,31 @@ export async function listMarketplaceListingMediaUploadSessions(db: Database, in
     expectedPartCount: listingMediaUploadSessions.expectedPartCount, partSizeBytes: listingMediaUploadSessions.partSizeBytes,
     expiresAt: listingMediaUploadSessions.expiresAt, completedAt: listingMediaUploadSessions.completedAt,
     declaredMime: listingMediaObjectVersions.declaredMime, objectKey: listingMediaObjectVersions.objectKey,
-    createdAt: listingMediaUploadSessions.createdAt
+    objectStatus: listingMediaObjectVersions.status, detectedMime: listingMediaObjectVersions.detectedMime,
+    sha256: listingMediaObjectVersions.sha256, createdAt: listingMediaUploadSessions.createdAt
   }).from(listingMediaUploadSessions).innerJoin(listingMediaObjectVersions, eq(listingMediaUploadSessions.objectVersionId, listingMediaObjectVersions.id))
     .where(and(eq(listingMediaUploadSessions.developerId, input.developerId),
       eq(listingMediaUploadSessions.uploadedByCanonicalUserId, input.actorCanonicalUserId),
       like(listingMediaObjectVersions.objectKey, appObjectPrefix(input.developerId, input.appId) + "%")))
     .orderBy(desc(listingMediaUploadSessions.createdAt)).limit(100);
-  return rows.map(({ objectKey: _objectKey, ...row }) => row);
+  const objectIds = rows.map((row) => row.objectVersionId);
+  const evidence = objectIds.length ? await db.select({
+    objectVersionId: listingMediaScanEvidence.objectVersionId,
+    objectSha256: listingMediaScanEvidence.objectSha256,
+    detectedMime: listingMediaScanEvidence.detectedMime
+  }).from(listingMediaScanEvidence).where(and(
+    inArray(listingMediaScanEvidence.objectVersionId, objectIds),
+    eq(listingMediaScanEvidence.scanStatus, "clean"),
+    gt(listingMediaScanEvidence.validUntil, new Date())
+  )).orderBy(desc(listingMediaScanEvidence.scannedAt)) : [];
+  return rows.map(({ objectKey: _objectKey, sha256, ...row }) => {
+    const hasEvidence = evidence.some((item) => item.objectVersionId === row.objectVersionId &&
+      item.objectSha256 === sha256 && item.detectedMime === row.detectedMime);
+    return {
+      ...row, scanStatus: hasEvidence ? "clean" : row.objectStatus === "rejected" ? "rejected" : "pending",
+      attachable: row.objectStatus === "clean" && hasEvidence
+    };
+  });
 }
 
 export async function getMarketplaceListingMediaUploadSession(db: Database, input: {
@@ -258,6 +276,248 @@ export async function completeMarketplaceListingMediaUpload(db: Database, input:
       occurredAt: now, createdAt: now
     });
     return { id: session.id, status: "uploaded_quarantined", objectVersionId: session.objectVersionId, idempotentReplay: false };
+  }).catch(translateDatabaseError);
+}
+
+
+const MEDIA_TYPES = ["icon", "screenshot", "banner", "video"] as const;
+
+async function requireDraftListingRevision(db: Pick<Database, "select">, input: {
+  developerId: string; appId: string; revisionId: string;
+}, lock = false) {
+  const selectRevision = () => db.select({
+    id: appListingRevisions.id, status: appListingRevisions.status,
+    appStatus: apps.status, developerStatus: developers.status,
+    verificationStatus: developers.verificationStatus
+  }).from(appListingRevisions).innerJoin(apps, eq(appListingRevisions.appId, apps.id))
+    .innerJoin(developers, eq(apps.developerId, developers.id))
+    .where(and(
+      eq(appListingRevisions.id, input.revisionId),
+      eq(appListingRevisions.appId, input.appId),
+      eq(apps.developerId, input.developerId)
+    )).limit(1);
+  let [revision] = await selectRevision();
+  if (!revision) throw new MarketplaceListingMediaError("NOT_FOUND", "The draft Listing revision was not found.");
+  if (lock) {
+    const [lockedRevision] = await db.select({ id: appListingRevisions.id }).from(appListingRevisions)
+      .where(and(eq(appListingRevisions.id, revision.id), eq(appListingRevisions.appId, input.appId)))
+      .for("update").limit(1);
+    if (!lockedRevision) throw new MarketplaceListingMediaError("NOT_FOUND", "The draft Listing revision was not found.");
+    [revision] = await selectRevision();
+    if (!revision) throw new MarketplaceListingMediaError("NOT_FOUND", "The draft Listing revision was not found.");
+  }
+  if (revision.status !== "draft" || revision.appStatus !== "draft") {
+    throw new MarketplaceListingMediaError("CONFLICT", "Listing media can only be changed on a draft revision.");
+  }
+  if (revision.developerStatus !== "active" || revision.verificationStatus !== "verified") {
+    throw new MarketplaceListingMediaError("FORBIDDEN", "An active verified publisher is required to manage Listing media.");
+  }
+}
+
+async function requireCleanListingMedia(db: Pick<Database, "select">, input: {
+  developerId: string; objectVersionId: string; mediaType: typeof MEDIA_TYPES[number]; now: Date;
+}) {
+  const [object] = await db.select({
+    id: listingMediaObjectVersions.id, status: listingMediaObjectVersions.status,
+    detectedMime: listingMediaObjectVersions.detectedMime, sha256: listingMediaObjectVersions.sha256,
+    sizeBytes: listingMediaObjectVersions.sizeBytes
+  }).from(listingMediaObjectVersions).where(and(
+    eq(listingMediaObjectVersions.id, input.objectVersionId),
+    eq(listingMediaObjectVersions.developerId, input.developerId)
+  )).limit(1);
+  if (!object) throw new MarketplaceListingMediaError("NOT_FOUND", "The Listing media object was not found.");
+  if (object.status !== "clean" || !object.sha256 || !object.detectedMime) {
+    throw new MarketplaceListingMediaError("MEDIA_NOT_READY", "The media object has not passed trusted validation and scanning.");
+  }
+  const mimeMatches = input.mediaType === "video"
+    ? object.detectedMime.startsWith("video/")
+    : object.detectedMime.startsWith("image/");
+  if (!mimeMatches) throw new MarketplaceListingMediaError("INVALID_INPUT", "The selected media slot does not match the detected file type.");
+  const [evidence] = await db.select({ id: listingMediaScanEvidence.id })
+    .from(listingMediaScanEvidence).where(and(
+      eq(listingMediaScanEvidence.objectVersionId, object.id),
+      eq(listingMediaScanEvidence.scanStatus, "clean"),
+      eq(listingMediaScanEvidence.objectSha256, object.sha256),
+      eq(listingMediaScanEvidence.detectedMime, object.detectedMime),
+      gt(listingMediaScanEvidence.validUntil, input.now)
+    )).orderBy(desc(listingMediaScanEvidence.scannedAt)).limit(1);
+  if (!evidence) throw new MarketplaceListingMediaError("MEDIA_NOT_READY", "The media object has no current clean scan evidence.");
+  return object;
+}
+
+export async function listMarketplaceListingRevisionMedia(db: Database, input: {
+  developerId: string; appId: string; revisionId: string; actorCanonicalUserId: string; now?: Date;
+}) {
+  await requireUploadRole(db, input.developerId, input.actorCanonicalUserId);
+  await requireDraftListingRevision(db, input);
+  const rows = await db.select({
+    id: appListingRevisionMedia.id, revisionId: appListingRevisionMedia.revisionId,
+    mediaType: appListingRevisionMedia.mediaType, objectVersionId: appListingRevisionMedia.objectVersionId,
+    altText: appListingRevisionMedia.altText, sortOrder: appListingRevisionMedia.sortOrder,
+    createdAt: appListingRevisionMedia.createdAt, objectStatus: listingMediaObjectVersions.status,
+    detectedMime: listingMediaObjectVersions.detectedMime, sizeBytes: listingMediaObjectVersions.sizeBytes,
+    sha256: listingMediaObjectVersions.sha256
+  }).from(appListingRevisionMedia)
+    .innerJoin(listingMediaObjectVersions, eq(appListingRevisionMedia.objectVersionId, listingMediaObjectVersions.id))
+    .where(eq(appListingRevisionMedia.revisionId, input.revisionId))
+    .orderBy(asc(appListingRevisionMedia.sortOrder), asc(appListingRevisionMedia.createdAt));
+  const objectIds = [...new Set(rows.map((row) => row.objectVersionId))];
+  const now = input.now ?? new Date();
+  const evidenceRows = objectIds.length ? await db.select({
+    objectVersionId: listingMediaScanEvidence.objectVersionId,
+    objectSha256: listingMediaScanEvidence.objectSha256,
+    detectedMime: listingMediaScanEvidence.detectedMime
+  }).from(listingMediaScanEvidence).where(and(
+    inArray(listingMediaScanEvidence.objectVersionId, objectIds),
+    eq(listingMediaScanEvidence.scanStatus, "clean"),
+    gt(listingMediaScanEvidence.validUntil, now)
+  )).orderBy(desc(listingMediaScanEvidence.scannedAt)) : [];
+  return rows.map(({ sha256, ...row }) => {
+    const evidence = evidenceRows.find((candidate) => candidate.objectVersionId === row.objectVersionId &&
+      candidate.objectSha256 === sha256 && candidate.detectedMime === row.detectedMime);
+    return { ...row, scanStatus: evidence ? "clean" : "pending", attachable: row.objectStatus === "clean" && Boolean(evidence) };
+  });
+}
+
+export async function attachMarketplaceListingMedia(db: Database, input: {
+  developerId: string; appId: string; revisionId: string; objectVersionId: string;
+  actorCanonicalUserId: string; mediaType: string; altText: string; now?: Date;
+}) {
+  const now = input.now ?? new Date();
+  if (!MEDIA_TYPES.includes(input.mediaType as typeof MEDIA_TYPES[number]) ||
+      !input.altText.trim() || input.altText.trim().length > 240) {
+    throw new MarketplaceListingMediaError("INVALID_INPUT", "Media type and alternative text are invalid.");
+  }
+  return db.transaction(async (tx) => {
+    await requireUploadRole(tx, input.developerId, input.actorCanonicalUserId);
+    await requireDraftListingRevision(tx, input, true);
+    await requireCleanListingMedia(tx, {
+      developerId: input.developerId, objectVersionId: input.objectVersionId,
+      mediaType: input.mediaType as typeof MEDIA_TYPES[number], now
+    });
+    const [duplicate] = await tx.select({
+      id: appListingRevisionMedia.id, mediaType: appListingRevisionMedia.mediaType,
+      altText: appListingRevisionMedia.altText, sortOrder: appListingRevisionMedia.sortOrder
+    }).from(appListingRevisionMedia).where(and(
+      eq(appListingRevisionMedia.revisionId, input.revisionId),
+      eq(appListingRevisionMedia.objectVersionId, input.objectVersionId)
+    )).limit(1);
+    if (duplicate) {
+      if (duplicate.mediaType === input.mediaType && duplicate.altText === input.altText.trim()) {
+        return { id: duplicate.id, revisionId: input.revisionId, objectVersionId: input.objectVersionId,
+          mediaType: input.mediaType, altText: duplicate.altText, sortOrder: duplicate.sortOrder, idempotentReplay: true };
+      }
+      throw new MarketplaceListingMediaError("CONFLICT", "This media object is already attached to the revision with different metadata.");
+    }
+    const existing = await tx.select({ sortOrder: appListingRevisionMedia.sortOrder })
+      .from(appListingRevisionMedia).where(eq(appListingRevisionMedia.revisionId, input.revisionId));
+    const sortOrder = existing.reduce((max, row) => Math.max(max, row.sortOrder), -1) + 1;
+    const id = createUuidV7(now.getTime());
+    await tx.insert(appListingRevisionMedia).values({
+      id, revisionId: input.revisionId, mediaType: input.mediaType,
+      objectVersionId: input.objectVersionId, altText: input.altText.trim(), sortOrder, createdAt: now
+    });
+    await tx.insert(auditEvents).values(audit({
+      id: createUuidV7(now.getTime()), actorId: input.actorCanonicalUserId,
+      action: "listing_media.attached", targetType: "app_listing_revision_media",
+      targetId: id, now, metadata: { developerId: input.developerId, appId: input.appId, revisionId: input.revisionId, objectVersionId: input.objectVersionId, mediaType: input.mediaType, sortOrder }
+    }));
+    return { id, revisionId: input.revisionId, objectVersionId: input.objectVersionId, mediaType: input.mediaType, altText: input.altText.trim(), sortOrder, idempotentReplay: false };
+  }).catch(translateDatabaseError);
+}
+
+export async function replaceMarketplaceListingMedia(db: Database, input: {
+  developerId: string; appId: string; revisionId: string; mediaId: string;
+  objectVersionId: string; actorCanonicalUserId: string; altText: string; now?: Date;
+}) {
+  const now = input.now ?? new Date();
+  if (!input.altText.trim() || input.altText.trim().length > 240) {
+    throw new MarketplaceListingMediaError("INVALID_INPUT", "Alternative text must contain 1–240 characters.");
+  }
+  return db.transaction(async (tx) => {
+    await requireUploadRole(tx, input.developerId, input.actorCanonicalUserId);
+    await requireDraftListingRevision(tx, input, true);
+    const [existing] = await tx.select().from(appListingRevisionMedia).where(and(
+      eq(appListingRevisionMedia.id, input.mediaId), eq(appListingRevisionMedia.revisionId, input.revisionId)
+    )).for("update").limit(1);
+    if (!existing) throw new MarketplaceListingMediaError("NOT_FOUND", "The Listing media item was not found.");
+    if (existing.objectVersionId === input.objectVersionId && existing.altText === input.altText.trim()) {
+      return { id: input.mediaId, objectVersionId: input.objectVersionId, altText: existing.altText, idempotentReplay: true };
+    }
+    await requireCleanListingMedia(tx, {
+      developerId: input.developerId, objectVersionId: input.objectVersionId,
+      mediaType: existing.mediaType as typeof MEDIA_TYPES[number], now
+    });
+    const [duplicate] = await tx.select({ id: appListingRevisionMedia.id }).from(appListingRevisionMedia)
+      .where(and(eq(appListingRevisionMedia.revisionId, input.revisionId),
+        eq(appListingRevisionMedia.objectVersionId, input.objectVersionId))).limit(1);
+    if (duplicate && duplicate.id !== input.mediaId) throw new MarketplaceListingMediaError("CONFLICT", "This media object is already attached to the revision.");
+    await tx.update(appListingRevisionMedia).set({
+      objectVersionId: input.objectVersionId, altText: input.altText.trim()
+    }).where(eq(appListingRevisionMedia.id, input.mediaId));
+    await tx.insert(auditEvents).values(audit({
+      id: createUuidV7(now.getTime()), actorId: input.actorCanonicalUserId,
+      action: "listing_media.replaced", targetType: "app_listing_revision_media",
+      targetId: input.mediaId, now, metadata: { developerId: input.developerId, appId: input.appId, revisionId: input.revisionId, previousObjectVersionId: existing.objectVersionId, objectVersionId: input.objectVersionId }
+    }));
+    return { id: input.mediaId, objectVersionId: input.objectVersionId, altText: input.altText.trim(), idempotentReplay: false };
+  }).catch(translateDatabaseError);
+}
+
+export async function removeMarketplaceListingMedia(db: Database, input: {
+  developerId: string; appId: string; revisionId: string; mediaId: string;
+  actorCanonicalUserId: string; now?: Date;
+}) {
+  const now = input.now ?? new Date();
+  return db.transaction(async (tx) => {
+    await requireUploadRole(tx, input.developerId, input.actorCanonicalUserId);
+    await requireDraftListingRevision(tx, input, true);
+    const [existing] = await tx.select({ id: appListingRevisionMedia.id, objectVersionId: appListingRevisionMedia.objectVersionId })
+      .from(appListingRevisionMedia).where(and(
+        eq(appListingRevisionMedia.id, input.mediaId), eq(appListingRevisionMedia.revisionId, input.revisionId)
+      )).for("update").limit(1);
+    if (!existing) return { id: input.mediaId, removed: true, idempotentReplay: true };
+    await tx.delete(appListingRevisionMedia).where(eq(appListingRevisionMedia.id, input.mediaId));
+    await tx.insert(auditEvents).values(audit({
+      id: createUuidV7(now.getTime()), actorId: input.actorCanonicalUserId,
+      action: "listing_media.removed", targetType: "app_listing_revision_media",
+      targetId: input.mediaId, now, metadata: { developerId: input.developerId, appId: input.appId, revisionId: input.revisionId, objectVersionId: existing.objectVersionId }
+    }));
+    return { id: input.mediaId, removed: true, idempotentReplay: false };
+  }).catch(translateDatabaseError);
+}
+
+export async function reorderMarketplaceListingMedia(db: Database, input: {
+  developerId: string; appId: string; revisionId: string; mediaIds: string[];
+  actorCanonicalUserId: string; now?: Date;
+}) {
+  const now = input.now ?? new Date();
+  if (input.mediaIds.length > 100 || new Set(input.mediaIds).size !== input.mediaIds.length ||
+      input.mediaIds.some((id) => !/^[0-9a-f-]{36}$/i.test(id))) {
+    throw new MarketplaceListingMediaError("INVALID_INPUT", "The media order is invalid.");
+  }
+  return db.transaction(async (tx) => {
+    await requireUploadRole(tx, input.developerId, input.actorCanonicalUserId);
+    await requireDraftListingRevision(tx, input, true);
+    const rows = await tx.select({ id: appListingRevisionMedia.id, sortOrder: appListingRevisionMedia.sortOrder })
+      .from(appListingRevisionMedia).where(eq(appListingRevisionMedia.revisionId, input.revisionId))
+      .orderBy(asc(appListingRevisionMedia.sortOrder)).for("update");
+    if (rows.length !== input.mediaIds.length || rows.some((row) => !input.mediaIds.includes(row.id))) {
+      throw new MarketplaceListingMediaError("CONFLICT", "The order must include every current media item exactly once.");
+    }
+    if (rows.every((row, index) => row.id === input.mediaIds[index])) {
+      return { revisionId: input.revisionId, mediaIds: input.mediaIds, idempotentReplay: true };
+    }
+    for (const [sortOrder, id] of input.mediaIds.entries()) {
+      await tx.update(appListingRevisionMedia).set({ sortOrder })
+        .where(and(eq(appListingRevisionMedia.id, id), eq(appListingRevisionMedia.revisionId, input.revisionId)));
+    }
+    await tx.insert(auditEvents).values(audit({
+      id: createUuidV7(now.getTime()), actorId: input.actorCanonicalUserId,
+      action: "listing_media.reordered", targetType: "app_listing_revision",
+      targetId: input.revisionId, now, metadata: { developerId: input.developerId, appId: input.appId, mediaIds: input.mediaIds }
+    }));
+    return { revisionId: input.revisionId, mediaIds: input.mediaIds, idempotentReplay: false };
   }).catch(translateDatabaseError);
 }
 

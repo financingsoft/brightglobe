@@ -24,7 +24,10 @@ export type StaffPermission =
   | "globe.play.listing.approve"
   | "globe.play.artifact.review"
   | "globe.play.release.approve"
-  | "globe.play.distribution.revoke";
+  | "globe.play.distribution.revoke"
+  | "globe.play.report.read"
+  | "globe.play.report.review"
+  | "globe.play.listing.takedown";
 
 export interface StaffAuthorization {
   staffPrincipalId: string;

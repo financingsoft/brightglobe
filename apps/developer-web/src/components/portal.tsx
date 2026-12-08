@@ -712,6 +712,7 @@ export function EditAppForm({ developerId, appId }: { developerId: string; appId
   const [artifactFile, setArtifactFile] = useState<File | null>(null);
   const [uploadProgress, setUploadProgress] = useState("");
   const [busy, setBusy] = useState(false); const [loading, setLoading] = useState(true); const [error, setError] = useState(""); const [notice, setNotice] = useState("");
+  const submissionIdempotencyKey = useRef<string | null>(null);
   async function load() {
     setLoading(true); setError("");
     try {
@@ -760,6 +761,34 @@ export function EditAppForm({ developerId, appId }: { developerId: string; appId
     } catch (caught) { setError(friendlyError(caught)); }
     finally { setBusy(false); }
   }
+  async function submitListing() {
+    if (!editable) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      if (!rightsConfirmed) throw new Error("Confirm that you own or have the required rights for the app and every submitted asset.");
+      const privacyDisclosure = parsePrivacyDisclosure(privacyDisclosureJson);
+      if (!privacyDisclosure) throw new Error("Complete the privacy/data disclosure before submitting this listing.");
+      const platformTargets = buildPlatformTargets(platforms, deviceFamilies);
+      await developerApi("/developers/" + encodeURIComponent(developerId) + "/apps/" + encodeURIComponent(appId) + "/localizations/" + encodeURIComponent(selectedLocale), {
+        method: "PATCH", body: JSON.stringify({
+          slug, name, tagline: tagline || null, description, websiteUrl: websiteUrl || null,
+          privacyPolicyUrl: privacyPolicyUrl || null, supportUrl: supportUrl || null, platforms, platformTargets, categoryIds,
+          contentRating, rightsConfirmed, privacyDisclosure
+        })
+      });
+      const idempotencyKey = submissionIdempotencyKey.current ?? crypto.randomUUID();
+      submissionIdempotencyKey.current = idempotencyKey;
+      const submission = await developerApi<{ submissionNumber: number; revisionCount: number; status: string }>(
+        "/developers/" + encodeURIComponent(developerId) + "/apps/" + encodeURIComponent(appId) + "/submissions",
+        { method: "POST", headers: { "Idempotency-Key": idempotencyKey }, body: JSON.stringify({}) }
+      );
+      submissionIdempotencyKey.current = null;
+      setNotice(tx(locale, "Listing submission #", "资料提交 #") + submission.submissionNumber + tx(locale, " was created for ", " 已创建，包含 ") + submission.revisionCount + tx(locale, " locale revision(s). It is awaiting review.", " 个语言版本，正在等待审核。"));
+      await load();
+    } catch (caught) { setError(friendlyError(caught)); }
+    finally { setBusy(false); }
+  }
+
   async function createVersion(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError(""); setNotice("");
     try {
@@ -1042,11 +1071,26 @@ export function EditAppForm({ developerId, appId }: { developerId: string; appId
           <div className="field"><label htmlFor="edit-website">{tx(locale, "Official website (HTTPS)", "官方网站（HTTPS）")}</label><input id="edit-website" type="url" value={websiteUrl} onChange={(event) => setWebsiteUrl(event.target.value)} /></div>
           <div className="form-row"><div className="field"><label htmlFor="edit-privacy">{tx(locale, "Privacy policy URL", "隐私政策链接")}</label><input id="edit-privacy" type="url" value={privacyPolicyUrl} onChange={(event) => setPrivacyPolicyUrl(event.target.value)} /></div><div className="field"><label htmlFor="edit-support">{tx(locale, "Support URL", "支持链接")}</label><input id="edit-support" type="url" value={supportUrl} onChange={(event) => setSupportUrl(event.target.value)} /></div></div>
         </section>
+        <section className="card form">
+          <h2>{tx(locale, "Content rating and privacy declarations", "内容分级与隐私声明")}</h2>
+          <div className="field"><label htmlFor="edit-content-rating">{tx(locale, "Content rating", "内容分级")}</label>
+            <select id="edit-content-rating" value={contentRating} onChange={(event) => setContentRating(event.target.value)}>
+              <option value="everyone">Everyone</option><option value="everyone_10_plus">Everyone 10+</option><option value="teen">Teen</option><option value="mature_17_plus">Mature 17+</option><option value="adults_only_18_plus">Adults only 18+</option><option value="unrated">Unrated</option>
+            </select>
+          </div>
+          <label className="choice"><input type="checkbox" checked={rightsConfirmed} onChange={(event) => setRightsConfirmed(event.target.checked)} />
+            <span>{tx(locale, "I confirm that I own or have all required rights and licenses for this app and every submitted asset.", "我确认拥有此应用及所有提交素材所需的权利或授权。")}</span>
+          </label>
+          <div className="field"><label htmlFor="edit-privacy-disclosure">{tx(locale, "Privacy/data disclosure (JSON)", "隐私与数据收集声明（JSON）")}</label>
+            <textarea id="edit-privacy-disclosure" rows={8} value={privacyDisclosureJson} onChange={(event) => setPrivacyDisclosureJson(event.target.value)} placeholder={'{"schemaVersion":1,"dataCollected":[],"dataNotCollectedDeclaration":true,"securityPractices":{"encryptedInTransit":true,"deletionRequestAvailable":true}}'}/>
+            <span className="muted">{tx(locale, "Before submission, provide the full typed declaration or explicitly declare that no data is collected.", "提交前必须填写完整的数据声明，或明确声明不收集数据。")}</span>
+          </div>
+        </section>
         <section className="card form"><h2>{tx(locale, "Platforms and categories for this locale", "此语言版本的平台和分类")}</h2>
           <div className="field"><label>{tx(locale, "Supported platforms", "支持的平台")}</label><PlatformPicker selected={platforms} onChange={setPlatforms} /></div>
           <div className="field"><label>{tx(locale, "Categories (up to 3)", "分类（最多 3 个）")}</label><CategoryPicker categories={categories} selected={categoryIds} onChange={setCategoryIds} /></div>
           {error ? <div className="error" role="alert">{error}</div> : null}{notice ? <div className="notice" role="status">{notice}</div> : null}
-          <div className="inline-actions end"><Link className="btn secondary" href={"/organizations/" + developerId}>{tx(locale, "Back", "返回")}</Link><button className="btn" disabled={busy}>{busy ? tx(locale, "Saving…", "正在保存…") : tx(locale, "Save draft", "保存草稿")}</button></div>
+          <div className="inline-actions end"><Link className="btn secondary" href={"/organizations/" + developerId}>{tx(locale, "Back", "返回")}</Link><button className="btn secondary" disabled={busy}>{busy ? tx(locale, "Saving…", "正在保存…") : tx(locale, "Save draft", "保存草稿")}</button><button type="button" className="btn" disabled={busy || !rightsConfirmed || !privacyDisclosureJson.trim()} onClick={() => void submitListing()}>{busy ? tx(locale, "Submitting…", "正在提交…") : tx(locale, "Submit all draft locales for review", "提交所有语言草稿进行审核")}</button></div>
         </section>
       </form>}
       <section className="card stack" style={{ marginTop: 22 }}>

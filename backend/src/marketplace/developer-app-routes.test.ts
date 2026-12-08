@@ -15,7 +15,7 @@ function setup(overrides: Partial<DeveloperAppRouteDependencies> = {}) {
       listApps: async (input) => { calls.push("list:" + input.developerId); return []; },
       getApp: async (input) => { calls.push("get:" + input.appId); return { id: appId, status: "draft" }; },
       createApp: async (input) => { calls.push("create:" + input.actorCanonicalUserId); return { id: appId, status: "draft" }; },
-      updateAppDraft: async (input) => { calls.push("update:" + input.locale); return { appId, locale: input.locale }; },
+      updateAppDraft: async (input) => { calls.push("update:" + input.locale); return { appId, locale: input.locale, platformTargetCount: input.platformTargets?.length ?? 0, rightsConfirmed: input.listing.rightsConfirmed ?? false }; },
       submitApp: async (input) => { calls.push("submit:" + input.idempotencyKey); return { id: appId, status: "submitted" }; }
     }
   };
@@ -94,6 +94,25 @@ test("draft localization updates are scoped to the requested locale", async () =
   });
   assert.equal(response.status, 200);
   assert.deepEqual(calls, ["update:zh-CN"]);
+});
+
+test("draft localization updates accept and forward privacy, rights and platform compatibility fields", async () => {
+  const { app, calls } = setup();
+  const response = await app.request("/developers/" + developerId + "/apps/" + appId + "/localizations/en-US", {
+    method: "PATCH", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      name: "Example", description: "Example description.", contentRating: "teen", rightsConfirmed: true,
+      privacyDisclosure: { schemaVersion: 1, dataCollected: [], dataNotCollectedDeclaration: true,
+        securityPractices: { encryptedInTransit: true, deletionRequestAvailable: true } },
+      platformTargets: [{ platform: "android", architecture: "arm64", minimumOsVersion: "10", maximumOsVersion: null,
+        deviceFamilies: ["phone"], availabilityStatus: "available", regionAllowlist: [] }]
+    })
+  });
+  assert.equal(response.status, 200);
+  const payload = await response.json() as { data: { platformTargetCount: number; rightsConfirmed: boolean } };
+  assert.equal(payload.data.platformTargetCount, 1);
+  assert.equal(payload.data.rightsConfirmed, true);
+  assert.deepEqual(calls, ["update:en-US"]);
 });
 
 test("invalid app identifiers are non-enumerating 404s", async () => {

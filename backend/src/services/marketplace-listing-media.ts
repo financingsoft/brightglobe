@@ -121,6 +121,7 @@ export async function createMarketplaceListingMediaUploadSession(db: Database, i
       expectedPartCount: listingMediaUploadSessions.expectedPartCount, partSizeBytes: listingMediaUploadSessions.partSizeBytes,
       expiresAt: listingMediaUploadSessions.expiresAt
     });
+    if (!session) throw new Error("Listing media upload session creation returned no row.");
     await tx.insert(auditEvents).values(audit({
       id: createUuidV7(now.getTime()), actorId: input.actorCanonicalUserId,
       action: "listing_media.upload.started", targetId: input.id, now,

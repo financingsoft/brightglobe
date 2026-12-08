@@ -11,6 +11,7 @@ import {
   createMarketplaceApp, getMarketplaceApp, listMarketplaceApps, listMarketplaceCategories, submitMarketplaceListing, updateMarketplaceAppDraft
 } from "./services/marketplace-apps.js";
 import { resolveDeveloperRequestIdentity } from "./marketplace/developer-identity.js";
+import { getMarketplaceListingAppeal, submitMarketplaceListingAppeal } from "./services/marketplace-appeals.js";
 import {
   abortMarketplaceListingMediaUpload, attachMarketplaceListingMedia, completeMarketplaceListingMediaUpload, createMarketplaceListingMediaUploadSession,
   getMarketplaceListingMediaUploadSession, listMarketplaceListingMediaUploadSessions, listMarketplaceListingRevisionMedia,
@@ -91,7 +92,9 @@ const worker = {
         getApp: (input: Parameters<typeof getMarketplaceApp>[1]) => getMarketplaceApp(db, input),
         createApp: (input: Parameters<typeof createMarketplaceApp>[1]) => createMarketplaceApp(db, input),
         updateAppDraft: (input: Parameters<typeof updateMarketplaceAppDraft>[1]) => updateMarketplaceAppDraft(db, input),
-        submitApp: (input: Parameters<typeof submitMarketplaceListing>[1]) => submitMarketplaceListing(db, input)
+        submitApp: (input: Parameters<typeof submitMarketplaceListing>[1]) => submitMarketplaceListing(db, input),
+        submitAppeal: (input: Parameters<typeof submitMarketplaceListingAppeal>[1]) => submitMarketplaceListingAppeal(db, input),
+        getAppeal: (input: Parameters<typeof getMarketplaceListingAppeal>[1]) => getMarketplaceListingAppeal(db, input)
       };
       const rateLimit = async (keys: string[]) => {
         for (const key of keys) {

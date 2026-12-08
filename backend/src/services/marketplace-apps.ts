@@ -151,7 +151,7 @@ export interface CreateMarketplaceAppInput {
   localizations: AppLocalizationInput[];
   categoryIds?: string[];
   platforms: AppPlatform[];
-  platformTargets: CanonicalPlatformCompatibility[];
+  platformTargets?: CanonicalPlatformCompatibility[];
   now?: Date;
 }
 
@@ -191,12 +191,12 @@ export async function createMarketplaceApp(db: Database, input: CreateMarketplac
   if (new Set(localizations.map((item) => item.locale)).size !== localizations.length) invalid("Each locale may appear only once.");
   const platforms = [...input.platforms];
   validatePlatforms(platforms);
-  if (!input.platformTargets.length || input.platformTargets.length > 6) invalid("Provide one to six complete platform compatibility targets.");
-  const platformTargets = input.platformTargets.map((target) => {
+  const platformTargets = (input.platformTargets ?? platforms.map((platform) => ({
+    platform, architecture: "universal" as const, minimumOsVersion: null, maximumOsVersion: null,
+    deviceFamilies: [], availabilityStatus: "available" as const, regionAllowlist: []
+  }))).map((target) => {
     const parsed = platformCompatibilitySchema.safeParse(target);
     if (!parsed.success) invalid("One or more platform compatibility targets are invalid.");
-    const issues = validatePlatformCompatibility(parsed.data);
-    if (issues.length) invalid("Platform compatibility is invalid: " + issues.map((issue) => issue.code).join(", "));
     return parsed.data;
   });
   if (new Set(platformTargets.map((target) => target.platform)).size !== platformTargets.length || platforms.length !== platformTargets.length || platforms.some((platform) => !platformTargets.some((target) => target.platform === platform))) invalid("Platform targets must match selected platforms exactly, without duplicates.");
@@ -570,7 +570,7 @@ export async function getMarketplaceApp(db: Database, input: { developerId: stri
 export async function updateMarketplaceAppDraft(db: Database, input: {
   developerId: string; appId: string; actorCanonicalUserId: string;
   locale: string; listing: Omit<AppLocalizationInput, "locale">;
-  categoryIds?: string[]; platforms?: AppPlatform[]; slug?: string; now?: Date;
+  categoryIds?: string[]; platforms?: AppPlatform[]; platformTargets?: CanonicalPlatformCompatibility[]; slug?: string; now?: Date;
 }) {
   const now = input.now ?? new Date();
   const locale = normalizeLocale(input.locale);
@@ -633,11 +633,22 @@ export async function updateMarketplaceAppDraft(db: Database, input: {
       await tx.delete(appListingRevisionCategories).where(eq(appListingRevisionCategories.revisionId, revision.id));
       if (categoryIds.length) await tx.insert(appListingRevisionCategories).values(categoryIds.map((categoryId) => ({ revisionId: revision.id, categoryId })));
     }
-    if (input.platforms) {
+    if (input.platforms || input.platformTargets) {
+      const nextTargets = input.platformTargets ?? (input.platforms ?? []).map((platform) => ({
+        platform, architecture: "universal" as const, minimumOsVersion: null, maximumOsVersion: null,
+        deviceFamilies: [], availabilityStatus: "available" as const, regionAllowlist: []
+      }));
+      const parsedTargets = nextTargets.map((target) => {
+        const parsed = platformCompatibilitySchema.safeParse(target);
+        if (!parsed.success) invalid("One or more platform compatibility targets are invalid.");
+        return parsed.data;
+      });
       await tx.delete(appListingPlatformTargets).where(eq(appListingPlatformTargets.revisionId, revision.id));
-      await tx.insert(appListingPlatformTargets).values(input.platforms.map((platform) => ({
-        id: createUuidV7(now.getTime()), revisionId: revision.id, platform,
-        architecture: "universal", availabilityStatus: "available"
+      await tx.insert(appListingPlatformTargets).values(parsedTargets.map((target) => ({
+        id: createUuidV7(now.getTime()), revisionId: revision.id, platform: target.platform,
+        architecture: target.architecture, minimumOsVersion: target.minimumOsVersion,
+        maximumOsVersion: target.maximumOsVersion ?? null, availabilityStatus: target.availabilityStatus,
+        regionAllowlist: target.regionAllowlist, deviceFamilies: target.deviceFamilies
       })));
     }
     if (nextSlug && nextSlug !== app.slug) {

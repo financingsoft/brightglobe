@@ -18,6 +18,12 @@ const expected = [
   ["/api/v1/play/developers/{developerId}/apps/{appId}/submissions", "post", "202"]
 ];
 if (spec.openapi !== "3.1.0") failures.push("Private developer OpenAPI version must be 3.1.0.");
+const appCreate = spec.paths["/api/v1/play/developers/{developerId}/apps"]?.post?.requestBody?.content?.["application/json"]?.schema;
+if (!appCreate?.required?.includes("platformTargets")) failures.push("App creation must require complete platformTargets.");
+if (!appCreate?.properties?.localizations?.items?.properties?.privacyDisclosure || !appCreate?.properties?.localizations?.items?.properties?.rightsConfirmed || !appCreate?.properties?.localizations?.items?.properties?.contentRating) failures.push("Localized app creation must document privacy, rights and content-rating declarations.");
+const appUpdate = spec.paths["/api/v1/play/developers/{developerId}/apps/{appId}/localizations/{locale}"]?.patch?.requestBody?.content?.["application/json"]?.schema;
+if (!appUpdate?.properties?.platformTargets || !appUpdate?.properties?.privacyDisclosure || !appUpdate?.properties?.rightsConfirmed) failures.push("Localized app updates must document platform compatibility and required declarations.");
+
 for (const [path, method, successStatus] of expected) {
   const operation = spec.paths?.[path]?.[method];
   if (!operation) {

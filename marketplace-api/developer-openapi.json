@@ -1414,7 +1414,8 @@
                   "slug",
                   "appType",
                   "localizations",
-                  "platforms"
+                  "platforms",
+                  "platformTargets"
                 ],
                 "properties": {
                   "slug": {
@@ -1487,6 +1488,131 @@
                           ],
                           "format": "uri",
                           "pattern": "^https://"
+                        },
+                        "contentRating": {
+                          "type": "string",
+                          "enum": [
+                            "everyone",
+                            "everyone_10_plus",
+                            "teen",
+                            "mature_17_plus",
+                            "adults_only_18_plus",
+                            "unrated"
+                          ]
+                        },
+                        "privacyDisclosure": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "schemaVersion",
+                            "dataCollected",
+                            "dataNotCollectedDeclaration",
+                            "securityPractices"
+                          ],
+                          "properties": {
+                            "schemaVersion": {
+                              "type": "integer",
+                              "const": 1
+                            },
+                            "dataCollected": {
+                              "type": "array",
+                              "maxItems": 32,
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [
+                                  "category",
+                                  "purposes",
+                                  "linkedToUser",
+                                  "sharedWithThirdParties",
+                                  "retentionDays",
+                                  "optional"
+                                ],
+                                "properties": {
+                                  "category": {
+                                    "type": "string",
+                                    "enum": [
+                                      "account",
+                                      "contact",
+                                      "location",
+                                      "financial",
+                                      "health",
+                                      "messages",
+                                      "photos_video",
+                                      "audio",
+                                      "files_documents",
+                                      "calendar",
+                                      "contacts",
+                                      "activity",
+                                      "device_identifiers",
+                                      "diagnostics",
+                                      "other"
+                                    ]
+                                  },
+                                  "purposes": {
+                                    "type": "array",
+                                    "minItems": 1,
+                                    "items": {
+                                      "type": "string",
+                                      "enum": [
+                                        "app_functionality",
+                                        "analytics",
+                                        "developer_communications",
+                                        "advertising",
+                                        "security_fraud",
+                                        "personalization",
+                                        "legal_compliance",
+                                        "other"
+                                      ]
+                                    }
+                                  },
+                                  "linkedToUser": {
+                                    "type": "boolean"
+                                  },
+                                  "sharedWithThirdParties": {
+                                    "type": "boolean"
+                                  },
+                                  "retentionDays": {
+                                    "type": [
+                                      "integer",
+                                      "null"
+                                    ],
+                                    "minimum": 0,
+                                    "maximum": 36500
+                                  },
+                                  "optional": {
+                                    "type": "boolean"
+                                  }
+                                }
+                              }
+                            },
+                            "dataNotCollectedDeclaration": {
+                              "type": "boolean"
+                            },
+                            "securityPractices": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "encryptedInTransit",
+                                "deletionRequestAvailable"
+                              ],
+                              "properties": {
+                                "encryptedInTransit": {
+                                  "type": "boolean"
+                                },
+                                "deletionRequestAvailable": {
+                                  "type": "boolean"
+                                }
+                              }
+                            },
+                            "notes": {
+                              "type": "string",
+                              "maxLength": 2000
+                            }
+                          }
+                        },
+                        "rightsConfirmed": {
+                          "type": "boolean"
                         }
                       }
                     }
@@ -1515,6 +1641,90 @@
                         "macos",
                         "linux"
                       ]
+                    }
+                  },
+                  "platformTargets": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 6,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "platform",
+                        "architecture",
+                        "minimumOsVersion",
+                        "deviceFamilies",
+                        "availabilityStatus",
+                        "regionAllowlist"
+                      ],
+                      "properties": {
+                        "platform": {
+                          "type": "string",
+                          "enum": [
+                            "android",
+                            "ios",
+                            "web",
+                            "windows",
+                            "macos",
+                            "linux"
+                          ]
+                        },
+                        "architecture": {
+                          "type": "string",
+                          "enum": [
+                            "universal",
+                            "arm64",
+                            "x64",
+                            "arm32"
+                          ]
+                        },
+                        "minimumOsVersion": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 40
+                        },
+                        "maximumOsVersion": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 40
+                        },
+                        "deviceFamilies": {
+                          "type": "array",
+                          "maxItems": 6,
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "phone",
+                              "tablet",
+                              "desktop",
+                              "tv",
+                              "wearable",
+                              "automotive"
+                            ]
+                          }
+                        },
+                        "availabilityStatus": {
+                          "type": "string",
+                          "enum": [
+                            "available",
+                            "unavailable",
+                            "planned"
+                          ]
+                        },
+                        "regionAllowlist": {
+                          "type": "array",
+                          "maxItems": 250,
+                          "items": {
+                            "type": "string",
+                            "pattern": "^[A-Z]{2}$"
+                          }
+                        }
+                      }
                     }
                   }
                 }
@@ -1776,6 +1986,215 @@
                         "macos",
                         "linux"
                       ]
+                    }
+                  },
+                  "contentRating": {
+                    "type": "string",
+                    "enum": [
+                      "everyone",
+                      "everyone_10_plus",
+                      "teen",
+                      "mature_17_plus",
+                      "adults_only_18_plus",
+                      "unrated"
+                    ]
+                  },
+                  "privacyDisclosure": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "schemaVersion",
+                      "dataCollected",
+                      "dataNotCollectedDeclaration",
+                      "securityPractices"
+                    ],
+                    "properties": {
+                      "schemaVersion": {
+                        "type": "integer",
+                        "const": 1
+                      },
+                      "dataCollected": {
+                        "type": "array",
+                        "maxItems": 32,
+                        "items": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "category",
+                            "purposes",
+                            "linkedToUser",
+                            "sharedWithThirdParties",
+                            "retentionDays",
+                            "optional"
+                          ],
+                          "properties": {
+                            "category": {
+                              "type": "string",
+                              "enum": [
+                                "account",
+                                "contact",
+                                "location",
+                                "financial",
+                                "health",
+                                "messages",
+                                "photos_video",
+                                "audio",
+                                "files_documents",
+                                "calendar",
+                                "contacts",
+                                "activity",
+                                "device_identifiers",
+                                "diagnostics",
+                                "other"
+                              ]
+                            },
+                            "purposes": {
+                              "type": "array",
+                              "minItems": 1,
+                              "items": {
+                                "type": "string",
+                                "enum": [
+                                  "app_functionality",
+                                  "analytics",
+                                  "developer_communications",
+                                  "advertising",
+                                  "security_fraud",
+                                  "personalization",
+                                  "legal_compliance",
+                                  "other"
+                                ]
+                              }
+                            },
+                            "linkedToUser": {
+                              "type": "boolean"
+                            },
+                            "sharedWithThirdParties": {
+                              "type": "boolean"
+                            },
+                            "retentionDays": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "minimum": 0,
+                              "maximum": 36500
+                            },
+                            "optional": {
+                              "type": "boolean"
+                            }
+                          }
+                        }
+                      },
+                      "dataNotCollectedDeclaration": {
+                        "type": "boolean"
+                      },
+                      "securityPractices": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "encryptedInTransit",
+                          "deletionRequestAvailable"
+                        ],
+                        "properties": {
+                          "encryptedInTransit": {
+                            "type": "boolean"
+                          },
+                          "deletionRequestAvailable": {
+                            "type": "boolean"
+                          }
+                        }
+                      },
+                      "notes": {
+                        "type": "string",
+                        "maxLength": 2000
+                      }
+                    }
+                  },
+                  "rightsConfirmed": {
+                    "type": "boolean"
+                  },
+                  "platformTargets": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 6,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "platform",
+                        "architecture",
+                        "minimumOsVersion",
+                        "deviceFamilies",
+                        "availabilityStatus",
+                        "regionAllowlist"
+                      ],
+                      "properties": {
+                        "platform": {
+                          "type": "string",
+                          "enum": [
+                            "android",
+                            "ios",
+                            "web",
+                            "windows",
+                            "macos",
+                            "linux"
+                          ]
+                        },
+                        "architecture": {
+                          "type": "string",
+                          "enum": [
+                            "universal",
+                            "arm64",
+                            "x64",
+                            "arm32"
+                          ]
+                        },
+                        "minimumOsVersion": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 40
+                        },
+                        "maximumOsVersion": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 40
+                        },
+                        "deviceFamilies": {
+                          "type": "array",
+                          "maxItems": 6,
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "phone",
+                              "tablet",
+                              "desktop",
+                              "tv",
+                              "wearable",
+                              "automotive"
+                            ]
+                          }
+                        },
+                        "availabilityStatus": {
+                          "type": "string",
+                          "enum": [
+                            "available",
+                            "unavailable",
+                            "planned"
+                          ]
+                        },
+                        "regionAllowlist": {
+                          "type": "array",
+                          "maxItems": 250,
+                          "items": {
+                            "type": "string",
+                            "pattern": "^[A-Z]{2}$"
+                          }
+                        }
+                      }
                     }
                   }
                 }

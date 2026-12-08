@@ -42,9 +42,13 @@ test("Marketplace app draft transactions enforce tenant access, localization and
       slug: "sample-game-" + ownerId.slice(-8),
       appType: "game",
       platforms: ["android", "ios"],
+      platformTargets: [
+        { platform: "android", architecture: "arm64", minimumOsVersion: "10", maximumOsVersion: null, deviceFamilies: ["phone", "tablet"], availabilityStatus: "available", regionAllowlist: [] },
+        { platform: "ios", architecture: "arm64", minimumOsVersion: "15", maximumOsVersion: null, deviceFamilies: ["phone", "tablet"], availabilityStatus: "available", regionAllowlist: [] }
+      ],
       localizations: [
-        { locale: "en", name: "Sample Game", description: "English description." },
-        { locale: "zh-CN", name: "示例游戏", description: "简体中文介绍。" }
+        { locale: "en", name: "Sample Game", description: "English description.", contentRating: "teen", privacyDisclosure: { schemaVersion: 1, dataCollected: [{ category: "account", purposes: ["app_functionality"], linkedToUser: true, sharedWithThirdParties: false, retentionDays: 30, optional: false }], dataNotCollectedDeclaration: false, securityPractices: { encryptedInTransit: true, deletionRequestAvailable: true } }, rightsConfirmed: true },
+        { locale: "zh-CN", name: "示例游戏", description: "简体中文介绍。", contentRating: "teen", privacyDisclosure: { schemaVersion: 1, dataCollected: [{ category: "account", purposes: ["app_functionality"], linkedToUser: true, sharedWithThirdParties: false, retentionDays: 30, optional: false }], dataNotCollectedDeclaration: false, securityPractices: { encryptedInTransit: true, deletionRequestAvailable: true } }, rightsConfirmed: true }
       ]
     });
     assert.equal(created.status, "draft");

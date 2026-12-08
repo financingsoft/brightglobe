@@ -438,58 +438,6 @@ export async function executeMarketplaceListingTakedown(
   });
 }
 
-export async function restoreMarketplaceListingTakedown(
-  db: Database,
-  input: { reportId: string; staffPrincipalId: string; idempotencyKey: string; reasonCode: string; note: string; now?: Date }
-) {
-  const now = input.now ?? new Date();
-  validateStaffInput(input.reportId, input.staffPrincipalId, now);
-  const decision = validateDecisionInput(input.idempotencyKey, input.reasonCode, input.note);
-  return db.transaction(async (tx) => {
-    const [report] = await tx.select().from(appListingReports).where(eq(appListingReports.id, input.reportId))
-      .limit(1).for("update");
-    if (!report) throw new MarketplaceReportError("NOT_FOUND", "The report was not found.");
-    const replay = await replayStaffEvent(tx, report.id, input.staffPrincipalId, decision.idempotencyKey, "restored", decision.reasonCode, decision.note);
-    if (replay) return { reportId: report.id, status: "restored" as const, replayed: true };
-    if (report.status !== "actioned" || !report.assignedToStaffPrincipalId ||
-        report.assignedToStaffPrincipalId === input.staffPrincipalId) {
-      throw new MarketplaceReportError("FOUR_EYES_REQUIRED", "Restoration requires a distinct approver from the original report reviewer.");
-    }
-    const [app] = await tx.select().from(apps).where(eq(apps.id, report.appId)).limit(1).for("update");
-    if (!app || app.status !== "suspended" || app.takedownReportId !== report.id) {
-      throw new MarketplaceReportError("INVALID_STATE", "The app is not suspended by this report.");
-    }
-    await tx.update(appListingReports).set({
-      status: "restored", decisionCode: decision.reasonCode, decisionNote: decision.note,
-      resolvedByStaffPrincipalId: input.staffPrincipalId, resolvedAt: now,
-      restoredAt: now, restoredByStaffPrincipalId: input.staffPrincipalId, updatedAt: now
-    }).where(eq(appListingReports.id, report.id));
-    const nextVersion = app.aggregateVersion + 1;
-    await tx.update(apps).set({
-      status: "published", takedownReportId: null, aggregateVersion: nextVersion, updatedAt: now
-    }).where(eq(apps.id, app.id));
-    const eventId = createUuidV7(now.getTime() + 1);
-    await tx.insert(domainOutbox).values({
-      eventId, eventType: "app.projection.upsert.v1", schemaVersion: 1,
-      aggregateType: "app", aggregateId: app.id, aggregateVersion: nextVersion,
-      payload: { appId: app.id, slug: app.slug, reportId: report.id, action: "restored" },
-      invalidationTags: ["app:" + app.slug, "developer", "category", "locale"],
-      occurredAt: now, availableAt: now, createdAt: now
-    });
-    await tx.insert(appListingReportEvents).values({
-      id: createUuidV7(now.getTime() + 2), reportId: report.id, actorType: "staff",
-      actorStaffPrincipalId: input.staffPrincipalId, eventType: "restored",
-      reasonCode: decision.reasonCode, note: decision.note, evidence: { appId: app.id, aggregateVersion: nextVersion },
-      idempotencyKey: decision.idempotencyKey, createdAt: now
-    });
-    await appendStaffAudit(tx, {
-      staffPrincipalId: input.staffPrincipalId, action: "globe.play.listing.restore",
-      reportId: report.id, appId: app.id, reason: decision.note, now
-    });
-    return { reportId: report.id, appId: app.id, status: "restored" as const, aggregateVersion: nextVersion, replayed: false };
-  });
-}
-
 export async function listMarketplaceListingReports(db: Database, limit = 50) {
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
     throw new MarketplaceReportError("INVALID_INPUT", "Limit must be an integer between 1 and 100.");

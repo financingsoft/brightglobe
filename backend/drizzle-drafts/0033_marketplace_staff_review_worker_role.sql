@@ -39,15 +39,21 @@ GRANT INSERT (
   id, actor_staff_id, subject_staff_id, action, reason, metadata, request_id, created_at
 ) ON TABLE public.staff_audit_events TO brightglobe_play_staff_review_app;
 
--- Review queue is private to staff. This first worker slice is read-only;
--- review writes will be granted only alongside their tested domain operations.
+-- Narrow write scope for atomic reviewer self-claim only. Submitted snapshots
+-- remain immutable; only the workflow status can move to in_review.
 GRANT SELECT ON TABLE
   marketplace.apps,
   marketplace.app_listing_submissions,
   marketplace.app_listing_review_assignments,
   marketplace.app_listing_review_events
 TO brightglobe_play_staff_review_app;
+GRANT INSERT ON TABLE marketplace.app_listing_review_assignments
+  TO brightglobe_play_staff_review_app;
+GRANT INSERT ON TABLE marketplace.app_listing_review_events
+  TO brightglobe_play_staff_review_app;
+GRANT UPDATE (status, updated_at) ON TABLE marketplace.app_listing_submissions
+  TO brightglobe_play_staff_review_app;
 
--- Explicitly absent: developer membership/invitation writes, listing/revision
--- writes, artifact or release mutation, public projection writes, outbox writes,
--- BG/BD ledgers, DDL, role management, DELETE, TRUNCATE and cache purge rights.
+-- Explicitly absent: developer membership/invitation writes, submission snapshot
+-- writes, listing/revision writes, artifact or release mutation, public projection
+-- writes, outbox writes, BG/BD ledgers, DDL, role management, DELETE and TRUNCATE.

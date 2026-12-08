@@ -3,6 +3,7 @@ import {
   AnyPgColumn,
   bigint,
   check,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -182,18 +183,125 @@ export const appListingRevisionCategories = marketplace.table("app_listing_revis
   index("app_listing_revision_categories_category_idx").on(t.categoryId)
 ]);
 
+
+export const listingMediaObjectVersions = marketplace.table("listing_media_object_versions", {
+  id: uuid("id").primaryKey(),
+  developerId: uuid("developer_id").notNull().references(() => developers.id, { onDelete: "restrict" }),
+  uploadedByCanonicalUserId: uuid("uploaded_by_canonical_user_id").notNull().references(() => canonicalUsers.id, { onDelete: "restrict" }),
+  storageProvider: varchar("storage_provider", { length: 16 }).notNull().default("r2"),
+  bucketName: varchar("bucket_name", { length: 128 }).notNull(),
+  objectKey: text("object_key").notNull(),
+  objectVersionToken: varchar("object_version_token", { length: 255 }),
+  declaredMime: varchar("declared_mime", { length: 120 }).notNull(),
+  detectedMime: varchar("detected_mime", { length: 120 }),
+  expectedSizeBytes: bigint("expected_size_bytes", { mode: "number" }).notNull(),
+  sizeBytes: bigint("size_bytes", { mode: "number" }),
+  objectEtag: varchar("object_etag", { length: 255 }),
+  sha256: varchar("sha256", { length: 64 }),
+  status: varchar("status", { length: 24 }).notNull().default("uploading"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  verifiedAt: timestamp("verified_at", { withTimezone: true })
+}, (t) => [
+  uniqueIndex("listing_media_object_versions_bucket_key_uidx").on(t.bucketName, t.objectKey),
+  uniqueIndex("listing_media_object_versions_id_developer_uidx").on(t.id, t.developerId),
+  uniqueIndex("listing_media_object_versions_id_tenant_uploader_uidx").on(t.id, t.developerId, t.uploadedByCanonicalUserId),
+  index("listing_media_object_versions_developer_status_idx").on(t.developerId, t.status, t.createdAt),
+  check("listing_media_object_versions_provider_check", sql.raw("storage_provider = 'r2'")),
+  check("listing_media_object_versions_bucket_check", sql.raw("length(btrim(bucket_name)) BETWEEN 3 AND 128")),
+  check("listing_media_object_versions_key_check", sql.raw("object_key LIKE 'quarantine/listing-media/%'")),
+  check("listing_media_object_versions_mime_check", sql.raw("declared_mime IN ('image/jpeg','image/png','image/webp','image/avif','video/mp4','video/webm')")),
+  check("listing_media_object_versions_detected_mime_check", sql.raw("detected_mime IS NULL OR detected_mime IN ('image/jpeg','image/png','image/webp','image/avif','video/mp4','video/webm')")),
+  check("listing_media_object_versions_size_check", sql.raw("expected_size_bytes BETWEEN 1 AND 524288000 AND (size_bytes IS NULL OR size_bytes = expected_size_bytes)")),
+  check("listing_media_object_versions_hash_check", sql.raw("sha256 IS NULL OR sha256 ~ '^[a-f0-9]{64}$'")),
+  check("listing_media_object_versions_status_check", sql.raw("status IN ('uploading','quarantined','clean','rejected','aborted','expired','deleted')")),
+  check("listing_media_object_versions_verified_check", sql.raw("(status = 'clean' AND size_bytes = expected_size_bytes AND object_etag IS NOT NULL AND detected_mime IS NOT NULL AND sha256 IS NOT NULL AND verified_at IS NOT NULL) OR (status <> 'clean' AND verified_at IS NULL)"))
+]);
+
+export const listingMediaUploadSessions = marketplace.table("listing_media_upload_sessions", {
+  id: uuid("id").primaryKey(),
+  objectVersionId: uuid("object_version_id").notNull(),
+  developerId: uuid("developer_id").notNull().references(() => developers.id, { onDelete: "restrict" }),
+  uploadedByCanonicalUserId: uuid("uploaded_by_canonical_user_id").notNull().references(() => canonicalUsers.id, { onDelete: "restrict" }),
+  idempotencyKey: varchar("idempotency_key", { length: 128 }).notNull(),
+  r2UploadId: text("r2_upload_id"),
+  expectedSizeBytes: bigint("expected_size_bytes", { mode: "number" }).notNull(),
+  partSizeBytes: integer("part_size_bytes").notNull().default(8388608),
+  expectedPartCount: integer("expected_part_count").notNull(),
+  status: varchar("status", { length: 24 }).notNull().default("uploading"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
+}, (t) => [
+  uniqueIndex("listing_media_upload_sessions_object_version_id_uidx").on(t.objectVersionId),
+  uniqueIndex("listing_media_upload_sessions_idempotency_uidx").on(t.developerId, t.uploadedByCanonicalUserId, t.idempotencyKey),
+  index("listing_media_upload_sessions_expiry_idx").on(t.status, t.expiresAt),
+  foreignKey({
+    columns: [t.objectVersionId, t.developerId, t.uploadedByCanonicalUserId],
+    foreignColumns: [listingMediaObjectVersions.id, listingMediaObjectVersions.developerId, listingMediaObjectVersions.uploadedByCanonicalUserId],
+    name: "listing_media_upload_sessions_object_tenant_uploader_fk"
+  }).onDelete("restrict"),
+  check("listing_media_upload_sessions_key_check", sql.raw("length(btrim(idempotency_key)) BETWEEN 16 AND 128")),
+  check("listing_media_upload_sessions_r2_upload_id_check", sql.raw("r2_upload_id IS NOT NULL AND length(btrim(r2_upload_id)) > 0")),
+  check("listing_media_upload_sessions_size_check", sql.raw("expected_size_bytes BETWEEN 1 AND 524288000")),
+  check("listing_media_upload_sessions_parts_check", sql.raw("part_size_bytes = 8388608 AND expected_part_count = ceil(expected_size_bytes::numeric / part_size_bytes)::integer AND expected_part_count BETWEEN 1 AND 64")),
+  check("listing_media_upload_sessions_status_check", sql.raw("status IN ('uploading','uploaded_quarantined','aborted','expired','rejected')")),
+  check("listing_media_upload_sessions_completion_check", sql.raw("(status = 'uploaded_quarantined' AND completed_at IS NOT NULL) OR (status <> 'uploaded_quarantined' AND completed_at IS NULL)"))
+]);
+
+export const listingMediaUploadParts = marketplace.table("listing_media_upload_parts", {
+  uploadSessionId: uuid("upload_session_id").notNull().references(() => listingMediaUploadSessions.id, { onDelete: "restrict" }),
+  partNumber: integer("part_number").notNull(),
+  uploadedByCanonicalUserId: uuid("uploaded_by_canonical_user_id").notNull().references(() => canonicalUsers.id, { onDelete: "restrict" }),
+  etag: varchar("etag", { length: 255 }).notNull(),
+  sizeBytes: integer("size_bytes").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
+}, (t) => [
+  primaryKey({ columns: [t.uploadSessionId, t.partNumber], name: "listing_media_upload_parts_pk" }),
+  check("listing_media_upload_parts_number_check", sql.raw("part_number BETWEEN 1 AND 64")),
+  check("listing_media_upload_parts_etag_check", sql.raw("length(btrim(etag)) BETWEEN 1 AND 255")),
+  check("listing_media_upload_parts_size_check", sql.raw("size_bytes BETWEEN 1 AND 8388608"))
+]);
+
 export const appListingRevisionMedia = marketplace.table("app_listing_revision_media", {
   id: uuid("id").primaryKey(),
   revisionId: uuid("revision_id").notNull().references(() => appListingRevisions.id, { onDelete: "restrict" }),
   mediaType: varchar("media_type", { length: 24 }).notNull(),
-  objectVersionId: uuid("object_version_id").notNull(),
+  objectVersionId: uuid("object_version_id").notNull().references(() => listingMediaObjectVersions.id, { onDelete: "restrict" }),
   altText: varchar("alt_text", { length: 240 }).notNull(),
   sortOrder: integer("sort_order").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
 }, (t) => [
+  uniqueIndex("app_listing_revision_media_id_object_uidx").on(t.id, t.objectVersionId),
   index("app_listing_revision_media_order_idx").on(t.revisionId, t.sortOrder),
   check("app_listing_revision_media_type_check", sql.raw("media_type IN ('icon','screenshot','video','banner')")),
   check("app_listing_revision_media_order_check", sql.raw("sort_order >= 0"))
+]);
+
+
+export const listingMediaScanEvidence = marketplace.table("listing_media_scan_evidence", {
+  id: uuid("id").primaryKey(),
+  objectVersionId: uuid("object_version_id").notNull().references(() => listingMediaObjectVersions.id, { onDelete: "restrict" }),
+  scannerPrincipal: varchar("scanner_principal", { length: 128 }).notNull(),
+  scannerVersion: varchar("scanner_version", { length: 100 }).notNull(),
+  policyVersion: varchar("policy_version", { length: 100 }).notNull(),
+  scanStatus: varchar("scan_status", { length: 24 }).notNull(),
+  detectedMime: varchar("detected_mime", { length: 120 }).notNull(),
+  objectSha256: varchar("object_sha256", { length: 64 }).notNull(),
+  evidenceSha256: varchar("evidence_sha256", { length: 64 }).notNull(),
+  scannedAt: timestamp("scanned_at", { withTimezone: true }).notNull(),
+  validUntil: timestamp("valid_until", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
+}, (t) => [
+  uniqueIndex("listing_media_scan_evidence_receipt_uidx").on(t.objectVersionId, t.objectSha256, t.scannerPrincipal, t.scannerVersion, t.policyVersion, t.scannedAt),
+  index("listing_media_scan_evidence_media_latest_idx").on(t.objectVersionId, t.scannedAt),
+  check("listing_media_scan_evidence_scanner_check", sql.raw("length(btrim(scanner_principal)) BETWEEN 1 AND 128")),
+  check("listing_media_scan_evidence_scanner_version_check", sql.raw("length(btrim(scanner_version)) BETWEEN 1 AND 100")),
+  check("listing_media_scan_evidence_policy_version_check", sql.raw("length(btrim(policy_version)) BETWEEN 1 AND 100")),
+  check("listing_media_scan_evidence_status_check", sql.raw("scan_status IN ('clean','rejected')")),
+  check("listing_media_scan_evidence_digest_check", sql.raw("object_sha256 ~ '^[a-f0-9]{64}$' AND evidence_sha256 ~ '^[a-f0-9]{64}$'")),
+  check("listing_media_scan_evidence_time_check", sql.raw("valid_until IS NULL OR valid_until > scanned_at"))
 ]);
 
 export const appListingPlatformTargets = marketplace.table("app_listing_platform_targets", {
@@ -229,7 +337,7 @@ export const appVersions = marketplace.table("app_versions", {
   index("app_versions_app_platform_status_idx").on(t.appId, t.platform, t.status),
   check("app_versions_platform_check", sql.raw("platform IN ('android','ios','web','windows','macos','linux')")),
   check("app_versions_status_check", sql.raw("status IN ('draft','submitted','scanning','approved','rejected','withdrawn')")),
-  check("app_versions_package_identifier_check", sql.raw("package_identifier IS NULL OR package_identifier ~ '^[a-z][a-z0-9_]*([.][a-z][a-z0-9_]*)+$'"))
+  check("app_versions_package_identifier_check", sql.raw("package_identifier IS NULL OR package_identifier ~ '^[a-z][a-z0-9_]*([.][a-z][a-z0-9_]*)+"))
 ]);
 
 
@@ -613,6 +721,10 @@ export const marketplaceSchema = {
   appListingSubmissionRevisions,
   appListingRevisionCategories,
   appListingRevisionMedia,
+  listingMediaObjectVersions,
+  listingMediaUploadSessions,
+  listingMediaUploadParts,
+  listingMediaScanEvidence,
   appListingPlatformTargets,
   appVersions,
   storageObjectVersions,

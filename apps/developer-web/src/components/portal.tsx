@@ -447,7 +447,7 @@ type AppDetail = {
   slugLockedAt: string | null; createdAt: string; updatedAt: string; localizations: AppLocalization[];
 };
 type AppVersion = {
-  id: string; platform: string; versionName: string; packageIdentifier: string | null; versionCode: string | null;
+  id: string; platform: string; versionName: string; versionCode: string | null; packageIdentifier: string | null;
   status: string; createdAt: string; updatedAt: string;
 };
 type UploadedArtifactPart = { partNumber: number; etag: string; sizeBytes: number };

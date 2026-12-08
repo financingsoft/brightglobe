@@ -431,6 +431,12 @@ export function InvitationAcceptance() {
 
 
 type AppPlatform = "android" | "ios" | "web" | "windows" | "macos" | "linux";
+type AppDeviceFamily = "phone" | "tablet" | "desktop" | "tv" | "wearable" | "automotive";
+type AppPlatformTarget = {
+  platform: AppPlatform; architecture: "universal" | "arm64" | "x64" | "arm32";
+  minimumOsVersion: string | null; maximumOsVersion?: string | null; deviceFamilies: AppDeviceFamily[];
+  availabilityStatus: "available" | "unavailable" | "planned"; regionAllowlist: string[];
+};
 type AppCategory = { id: string; slug: string; parentId: string | null; name: string | null; sortOrder: number };
 type AppListItem = {
   id: string; slug: string; appType: "app" | "game"; status: string;
@@ -441,6 +447,7 @@ type AppLocalization = {
   id: string; revisionNumber: number; locale: string; name: string; tagline: string | null;
   description: string; websiteUrl: string | null; privacyPolicyUrl: string | null; supportUrl: string | null;
   status: string; categories: Array<{ id: string; slug: string }>; platforms: AppPlatform[];
+  contentRating: string | null; privacyDisclosure: Record<string, unknown>; rightsConfirmed: boolean; platformTargets: AppPlatformTarget[];
 };
 type AppDetail = {
   id: string; developerId: string; slug: string; appType: "app" | "game"; status: string;
@@ -457,6 +464,25 @@ type ArtifactUploadSession = {
   expiresAt: string; completedAt: string | null; createdAt: string;
 };
 const appPlatforms: AppPlatform[] = ["android", "ios", "web", "windows", "macos", "linux"];
+const appDeviceFamilies: AppDeviceFamily[] = ["phone", "tablet", "desktop", "tv", "wearable", "automotive"];
+const platformDeviceFamilies: Record<AppPlatform, AppDeviceFamily[]> = {
+  android: ["phone", "tablet", "tv", "wearable", "automotive"],
+  ios: ["phone", "tablet"], web: ["phone", "tablet", "desktop"],
+  windows: ["desktop", "tablet"], macos: ["desktop"], linux: ["desktop"]
+};
+function buildPlatformTargets(platforms: AppPlatform[], selectedFamilies: AppDeviceFamily[]): AppPlatformTarget[] {
+  return platforms.map((platform) => ({
+    platform, architecture: "universal", minimumOsVersion: null, maximumOsVersion: null,
+    deviceFamilies: selectedFamilies.filter((family) => platformDeviceFamilies[platform].includes(family)),
+    availabilityStatus: "available", regionAllowlist: []
+  }));
+}
+function parsePrivacyDisclosure(value: string): Record<string, unknown> | undefined {
+  if (!value.trim()) return undefined;
+  const parsed: unknown = JSON.parse(value);
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Privacy disclosure must be a JSON object.");
+  return parsed as Record<string, unknown>;
+}
 
 async function loadCategories(developerId: string, locale: string) {
   return developerApi<AppCategory[]>("/developers/" + encodeURIComponent(developerId) + "/categories?locale=" + encodeURIComponent(locale));
@@ -493,6 +519,23 @@ function PlatformPicker({ selected, onChange, disabled = false }: {
       <span>{names[platform]}</span>
     </label>)}
     <span className="muted full-row">{tx(locale, "Platform selection describes compatibility. It does not authorize Globe-hosted binary distribution.", "平台选择仅表示兼容性，不代表 Globe 获准托管该平台的安装包。")}</span>
+  </div>;
+}
+
+function DeviceFamilyPicker({ selected, onChange, disabled = false }: {
+  selected: AppDeviceFamily[]; onChange: (families: AppDeviceFamily[]) => void; disabled?: boolean;
+}) {
+  const { locale } = usePortalLocale();
+  const names: Record<AppDeviceFamily, string> = {
+    phone: "Phone", tablet: "Tablet", desktop: "Desktop", tv: "TV", wearable: "Wearable", automotive: "Automotive"
+  };
+  return <div className="choice-grid">
+    {appDeviceFamilies.map((family) => <label className="choice" key={family}>
+      <input type="checkbox" checked={selected.includes(family)} disabled={disabled}
+        onChange={() => onChange(selected.includes(family) ? selected.filter((item) => item !== family) : [...selected, family])} />
+      <span>{names[family]}</span>
+    </label>)}
+    <span className="muted full-row">{tx(locale, "Choose only device families your app actually supports. Each selected platform receives the compatible subset.", "只选择应用实际支持的设备类型。每个平台只会保存与其兼容的设备类型。")}</span>
   </div>;
 }
 
@@ -535,6 +578,10 @@ export function CreateAppForm({ developerId }: { developerId: string }) {
   const [slug, setSlug] = useState("");
   const [appType, setAppType] = useState<"app" | "game">("app");
   const [platforms, setPlatforms] = useState<AppPlatform[]>(["android", "ios"]);
+  const [deviceFamilies, setDeviceFamilies] = useState<AppDeviceFamily[]>([]);
+  const [contentRating, setContentRating] = useState("everyone");
+  const [privacyDisclosureJson, setPrivacyDisclosureJson] = useState("");
+  const [rightsConfirmed, setRightsConfirmed] = useState(false);
   const [categories, setCategories] = useState<AppCategory[]>([]);
   const [categoryIds, setCategoryIds] = useState<string[]>([]);
   const [enName, setEnName] = useState(""); const [enTagline, setEnTagline] = useState(""); const [enDescription, setEnDescription] = useState("");
@@ -545,15 +592,20 @@ export function CreateAppForm({ developerId }: { developerId: string }) {
   function togglePlatform(platform: AppPlatform) { setPlatforms((current) => current.includes(platform) ? current.filter((item) => item !== platform) : [...current, platform]); }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError("");
+    let privacyDisclosure: Record<string, unknown> | undefined;
+    try { privacyDisclosure = parsePrivacyDisclosure(privacyDisclosureJson); }
+    catch (caught) { setError(friendlyError(caught)); setBusy(false); return; }
+    const compliance = { contentRating, rightsConfirmed, ...(privacyDisclosure ? { privacyDisclosure } : {}) };
+    const platformTargets = buildPlatformTargets(platforms, deviceFamilies);
     const localizations = [
-      ...(enName.trim() && enDescription.trim() ? [{ locale: "en", name: enName, tagline: enTagline || null, description: enDescription, websiteUrl: websiteUrl || null, privacyPolicyUrl: privacyPolicyUrl || null, supportUrl: supportUrl || null }] : []),
-      ...(zhName.trim() && zhDescription.trim() ? [{ locale: "zh-CN", name: zhName, tagline: zhTagline || null, description: zhDescription, websiteUrl: websiteUrl || null, privacyPolicyUrl: privacyPolicyUrl || null, supportUrl: supportUrl || null }] : [])
+      ...(enName.trim() && enDescription.trim() ? [{ locale: "en", name: enName, tagline: enTagline || null, description: enDescription, websiteUrl: websiteUrl || null, privacyPolicyUrl: privacyPolicyUrl || null, supportUrl: supportUrl || null, ...compliance }] : []),
+      ...(zhName.trim() && zhDescription.trim() ? [{ locale: "zh-CN", name: zhName, tagline: zhTagline || null, description: zhDescription, websiteUrl: websiteUrl || null, privacyPolicyUrl: privacyPolicyUrl || null, supportUrl: supportUrl || null, ...compliance }] : [])
     ];
     if (!localizations.length) { setError(tx(locale, "Complete at least one language listing with a name and description.", "至少填写一种语言的应用名称和介绍。")); setBusy(false); return; }
     if (!platforms.length) { setError(tx(locale, "Select at least one platform.", "至少选择一个平台。")); setBusy(false); return; }
     try {
       const created = await developerApi<{ id: string }>("/developers/" + encodeURIComponent(developerId) + "/apps", {
-        method: "POST", body: JSON.stringify({ slug, appType, platforms, categoryIds, localizations })
+        method: "POST", body: JSON.stringify({ slug, appType, platforms, platformTargets, categoryIds, localizations })
       });
       router.push("/organizations/" + developerId + "/apps/" + created.id); router.refresh();
     } catch (caught) { setError(friendlyError(caught)); }
@@ -570,7 +622,12 @@ export function CreateAppForm({ developerId }: { developerId: string }) {
           <div className="field"><label htmlFor="app-slug">Slug</label><input id="app-slug" required minLength={3} maxLength={140} pattern="[a-z0-9]+(-[a-z0-9]+)*" value={slug} onChange={(event) => setSlug(event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-"))} placeholder="example-game" /><span className="muted">{tx(locale, "Unique public identifier; locked after first publication.", "全局唯一标识；首次发布后不可修改。")}</span></div>
         </div>
         <div className="field"><label>{tx(locale, "Supported platforms", "支持的平台")}</label><PlatformPicker selected={platforms} onChange={setPlatforms} /></div>
+          <div className="field"><label>{tx(locale, "Supported device families", "支持的设备类型")}</label><DeviceFamilyPicker selected={deviceFamilies} onChange={setDeviceFamilies} /></div>
+        <div className="field"><label>{tx(locale, "Supported device families", "支持的设备类型")}</label><DeviceFamilyPicker selected={deviceFamilies} onChange={setDeviceFamilies} /></div>
         <div className="field"><label>{tx(locale, "Categories (up to 3)", "分类（最多 3 个）")}</label><CategoryPicker categories={categories} selected={categoryIds} onChange={setCategoryIds} /></div>
+          <div className="field"><label htmlFor="edit-content-rating">{tx(locale, "Content rating", "内容分级")}</label><select id="edit-content-rating" value={contentRating} onChange={(event) => setContentRating(event.target.value)}><option value="everyone">Everyone</option><option value="everyone_10_plus">Everyone 10+</option><option value="teen">Teen</option><option value="mature_17_plus">Mature 17+</option><option value="adults_only_18_plus">Adults only 18+</option><option value="unrated">Unrated</option></select></div>
+          <label className="choice"><input type="checkbox" checked={rightsConfirmed} onChange={(event) => setRightsConfirmed(event.target.checked)} /><span>{tx(locale, "I confirm that I own or have all required rights and licenses for this app and every submitted asset.", "我确认拥有此应用及所有提交素材所需的权利或授权。")}</span></label>
+          <div className="field"><label htmlFor="edit-privacy-disclosure-json">{tx(locale, "Privacy/data disclosure (JSON)", "隐私与数据收集声明（JSON）")}</label><textarea id="edit-privacy-disclosure-json" rows={8} value={privacyDisclosureJson} onChange={(event) => setPrivacyDisclosureJson(event.target.value)} placeholder={'{"schemaVersion":1,"dataCollected":[],"dataNotCollectedDeclaration":true,"securityPractices":{"encryptedInTransit":true,"deletionRequestAvailable":true}}'} /></div>
       </section>
       <section className="card form">
         <h2>{tx(locale, "English listing", "英文资料")}</h2>
@@ -583,6 +640,21 @@ export function CreateAppForm({ developerId }: { developerId: string }) {
         <div className="field"><label htmlFor="zh-name">{tx(locale, "App name", "应用名称")}</label><input id="zh-name" maxLength={160} value={zhName} onChange={(event) => setZhName(event.target.value)} /></div>
         <div className="field"><label htmlFor="zh-tagline">{tx(locale, "Short description", "简短介绍")}</label><input id="zh-tagline" maxLength={240} value={zhTagline} onChange={(event) => setZhTagline(event.target.value)} /></div>
         <div className="field"><label htmlFor="zh-description">{tx(locale, "Full description", "完整介绍")}</label><textarea id="zh-description" required={!(enName.trim() && enDescription.trim())} maxLength={20000} value={zhDescription} onChange={(event) => setZhDescription(event.target.value)} /></div>
+      </section>
+      <section className="card form">
+        <h2>{tx(locale, "Content rating and privacy declarations", "内容分级与隐私声明")}</h2>
+        <div className="field"><label htmlFor="content-rating">{tx(locale, "Content rating", "内容分级")}</label>
+          <select id="content-rating" value={contentRating} onChange={(event) => setContentRating(event.target.value)}>
+            <option value="everyone">Everyone</option><option value="everyone_10_plus">Everyone 10+</option><option value="teen">Teen</option><option value="mature_17_plus">Mature 17+</option><option value="adults_only_18_plus">Adults only 18+</option><option value="unrated">Unrated</option>
+          </select>
+        </div>
+        <label className="choice"><input type="checkbox" checked={rightsConfirmed} onChange={(event) => setRightsConfirmed(event.target.checked)} />
+          <span>{tx(locale, "I confirm that I own or have all required rights and licenses for this app and every submitted asset.", "我确认拥有此应用及所有提交素材所需的权利或授权。")}</span>
+        </label>
+        <div className="field"><label htmlFor="privacy-disclosure-json">{tx(locale, "Privacy/data disclosure (JSON)", "隐私与数据收集声明（JSON）")}</label>
+          <textarea id="privacy-disclosure-json" rows={8} value={privacyDisclosureJson} onChange={(event) => setPrivacyDisclosureJson(event.target.value)} placeholder={'{"schemaVersion":1,"dataCollected":[],"dataNotCollectedDeclaration":true,"securityPractices":{"encryptedInTransit":true,"deletionRequestAvailable":true}}'} />
+          <span className="muted">{tx(locale, "Leave blank while drafting. Before submission, provide the full typed declaration or explicitly declare that no data is collected.", "草稿阶段可暂时留空。提交前必须填写完整的数据声明，或明确声明不收集数据。")}</span>
+        </div>
       </section>
       <section className="card form">
         <h2>{tx(locale, "Publisher links", "发布者链接")}</h2>
@@ -609,6 +681,8 @@ export function EditAppForm({ developerId, appId }: { developerId: string; appId
   const [name, setName] = useState(""); const [tagline, setTagline] = useState(""); const [description, setDescription] = useState("");
   const [websiteUrl, setWebsiteUrl] = useState(""); const [privacyPolicyUrl, setPrivacyPolicyUrl] = useState(""); const [supportUrl, setSupportUrl] = useState("");
   const [platforms, setPlatforms] = useState<AppPlatform[]>([]); const [categoryIds, setCategoryIds] = useState<string[]>([]);
+  const [deviceFamilies, setDeviceFamilies] = useState<AppDeviceFamily[]>([]);
+  const [contentRating, setContentRating] = useState("everyone"); const [privacyDisclosureJson, setPrivacyDisclosureJson] = useState(""); const [rightsConfirmed, setRightsConfirmed] = useState(false);
   const [versions, setVersions] = useState<AppVersion[]>([]);
   const [selectedVersionId, setSelectedVersionId] = useState("");
   const [uploads, setUploads] = useState<ArtifactUploadSession[]>([]);
@@ -634,6 +708,8 @@ export function EditAppForm({ developerId, appId }: { developerId: string; appId
         setSelectedLocale(chosen.locale); setName(chosen.name); setTagline(chosen.tagline ?? ""); setDescription(chosen.description);
         setWebsiteUrl(chosen.websiteUrl ?? ""); setPrivacyPolicyUrl(chosen.privacyPolicyUrl ?? ""); setSupportUrl(chosen.supportUrl ?? "");
         setPlatforms(chosen.platforms); setCategoryIds(chosen.categories.map((item) => item.id));
+        setDeviceFamilies([...new Set(chosen.platformTargets.flatMap((target) => target.deviceFamilies ?? []))]);
+        setContentRating(chosen.contentRating ?? "everyone"); setPrivacyDisclosureJson(chosen.privacyDisclosure && Object.keys(chosen.privacyDisclosure).length ? JSON.stringify(chosen.privacyDisclosure, null, 2) : ""); setRightsConfirmed(Boolean(chosen.rightsConfirmed));
       }
     } catch (caught) { setError(friendlyError(caught)); }
     finally { setLoading(false); }
@@ -646,14 +722,19 @@ export function EditAppForm({ developerId, appId }: { developerId: string; appId
     setSelectedLocale(next); setName(selected.name); setTagline(selected.tagline ?? ""); setDescription(selected.description);
     setWebsiteUrl(selected.websiteUrl ?? ""); setPrivacyPolicyUrl(selected.privacyPolicyUrl ?? ""); setSupportUrl(selected.supportUrl ?? "");
     setPlatforms(selected.platforms); setCategoryIds(selected.categories.map((item) => item.id));
+    setDeviceFamilies([...new Set(selected.platformTargets.flatMap((target) => target.deviceFamilies ?? []))]);
+    setContentRating(selected.contentRating ?? "everyone"); setPrivacyDisclosureJson(selected.privacyDisclosure && Object.keys(selected.privacyDisclosure).length ? JSON.stringify(selected.privacyDisclosure, null, 2) : ""); setRightsConfirmed(Boolean(selected.rightsConfirmed));
   }
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError(""); setNotice("");
     try {
+      const privacyDisclosure = parsePrivacyDisclosure(privacyDisclosureJson);
+      const platformTargets = buildPlatformTargets(platforms, deviceFamilies);
       await developerApi("/developers/" + encodeURIComponent(developerId) + "/apps/" + encodeURIComponent(appId) + "/localizations/" + encodeURIComponent(selectedLocale), {
         method: "PATCH", body: JSON.stringify({
           slug, name, tagline: tagline || null, description, websiteUrl: websiteUrl || null,
-          privacyPolicyUrl: privacyPolicyUrl || null, supportUrl: supportUrl || null, platforms, categoryIds
+          privacyPolicyUrl: privacyPolicyUrl || null, supportUrl: supportUrl || null, platforms, platformTargets, categoryIds,
+          contentRating, rightsConfirmed, ...(privacyDisclosure ? { privacyDisclosure } : {})
         })
       });
       setNotice(tx(locale, "Draft saved.", "草稿已保存。")); await load();

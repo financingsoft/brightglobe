@@ -739,13 +739,7 @@ export const appListingAppealEvents = marketplace.table("app_listing_appeal_even
   uniqueIndex("app_listing_appeal_events_idempotency_uidx").on(t.appealId, t.actorType, t.actorCanonicalUserId, t.actorStaffPrincipalId, t.idempotencyKey).where(sql.raw("idempotency_key IS NOT NULL")),
   check("app_listing_appeal_events_actor_check", sql.raw("(actor_type = 'developer' AND actor_canonical_user_id IS NOT NULL AND actor_staff_principal_id IS NULL AND event_type IN ('opened','withdrawn')) OR (actor_type = 'staff' AND actor_canonical_user_id IS NULL AND actor_staff_principal_id IS NOT NULL AND event_type IN ('finding','decided'))")),
   check("app_listing_appeal_events_type_check", sql.raw("event_type IN ('opened','finding','decided','withdrawn')")),
-  check("app_listing_appeal_events_reason_check", sql.raw("reason_code IS NULL OR reason_code ~ '^[a-z][a-z0-9_.-]{1,47}")),
-  check("app_listing_appeal_events_note_check", sql.raw("note IS NULL OR length(note) <= 10000")),
-  check("app_listing_appeal_events_evidence_check", sql.raw("jsonb_typeof(evidence) = 'object'")),
-  check("app_listing_appeal_events_idempotency_check", sql.raw("idempotency_key IS NULL OR length(btrim(idempotency_key)) BETWEEN 16 AND 128"))
-]);
-
-")),
+  check("app_listing_appeal_events_reason_check", sql.raw("reason_code IS NULL OR reason_code ~ '^[a-z][a-z0-9_.-]{1,47}$'")),
   check("app_listing_appeal_events_note_check", sql.raw("note IS NULL OR length(note) <= 10000")),
   check("app_listing_appeal_events_evidence_check", sql.raw("jsonb_typeof(evidence) = 'object'")),
   check("app_listing_appeal_events_idempotency_check", sql.raw("idempotency_key IS NULL OR length(btrim(idempotency_key)) BETWEEN 16 AND 128"))

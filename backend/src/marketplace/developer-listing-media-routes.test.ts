@@ -12,7 +12,7 @@ const appId = "018f47b2-5c20-7a00-8000-000000000003";
 const uploadId = "018f47b2-5c20-7a00-8000-000000000004";
 const objectVersionId = "018f47b2-5c20-7a00-8000-000000000005";
 
-function setup(options: { authenticated?: boolean; bucket?: boolean } = {}) {
+function setup(options: { authenticated?: boolean; bucket?: boolean; mediaNotReady?: boolean } = {}) {
   const calls: string[] = [];
   const objectMetadata: Record<string, string> = { developerId, appId, objectVersionId, uploadId, uploadedBy: actor.canonicalUserId };
   let objectExists = false;

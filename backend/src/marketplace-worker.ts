@@ -12,8 +12,9 @@ import {
 } from "./services/marketplace-apps.js";
 import { resolveDeveloperRequestIdentity } from "./marketplace/developer-identity.js";
 import {
-  abortMarketplaceListingMediaUpload, completeMarketplaceListingMediaUpload, createMarketplaceListingMediaUploadSession,
-  getMarketplaceListingMediaUploadSession, listMarketplaceListingMediaUploadSessions, recordMarketplaceListingMediaUploadPart
+  abortMarketplaceListingMediaUpload, attachMarketplaceListingMedia, completeMarketplaceListingMediaUpload, createMarketplaceListingMediaUploadSession,
+  getMarketplaceListingMediaUploadSession, listMarketplaceListingMediaUploadSessions, listMarketplaceListingRevisionMedia,
+  recordMarketplaceListingMediaUploadPart, removeMarketplaceListingMedia, reorderMarketplaceListingMedia, replaceMarketplaceListingMedia
 } from "./services/marketplace-listing-media.js";
 import { createResendDeveloperInvitationDelivery } from "./marketplace/developer-invitation-email.js";
 import { createDeveloperPrivateApp, type DeveloperRateLimitBinding } from "./marketplace/developer-private-app.js";
@@ -116,7 +117,12 @@ const worker = {
             getUploadSession: (input) => getMarketplaceListingMediaUploadSession(db, input),
             recordUploadPart: (input) => recordMarketplaceListingMediaUploadPart(db, input),
             completeUpload: (input) => completeMarketplaceListingMediaUpload(db, input),
-            abortUpload: (input) => abortMarketplaceListingMediaUpload(db, input)
+            abortUpload: (input) => abortMarketplaceListingMediaUpload(db, input),
+            listRevisionMedia: (input) => listMarketplaceListingRevisionMedia(db, input),
+            attachMedia: (input) => attachMarketplaceListingMedia(db, input),
+            replaceMedia: (input) => replaceMarketplaceListingMedia(db, input),
+            removeMedia: (input) => removeMarketplaceListingMedia(db, input),
+            reorderMedia: (input) => reorderMarketplaceListingMedia(db, input)
           },
           quarantineBucket: bindings.ARTIFACT_QUARANTINE,
           quarantineBucketName: bindings.ARTIFACT_QUARANTINE_BUCKET_NAME,

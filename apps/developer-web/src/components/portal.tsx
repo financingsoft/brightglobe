@@ -459,6 +459,11 @@ type AppVersion = {
 };
 type UploadedArtifactPart = { partNumber: number; etag: string; sizeBytes: number };
 type UploadedListingMediaPart = { partNumber: number; etag: string; sizeBytes: number };
+type ListingRevisionMedia = {
+  id: string; revisionId: string; mediaType: "icon" | "screenshot" | "banner" | "video";
+  objectVersionId: string; altText: string; sortOrder: number; detectedMime: string | null;
+  sizeBytes: number | null; scanStatus: string; attachable: boolean;
+};
 type ListingMediaUploadSession = {
   id: string; objectVersionId: string; status: string; expectedSizeBytes: number;
   expectedPartCount?: number; partSizeBytes?: number; expiresAt: string; completedAt?: string | null;
@@ -694,6 +699,10 @@ export function EditAppForm({ developerId, appId }: { developerId: string; appId
   const [selectedVersionId, setSelectedVersionId] = useState("");
   const [uploads, setUploads] = useState<ArtifactUploadSession[]>([]);
   const [listingMediaUploads, setListingMediaUploads] = useState<ListingMediaUploadSession[]>([]);
+  const [revisionMedia, setRevisionMedia] = useState<ListingRevisionMedia[]>([]);
+  const [selectedMediaObjectVersionId, setSelectedMediaObjectVersionId] = useState("");
+  const [listingMediaType, setListingMediaType] = useState<ListingRevisionMedia["mediaType"]>("screenshot");
+  const [listingMediaAltText, setListingMediaAltText] = useState("");
   const [listingMediaFile, setListingMediaFile] = useState<File | null>(null);
   const [listingMediaProgress, setListingMediaProgress] = useState("");
   const [versionName, setVersionName] = useState("");
@@ -806,6 +815,28 @@ export function EditAppForm({ developerId, appId }: { developerId: string; appId
     return () => { active = false; };
   }, [session?.user?.id, developerId, appId]);
 
+
+  async function loadRevisionMedia(revisionId: string) {
+    const path = "/developers/" + encodeURIComponent(developerId) + "/apps/" + encodeURIComponent(appId) +
+      "/revisions/" + encodeURIComponent(revisionId) + "/media";
+    const rows = await developerApi<ListingRevisionMedia[]>(path);
+    setRevisionMedia(rows);
+  }
+
+  const selectedRevisionId = app?.localizations.find((item) => item.locale === selectedLocale)?.id ?? "";
+  useEffect(() => {
+    if (!session?.user?.id || !selectedRevisionId) { setRevisionMedia([]); return; }
+    let active = true;
+    const path = "/developers/" + encodeURIComponent(developerId) + "/apps/" + encodeURIComponent(appId) +
+      "/revisions/" + encodeURIComponent(selectedRevisionId) + "/media";
+    void developerApi<ListingRevisionMedia[]>(path).then((rows) => {
+      if (active) setRevisionMedia(rows);
+    }).catch((caught) => {
+      if (active) setError(friendlyError(caught));
+    });
+    return () => { active = false; };
+  }, [session?.user?.id, developerId, appId, selectedRevisionId]);
+
   async function uploadListingMedia(file: File, existingUploadId?: string) {
     const allowed = ["image/jpeg", "image/png", "image/webp", "image/avif", "video/mp4", "video/webm"];
     if (!allowed.includes(file.type) || file.size < 1 || file.size > 500 * 1024 * 1024) {
@@ -859,6 +890,73 @@ export function EditAppForm({ developerId, appId }: { developerId: string; appId
       await developerApi(basePath + "/" + encodeURIComponent(uploadId) + "/abort", { method: "POST" });
       setNotice(tx(locale, "The incomplete media upload was aborted.", "未完成的媒体上传已中止。"));
       await loadListingMediaUploads();
+    } catch (caught) { setError(friendlyError(caught)); }
+    finally { setBusy(false); }
+  }
+
+
+  async function attachListingMedia() {
+    if (!selectedRevisionId || !selectedMediaObjectVersionId) return;
+    setBusy(true); setError(""); setNotice("");
+    const path = "/developers/" + encodeURIComponent(developerId) + "/apps/" + encodeURIComponent(appId) +
+      "/revisions/" + encodeURIComponent(selectedRevisionId) + "/media";
+    try {
+      await developerApi(path, {
+        method: "POST",
+        body: JSON.stringify({ objectVersionId: selectedMediaObjectVersionId, mediaType: listingMediaType, altText: listingMediaAltText })
+      });
+      setSelectedMediaObjectVersionId(""); setListingMediaAltText("");
+      setNotice(tx(locale, "Media attached to this draft locale.", "媒体已关联到当前语言草稿。"));
+      await loadRevisionMedia(selectedRevisionId);
+      await loadListingMediaUploads();
+    } catch (caught) { setError(friendlyError(caught)); }
+    finally { setBusy(false); }
+  }
+
+  async function replaceListingMedia(mediaId: string) {
+    if (!selectedRevisionId || !selectedMediaObjectVersionId) return;
+    setBusy(true); setError(""); setNotice("");
+    const path = "/developers/" + encodeURIComponent(developerId) + "/apps/" + encodeURIComponent(appId) +
+      "/revisions/" + encodeURIComponent(selectedRevisionId) + "/media/" + encodeURIComponent(mediaId);
+    try {
+      await developerApi(path, {
+        method: "PATCH",
+        body: JSON.stringify({ objectVersionId: selectedMediaObjectVersionId, altText: listingMediaAltText })
+      });
+      setSelectedMediaObjectVersionId(""); setListingMediaAltText("");
+      setNotice(tx(locale, "Listing media replaced.", "资料媒体已替换。"));
+      await loadRevisionMedia(selectedRevisionId);
+      await loadListingMediaUploads();
+    } catch (caught) { setError(friendlyError(caught)); }
+    finally { setBusy(false); }
+  }
+
+  async function removeListingMedia(mediaId: string) {
+    if (!selectedRevisionId) return;
+    setBusy(true); setError(""); setNotice("");
+    const path = "/developers/" + encodeURIComponent(developerId) + "/apps/" + encodeURIComponent(appId) +
+      "/revisions/" + encodeURIComponent(selectedRevisionId) + "/media/" + encodeURIComponent(mediaId);
+    try {
+      await developerApi(path, { method: "DELETE" });
+      setNotice(tx(locale, "Media removed from this draft locale.", "媒体已从当前语言草稿移除。"));
+      await loadRevisionMedia(selectedRevisionId);
+    } catch (caught) { setError(friendlyError(caught)); }
+    finally { setBusy(false); }
+  }
+
+  async function moveListingMedia(mediaId: string, direction: -1 | 1) {
+    if (!selectedRevisionId) return;
+    const current = [...revisionMedia].sort((a, b) => a.sortOrder - b.sortOrder);
+    const index = current.findIndex((item) => item.id === mediaId);
+    const target = index + direction;
+    if (index < 0 || target < 0 || target >= current.length) return;
+    [current[index], current[target]] = [current[target]!, current[index]!];
+    setBusy(true); setError(""); setNotice("");
+    const path = "/developers/" + encodeURIComponent(developerId) + "/apps/" + encodeURIComponent(appId) +
+      "/revisions/" + encodeURIComponent(selectedRevisionId) + "/media/order";
+    try {
+      await developerApi(path, { method: "PATCH", body: JSON.stringify({ mediaIds: current.map((item) => item.id) }) });
+      await loadRevisionMedia(selectedRevisionId);
     } catch (caught) { setError(friendlyError(caught)); }
     finally { setBusy(false); }
   }
@@ -964,6 +1062,49 @@ export function EditAppForm({ developerId, appId }: { developerId: string; appId
             <div className="inline-actions"><span className="pill gray">{item.status}</span>{item.status === "uploading" && listingMediaFile ? <button type="button" className="btn secondary small" disabled={busy || !canUploadListingMedia} onClick={() => void uploadListingMedia(listingMediaFile, item.id)}>{tx(locale, "Resume", "继续上传")}</button> : null}{item.status === "uploading" ? <button type="button" className="btn danger small" disabled={busy || !canUploadListingMedia} onClick={() => void abortListingMediaUpload(item.id)}>{tx(locale, "Abort", "中止")}</button> : null}</div>
           </div>)}
         </div> : <div className="empty">{tx(locale, "No listing media uploads yet.", "还没有上传资料媒体。")}</div>}
+
+        <div className="divider" />
+        <div className="stack">
+          <div><h3>{tx(locale, "Attached to this locale's draft", "已关联到当前语言草稿")}</h3><p className="muted">{tx(locale, "Only objects with a current trusted clean scan receipt can be attached. Uploading or quarantined files stay unavailable.", "只有具有有效可信扫描通过凭据的对象才能关联。上传中或隔离中的文件仍不可使用。")}</p></div>
+          <div className="form-row">
+            <div className="field">
+              <label htmlFor="listing-media-eligible">{tx(locale, "Validated media object", "已验证媒体对象")}</label>
+              <select id="listing-media-eligible" value={selectedMediaObjectVersionId} onChange={(event) => setSelectedMediaObjectVersionId(event.target.value)}>
+                <option value="">{tx(locale, "Select a clean scanned upload", "选择已扫描通过的上传文件")}</option>
+                {listingMediaUploads.filter((item) => item.attachable && item.status === "uploaded_quarantined").map((item) =>
+                  <option key={item.objectVersionId} value={item.objectVersionId}>{item.declaredMime ?? "Media"} · {(item.expectedSizeBytes / 1024 / 1024).toFixed(1)} MiB</option>
+                )}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="listing-media-slot">{tx(locale, "Media slot", "媒体类型")}</label>
+              <select id="listing-media-slot" value={listingMediaType} onChange={(event) => setListingMediaType(event.target.value as ListingRevisionMedia["mediaType"])}>
+                <option value="icon">{tx(locale, "App icon", "应用图标")}</option>
+                <option value="screenshot">{tx(locale, "Screenshot", "截图")}</option>
+                <option value="banner">{tx(locale, "Banner", "横幅")}</option>
+                <option value="video">{tx(locale, "Video", "视频")}</option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="listing-media-alt">{tx(locale, "Alternative text", "替代文本")}</label>
+              <input id="listing-media-alt" maxLength={240} value={listingMediaAltText} onChange={(event) => setListingMediaAltText(event.target.value)} />
+            </div>
+          </div>
+          <div className="inline-actions end">
+            <button type="button" className="btn" disabled={busy || !selectedRevisionId || !selectedMediaObjectVersionId || !listingMediaAltText.trim()} onClick={() => void attachListingMedia()}>{tx(locale, "Attach media", "关联媒体")}</button>
+          </div>
+          {revisionMedia.length ? <div className="list">
+            {revisionMedia.map((item, index) => <div className="list-item" key={item.id}>
+              <div><div className="item-title">{item.mediaType} · {item.altText}</div><div className="item-meta">{item.detectedMime ?? "—"} · {item.scanStatus} · {item.attachable ? tx(locale, "Ready", "可用") : tx(locale, "Evidence expired or missing", "凭据过期或缺失")}</div></div>
+              <div className="inline-actions">
+                <button type="button" className="btn secondary small" disabled={busy || index === 0} onClick={() => void moveListingMedia(item.id, -1)}>{tx(locale, "Up", "上移")}</button>
+                <button type="button" className="btn secondary small" disabled={busy || index === revisionMedia.length - 1} onClick={() => void moveListingMedia(item.id, 1)}>{tx(locale, "Down", "下移")}</button>
+                <button type="button" className="btn secondary small" disabled={busy || !selectedMediaObjectVersionId || !listingMediaAltText.trim()} onClick={() => void replaceListingMedia(item.id)}>{tx(locale, "Replace", "替换")}</button>
+                <button type="button" className="btn danger small" disabled={busy} onClick={() => void removeListingMedia(item.id)}>{tx(locale, "Remove", "移除")}</button>
+              </div>
+            </div>)}
+          </div> : <div className="empty">{tx(locale, "No media is attached to this locale yet.", "当前语言还没有关联媒体。")}</div>}
+        </div>
         <p className="security-note">{tx(locale, "Quarantined media is not attached to a listing revision, not publicly accessible and not submission-ready. Clean scan evidence and media-slot validation are separate required gates.", "隔离中的媒体不会关联到资料版本，不会公开访问，也不能用于提交。可信扫描证据和媒体槽位验证仍是独立的必需关卡。")}</p>
       </section>
       <section className="card stack" style={{ marginTop: 22 }}>

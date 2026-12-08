@@ -9,6 +9,10 @@ const PART_SIZE_BYTES = 8 * 1024 * 1024;
 const MAX_SIZE_BYTES = 500 * 1024 * 1024;
 const uuid = z.string().uuid();
 const mimeSchema = z.enum(["image/jpeg", "image/png", "image/webp", "image/avif", "video/mp4", "video/webm"]);
+const mediaTypeSchema = z.enum(["icon", "screenshot", "banner", "video"]);
+const attachSchema = z.object({ objectVersionId: uuid, mediaType: mediaTypeSchema, altText: z.string().trim().min(1).max(240) }).strict();
+const replaceSchema = z.object({ objectVersionId: uuid, altText: z.string().trim().min(1).max(240) }).strict();
+const reorderSchema = z.object({ mediaIds: z.array(uuid).max(100) }).strict();
 const createSchema = z.object({
   declaredMime: mimeSchema,
   expectedSizeBytes: z.number().int().min(1).max(MAX_SIZE_BYTES)
@@ -35,6 +39,11 @@ export interface DeveloperListingMediaTransactionService {
   recordUploadPart(input: { uploadId: string; actorCanonicalUserId: string; partNumber: number; etag: string; sizeBytes: number }): Promise<unknown>;
   completeUpload(input: { uploadId: string; actorCanonicalUserId: string; objectEtag: string; uploadedSizeBytes: number }): Promise<{ id: string; status: string; objectVersionId?: string; idempotentReplay?: boolean }>;
   abortUpload(input: { uploadId: string; developerId: string; actorCanonicalUserId: string }): Promise<unknown>;
+  listRevisionMedia(input: { developerId: string; appId: string; revisionId: string; actorCanonicalUserId: string }): Promise<unknown[]>;
+  attachMedia(input: { developerId: string; appId: string; revisionId: string; objectVersionId: string; actorCanonicalUserId: string; mediaType: string; altText: string }): Promise<unknown>;
+  replaceMedia(input: { developerId: string; appId: string; revisionId: string; mediaId: string; objectVersionId: string; actorCanonicalUserId: string; altText: string }): Promise<unknown>;
+  removeMedia(input: { developerId: string; appId: string; revisionId: string; mediaId: string; actorCanonicalUserId: string }): Promise<unknown>;
+  reorderMedia(input: { developerId: string; appId: string; revisionId: string; mediaIds: string[]; actorCanonicalUserId: string }): Promise<unknown>;
 }
 export interface DeveloperListingMediaRouteDependencies {
   resolveIdentity(request: Request): Promise<Actor | null>;
@@ -50,8 +59,8 @@ function respond(context: Context, body: unknown, status = 200) {
 function mappedError(error: unknown) {
   if (!error || typeof error !== "object" || !("code" in error)) return null;
   const candidate = error as MarketplaceListingMediaError;
-  if (!["INVALID_INPUT", "NOT_FOUND", "FORBIDDEN", "CONFLICT"].includes(candidate.code)) return null;
-  return { code: candidate.code, message: candidate.message, status: candidate.code === "NOT_FOUND" ? 404 : candidate.code === "FORBIDDEN" ? 403 : candidate.code === "CONFLICT" ? 409 : 400 };
+  if (!["INVALID_INPUT", "NOT_FOUND", "FORBIDDEN", "CONFLICT", "MEDIA_NOT_READY"].includes(candidate.code)) return null;
+  return { code: candidate.code, message: candidate.message, status: candidate.code === "NOT_FOUND" ? 404 : candidate.code === "FORBIDDEN" ? 403 : candidate.code === "CONFLICT" || candidate.code === "MEDIA_NOT_READY" ? 409 : 400 };
 }
 async function actor(context: Context, dependencies: DeveloperListingMediaRouteDependencies) {
   return dependencies.resolveIdentity(context.req.raw);
@@ -226,6 +235,94 @@ export function createDeveloperListingMediaRoutes(dependencies: DeveloperListing
       const data = await dependencies.media.abortUpload({ uploadId, developerId, actorCanonicalUserId: currentActor.canonicalUserId });
       return respond(context, { data });
     } catch (error) { const mapped = mappedError(error); return mapped ? respond(context, { error: { code: mapped.code, message: mapped.message } }, mapped.status) : respond(context, { error: { code: "UPLOAD_ABORT_FAILED", message: "The Listing media upload could not be aborted." } }, 503); }
+  });
+
+
+  routes.get("/developers/:developerId/apps/:appId/revisions/:revisionId/media", async (context) => {
+    const developerId = context.req.param("developerId"), appId = context.req.param("appId"), revisionId = context.req.param("revisionId");
+    if (![developerId, appId, revisionId].every((value) => uuid.safeParse(value).success)) return respond(context, { error: { code: "NOT_FOUND", message: "The draft Listing revision was not found." } }, 404);
+    const currentActor = await actor(context, dependencies);
+    if (!currentActor) return respond(context, { error: { code: "UNAUTHORIZED", message: "A valid BrightGlobe session is required." } }, 401);
+    const rate = await limited(context, dependencies, currentActor.canonicalUserId, developerId, "listing-media-revision-read");
+    if (rate) return rate;
+    try {
+      return respond(context, { data: await dependencies.media.listRevisionMedia({ developerId, appId, revisionId, actorCanonicalUserId: currentActor.canonicalUserId }) });
+    } catch (error) {
+      const mapped = mappedError(error);
+      return mapped ? respond(context, { error: { code: mapped.code, message: mapped.message } }, mapped.status)
+        : respond(context, { error: { code: "INTERNAL_SERVER_ERROR", message: "Listing revision media could not be loaded." } }, 500);
+    }
+  });
+
+  routes.post("/developers/:developerId/apps/:appId/revisions/:revisionId/media", async (context) => {
+    const developerId = context.req.param("developerId"), appId = context.req.param("appId"), revisionId = context.req.param("revisionId");
+    if (![developerId, appId, revisionId].every((value) => uuid.safeParse(value).success)) return respond(context, { error: { code: "NOT_FOUND", message: "The draft Listing revision was not found." } }, 404);
+    const currentActor = await actor(context, dependencies);
+    if (!currentActor) return respond(context, { error: { code: "UNAUTHORIZED", message: "A valid BrightGlobe session is required." } }, 401);
+    const rate = await limited(context, dependencies, currentActor.canonicalUserId, developerId, "listing-media-attach");
+    if (rate) return rate;
+    const parsed = attachSchema.safeParse(await context.req.json().catch(() => null));
+    if (!parsed.success) return respond(context, { error: { code: "INVALID_INPUT", message: "Media attachment metadata is invalid." } }, 400);
+    try {
+      const data = await dependencies.media.attachMedia({ developerId, appId, revisionId, actorCanonicalUserId: currentActor.canonicalUserId, ...parsed.data });
+      return respond(context, { data }, 201);
+    } catch (error) {
+      const mapped = mappedError(error);
+      return mapped ? respond(context, { error: { code: mapped.code, message: mapped.message } }, mapped.status)
+        : respond(context, { error: { code: "MEDIA_ATTACH_FAILED", message: "The media object could not be attached." } }, 503);
+    }
+  });
+
+  routes.patch("/developers/:developerId/apps/:appId/revisions/:revisionId/media/order", async (context) => {
+    const developerId = context.req.param("developerId"), appId = context.req.param("appId"), revisionId = context.req.param("revisionId");
+    if (![developerId, appId, revisionId].every((value) => uuid.safeParse(value).success)) return respond(context, { error: { code: "NOT_FOUND", message: "The draft Listing revision was not found." } }, 404);
+    const currentActor = await actor(context, dependencies);
+    if (!currentActor) return respond(context, { error: { code: "UNAUTHORIZED", message: "A valid BrightGlobe session is required." } }, 401);
+    const rate = await limited(context, dependencies, currentActor.canonicalUserId, developerId, "listing-media-reorder");
+    if (rate) return rate;
+    const parsed = reorderSchema.safeParse(await context.req.json().catch(() => null));
+    if (!parsed.success || new Set(parsed.data?.mediaIds ?? []).size !== parsed.data?.mediaIds.length) return respond(context, { error: { code: "INVALID_INPUT", message: "The media order must contain unique media IDs." } }, 400);
+    try {
+      return respond(context, { data: await dependencies.media.reorderMedia({ developerId, appId, revisionId, mediaIds: parsed.data.mediaIds, actorCanonicalUserId: currentActor.canonicalUserId }) });
+    } catch (error) {
+      const mapped = mappedError(error);
+      return mapped ? respond(context, { error: { code: mapped.code, message: mapped.message } }, mapped.status)
+        : respond(context, { error: { code: "MEDIA_REORDER_FAILED", message: "Listing media order could not be saved." } }, 503);
+    }
+  });
+
+  routes.patch("/developers/:developerId/apps/:appId/revisions/:revisionId/media/:mediaId", async (context) => {
+    const developerId = context.req.param("developerId"), appId = context.req.param("appId"), revisionId = context.req.param("revisionId"), mediaId = context.req.param("mediaId");
+    if (![developerId, appId, revisionId, mediaId].every((value) => uuid.safeParse(value).success)) return respond(context, { error: { code: "NOT_FOUND", message: "The Listing media item was not found." } }, 404);
+    const currentActor = await actor(context, dependencies);
+    if (!currentActor) return respond(context, { error: { code: "UNAUTHORIZED", message: "A valid BrightGlobe session is required." } }, 401);
+    const rate = await limited(context, dependencies, currentActor.canonicalUserId, developerId, "listing-media-replace");
+    if (rate) return rate;
+    const parsed = replaceSchema.safeParse(await context.req.json().catch(() => null));
+    if (!parsed.success) return respond(context, { error: { code: "INVALID_INPUT", message: "Replacement media metadata is invalid." } }, 400);
+    try {
+      return respond(context, { data: await dependencies.media.replaceMedia({ developerId, appId, revisionId, mediaId, actorCanonicalUserId: currentActor.canonicalUserId, ...parsed.data }) });
+    } catch (error) {
+      const mapped = mappedError(error);
+      return mapped ? respond(context, { error: { code: mapped.code, message: mapped.message } }, mapped.status)
+        : respond(context, { error: { code: "MEDIA_REPLACE_FAILED", message: "The Listing media item could not be replaced." } }, 503);
+    }
+  });
+
+  routes.delete("/developers/:developerId/apps/:appId/revisions/:revisionId/media/:mediaId", async (context) => {
+    const developerId = context.req.param("developerId"), appId = context.req.param("appId"), revisionId = context.req.param("revisionId"), mediaId = context.req.param("mediaId");
+    if (![developerId, appId, revisionId, mediaId].every((value) => uuid.safeParse(value).success)) return respond(context, { error: { code: "NOT_FOUND", message: "The Listing media item was not found." } }, 404);
+    const currentActor = await actor(context, dependencies);
+    if (!currentActor) return respond(context, { error: { code: "UNAUTHORIZED", message: "A valid BrightGlobe session is required." } }, 401);
+    const rate = await limited(context, dependencies, currentActor.canonicalUserId, developerId, "listing-media-remove");
+    if (rate) return rate;
+    try {
+      return respond(context, { data: await dependencies.media.removeMedia({ developerId, appId, revisionId, mediaId, actorCanonicalUserId: currentActor.canonicalUserId }) });
+    } catch (error) {
+      const mapped = mappedError(error);
+      return mapped ? respond(context, { error: { code: mapped.code, message: mapped.message } }, mapped.status)
+        : respond(context, { error: { code: "MEDIA_REMOVE_FAILED", message: "The Listing media item could not be removed." } }, 503);
+    }
   });
 
   return routes;

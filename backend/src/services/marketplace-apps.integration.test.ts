@@ -9,6 +9,7 @@ import {
   apps, appListingRevisions, appListingSubmissions, appListingSubmissionRevisions, auditEvents, domainOutbox, marketplaceSchema
 } from "../db/marketplace-schema.js";
 import { createUuidV7 } from "../identity/ids.js";
+import { attachMarketplaceListingMedia, listMarketplaceListingRevisionMedia, removeMarketplaceListingMedia, reorderMarketplaceListingMedia, replaceMarketplaceListingMedia } from "./marketplace-listing-media.js";
 import { createDeveloperOrganization } from "./marketplace-developers.js";
 import {
   createMarketplaceApp, getMarketplaceApp, listMarketplaceApps, listMarketplaceCategories, submitMarketplaceListing, updateMarketplaceAppDraft,
@@ -109,7 +110,7 @@ test("Marketplace app draft transactions enforce tenant access, localization and
 
     const mediaObjectVersionId = createUuidV7();
     const mediaEvidenceId = createUuidV7();
-    const mediaRevisionRowId = createUuidV7();
+
     const mediaObjectSha256 = "b".repeat(64);
     const mediaEvidenceSha256 = "c".repeat(64);
     const mediaClient = await pool.connect();
@@ -130,14 +131,74 @@ test("Marketplace app draft transactions enforce tenant access, localization and
         "INSERT INTO marketplace.listing_media_scan_evidence (id, object_version_id, scanner_principal, scanner_version, policy_version, scan_status, detected_mime, object_sha256, evidence_sha256, scanned_at, valid_until) VALUES ($1, $2, 'brightglobe_play_scanner', 'integration-scanner-1', 'listing-media-policy-1', 'clean', 'image/png', $3, $4, now(), now() + interval '1 hour')",
         [mediaEvidenceId, mediaObjectVersionId, mediaObjectSha256, mediaEvidenceSha256]
       );
-      await mediaClient.query(
-        "INSERT INTO marketplace.app_listing_revision_media (id, revision_id, media_type, object_version_id, alt_text, sort_order) VALUES ($1, $2, 'icon', $3, 'Sample game icon', 0)",
-        [mediaRevisionRowId, enRevision.id, mediaObjectVersionId]
-      );
     } finally {
       await mediaClient.query("RESET ROLE").catch(() => undefined);
       mediaClient.release();
     }
+
+
+    const attachedIcon = await attachMarketplaceListingMedia(db, {
+      developerId: organization.id, appId: created.id, revisionId: enRevision.id,
+      objectVersionId: mediaObjectVersionId, actorCanonicalUserId: ownerId,
+      mediaType: "icon", altText: "Sample game icon"
+    });
+    assert.equal(attachedIcon.sortOrder, 0);
+    const initialMedia = await listMarketplaceListingRevisionMedia(db, {
+      developerId: organization.id, appId: created.id, revisionId: enRevision.id, actorCanonicalUserId: ownerId
+    });
+    assert.equal(initialMedia.length, 1);
+    assert.equal(initialMedia[0]?.attachable, true);
+
+    const replacementObjectId = createUuidV7();
+    const replacementEvidenceId = createUuidV7();
+    const replacementSha256 = "d".repeat(64);
+    await pool.query(
+      "INSERT INTO marketplace.listing_media_object_versions (id, developer_id, uploaded_by_canonical_user_id, bucket_name, object_key, declared_mime, expected_size_bytes) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+      [replacementObjectId, organization.id, ownerId, "listing-media-test", "quarantine/listing-media/" + organization.id + "/" + created.id + "/" + replacementObjectId, "image/png", 1]
+    );
+    await pool.query(
+      "UPDATE marketplace.listing_media_object_versions SET status = 'quarantined', size_bytes = 1, object_etag = 'replacement-etag', updated_at = now() WHERE id = $1",
+      [replacementObjectId]
+    );
+    await pool.query(
+      "UPDATE marketplace.listing_media_object_versions SET status = 'clean', detected_mime = 'image/png', sha256 = $2, verified_at = now(), updated_at = now() WHERE id = $1",
+      [replacementObjectId, replacementSha256]
+    );
+    await pool.query(
+      "INSERT INTO marketplace.listing_media_scan_evidence (id, object_version_id, scanner_principal, scanner_version, policy_version, scan_status, detected_mime, object_sha256, evidence_sha256, scanned_at, valid_until) VALUES ($1, $2, 'brightglobe_play_scanner', 'integration-scanner-1', 'listing-media-policy-1', 'clean', 'image/png', $3, $4, now(), now() + interval '1 hour')",
+      [replacementEvidenceId, replacementObjectId, replacementSha256, "e".repeat(64)]
+    );
+    const attachedScreenshot = await attachMarketplaceListingMedia(db, {
+      developerId: organization.id, appId: created.id, revisionId: enRevision.id,
+      objectVersionId: replacementObjectId, actorCanonicalUserId: ownerId,
+      mediaType: "screenshot", altText: "Sample game screenshot"
+    });
+    const beforeReorder = await listMarketplaceListingRevisionMedia(db, {
+      developerId: organization.id, appId: created.id, revisionId: enRevision.id, actorCanonicalUserId: ownerId
+    });
+    assert.equal(beforeReorder.length, 2);
+    await reorderMarketplaceListingMedia(db, {
+      developerId: organization.id, appId: created.id, revisionId: enRevision.id,
+      mediaIds: [attachedScreenshot.id, attachedIcon.id], actorCanonicalUserId: ownerId
+    });
+    const reordered = await listMarketplaceListingRevisionMedia(db, {
+      developerId: organization.id, appId: created.id, revisionId: enRevision.id, actorCanonicalUserId: ownerId
+    });
+    assert.equal(reordered[0]?.id, attachedScreenshot.id);
+    await removeMarketplaceListingMedia(db, {
+      developerId: organization.id, appId: created.id, revisionId: enRevision.id,
+      mediaId: attachedScreenshot.id, actorCanonicalUserId: ownerId
+    });
+    await replaceMarketplaceListingMedia(db, {
+      developerId: organization.id, appId: created.id, revisionId: enRevision.id,
+      mediaId: attachedIcon.id, objectVersionId: replacementObjectId,
+      actorCanonicalUserId: ownerId, altText: "Replacement icon"
+    });
+    const finalMedia = await listMarketplaceListingRevisionMedia(db, {
+      developerId: organization.id, appId: created.id, revisionId: enRevision.id, actorCanonicalUserId: ownerId
+    });
+    assert.equal(finalMedia.length, 1);
+    assert.equal(finalMedia[0]?.objectVersionId, replacementObjectId);
 
     await assert.rejects(
       () => submitMarketplaceListing(db, {
@@ -177,10 +238,10 @@ test("Marketplace app draft transactions enforce tenant access, localization and
     assert.equal(storedSnapshot?.revisions?.length, 2);
     const englishSnapshot = storedSnapshot?.revisions?.find((item) => item.locale === "en");
     assert.equal(englishSnapshot?.media?.length, 1);
-    assert.equal(englishSnapshot?.media?.[0]?.objectVersionId, mediaObjectVersionId);
-    assert.equal(englishSnapshot?.media?.[0]?.objectSha256, mediaObjectSha256);
-    assert.equal(englishSnapshot?.media?.[0]?.scanEvidence?.id, mediaEvidenceId);
-    assert.equal(englishSnapshot?.media?.[0]?.scanEvidence?.evidenceSha256, mediaEvidenceSha256);
+    assert.equal(englishSnapshot?.media?.[0]?.objectVersionId, replacementObjectId);
+    assert.equal(englishSnapshot?.media?.[0]?.objectSha256, replacementSha256);
+    assert.equal(englishSnapshot?.media?.[0]?.scanEvidence?.id, replacementEvidenceId);
+    assert.equal(englishSnapshot?.media?.[0]?.scanEvidence?.evidenceSha256, "e".repeat(64));
     assert.equal(englishSnapshot?.media?.[0]?.scanEvidence?.policyVersion, "listing-media-policy-1");
     const submissionRevisionRows = await db.select().from(appListingSubmissionRevisions)
       .where(eq(appListingSubmissionRevisions.submissionId, submission.id));

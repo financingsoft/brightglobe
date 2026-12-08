@@ -39,12 +39,17 @@ BEGIN
 
   IF NOT has_table_privilege(v_role, 'marketplace.apps', 'SELECT')
      OR NOT has_table_privilege(v_role, 'marketplace.app_listing_review_assignments', 'SELECT')
-     OR has_table_privilege(v_role, 'marketplace.apps', 'UPDATE')
-     OR has_table_privilege(v_role, 'marketplace.app_listing_submissions', 'UPDATE')
-     OR has_table_privilege(v_role, 'marketplace.app_listing_review_events', 'INSERT')
+     OR NOT has_column_privilege(v_role, 'marketplace.app_listing_review_assignments', 'submission_id', 'INSERT')
+     OR NOT has_column_privilege(v_role, 'marketplace.app_listing_review_events', 'event_type', 'INSERT')
+     OR NOT has_column_privilege(v_role, 'marketplace.app_listing_submissions', 'status', 'UPDATE')
+     OR NOT has_column_privilege(v_role, 'marketplace.app_listing_submissions', 'snapshot', 'SELECT')
+     OR has_column_privilege(v_role, 'marketplace.app_listing_submissions', 'snapshot', 'UPDATE')
+     OR has_table_privilege(v_role, 'marketplace.app_listing_review_assignments', 'DELETE')
+     OR has_table_privilege(v_role, 'marketplace.app_listing_review_events', 'UPDATE')
+     OR has_table_privilege(v_role, 'marketplace.app_listing_review_events', 'DELETE')
      OR has_table_privilege(v_role, 'marketplace.developer_memberships', 'SELECT')
      OR has_table_privilege(v_role, 'marketplace.domain_outbox', 'INSERT') THEN
-    RAISE EXCEPTION 'Staff review role exceeds read-only review-queue scope';
+    RAISE EXCEPTION 'Staff review role exceeds the narrow reviewer-claim write scope';
   END IF;
 
   IF has_schema_privilege(v_role, 'marketplace', 'CREATE')

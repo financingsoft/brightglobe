@@ -100,6 +100,16 @@ export async function claimListingReview(
 }
 
 
+
+function stableJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
+  if (value && typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b));
+    return `{${entries.map(([key, item]) => `${JSON.stringify(key)}:${stableJson(item)}`).join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+}
+
 export type ListingReviewFindingInput = {
   submissionId: string;
   staffPrincipalId: string;
@@ -127,7 +137,7 @@ export async function recordListingReviewFinding(
   const note = typeof input.note === "string" ? input.note.trim() : "";
   const evidence = input.evidence ?? {};
   let evidenceJson = "";
-  try { evidenceJson = JSON.stringify(evidence); } catch { evidenceJson = ""; }
+  try { evidenceJson = stableJson(evidence); } catch { evidenceJson = ""; }
   if (!isUuidV7(input.submissionId) || !isUuidV7(input.staffPrincipalId) ||
       key.length < 16 || key.length > 128 ||
       !/^[a-z][a-z0-9_.-]{1,47}$/.test(reasonCode) ||
@@ -162,7 +172,7 @@ export async function recordListingReviewFinding(
     if (prior) {
       const same = prior.eventType === "finding" &&
         prior.reasonCode === reasonCode && prior.note === note &&
-        JSON.stringify(prior.evidence) === evidenceJson;
+        stableJson(prior.evidence) === evidenceJson;
       if (!same) throw new ListingReviewFindingError("IDEMPOTENCY_CONFLICT", "This idempotency key was already used for a different review finding.");
       return { eventId: prior.id, submissionId: submission.id, status: "recorded", replayed: true };
     }

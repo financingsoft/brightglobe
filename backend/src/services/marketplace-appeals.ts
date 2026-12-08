@@ -60,7 +60,7 @@ export async function submitMarketplaceListingAppeal(
     developerId: string; appId: string; submissionId: string; appellantCanonicalUserId: string;
     idempotencyKey: string; reason: string; evidence?: Record<string, unknown>; now?: Date;
   }
-): Promise<{ appealId: string; submissionId: string; status: "open"; replayed: boolean }> {
+): Promise<{ appealId: string; submissionId: string; status: "open" | "upheld" | "overturned" | "withdrawn"; replayed: boolean }> {
   const { now, key, reason, evidence } = validateAppealInput(input);
   return db.transaction(async (tx) => {
     const [submission] = await tx.select({
@@ -98,27 +98,21 @@ export async function submitMarketplaceListingAppeal(
 
     const [existing] = await tx.select({
       id: appListingAppeals.id,
-      status: appListingAppeals.status
+      status: appListingAppeals.status,
+      idempotencyKey: appListingAppeals.idempotencyKey,
+      appellantCanonicalUserId: appListingAppeals.appellantCanonicalUserId,
+      reason: appListingAppeals.reason,
+      evidence: appListingAppeals.evidence
     }).from(appListingAppeals)
       .where(eq(appListingAppeals.submissionId, submission.id))
       .limit(1);
     if (existing) {
-      const [prior] = await tx.select({
-        id: appListingAppealEvents.id,
-        eventType: appListingAppealEvents.eventType,
-        note: appListingAppealEvents.note,
-        evidence: appListingAppealEvents.evidence
-      }).from(appListingAppealEvents).where(and(
-        eq(appListingAppealEvents.appealId, existing.id),
-        eq(appListingAppealEvents.actorType, "developer"),
-        eq(appListingAppealEvents.actorCanonicalUserId, input.appellantCanonicalUserId),
-        eq(appListingAppealEvents.idempotencyKey, key)
-      )).limit(1);
-      if (prior) {
-        if (prior.eventType !== "opened" || prior.note !== reason || stableJson(prior.evidence) !== stableJson(evidence)) {
+      if (existing.idempotencyKey === key) {
+        if (existing.appellantCanonicalUserId !== input.appellantCanonicalUserId ||
+            existing.reason !== reason || stableJson(existing.evidence) !== stableJson(evidence)) {
           throw new MarketplaceAppealError("IDEMPOTENCY_CONFLICT", "This idempotency key was already used for another appeal request.");
         }
-        return { appealId: existing.id, submissionId: submission.id, status: "open", replayed: true };
+        return { appealId: existing.id, submissionId: submission.id, status: existing.status, replayed: true };
       }
       throw new MarketplaceAppealError("CONFLICT", "This rejected submission already has an appeal record.");
     }
@@ -131,6 +125,7 @@ export async function submitMarketplaceListingAppeal(
       appId: input.appId,
       developerId: input.developerId,
       appellantCanonicalUserId: input.appellantCanonicalUserId,
+      idempotencyKey: key,
       reason,
       evidence,
       status: "open",

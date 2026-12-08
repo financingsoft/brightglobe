@@ -125,7 +125,7 @@ export async function createMarketplaceListingMediaUploadSession(db: Database, i
       action: "listing_media.upload.started", targetId: input.id, now,
       metadata: { appId: input.appId, developerId: input.developerId, expectedSizeBytes: input.expectedSizeBytes, declaredMime: input.declaredMime }
     }));
-    return { ...session, uploadedParts: [], idempotentReplay: false };
+    return { ...session, objectKey: input.objectKey, r2UploadId: input.r2UploadId, uploadedParts: [], idempotentReplay: false };
   }).catch(translateDatabaseError);
 }
 

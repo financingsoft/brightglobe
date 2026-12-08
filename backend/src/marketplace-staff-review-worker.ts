@@ -11,8 +11,9 @@ interface StaffReviewBindings extends WorkerBindings {
 }
 
 function readConfiguration(bindings: StaffReviewBindings) {
-  const env = parseEnvironment(bindings);
-  const allowedOrigins = parseOrigins(bindings.STAFF_REVIEW_PORTAL_ORIGINS ?? "");
+  const portalOrigins = bindings.STAFF_REVIEW_PORTAL_ORIGINS ?? "";
+  const env = parseEnvironment({ ...bindings, APP_ORIGINS: portalOrigins });
+  const allowedOrigins = parseOrigins(portalOrigins);
   const apiPathPrefix = bindings.STAFF_REVIEW_API_PATH_PREFIX?.trim() ?? "";
   if (allowedOrigins.length === 0) throw new Error("STAFF_REVIEW_PORTAL_ORIGINS must contain at least one approved HTTPS origin.");
   if (!/^\/[a-z0-9/_-]+$/.test(apiPathPrefix) || apiPathPrefix.endsWith("/") || apiPathPrefix.includes("//") || apiPathPrefix.includes("..")) {

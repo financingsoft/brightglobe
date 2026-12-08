@@ -677,6 +677,20 @@
       "invalidationTags": [],
       "notes": "Completes the active reviewer assignment and creates new draft revisions from the immutable submitted revision set without mutating the submission snapshot.",
       "implementationStatus": "implemented"
+    },
+    {
+      "id": "staff-play-listing-decision-api",
+      "pattern": "/api/v1/staff/play/submissions/{submissionId}/decision",
+      "surface": "staff-review-api",
+      "access": "privileged",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "notes": "TOTP step-up protected independent listing approval or rejection; requires a distinct approver from the assigned reviewer and does not authorize release or distribution.",
+      "implementationStatus": "implemented"
     }
   ]
 }

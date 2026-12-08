@@ -28,10 +28,10 @@ BEGIN
   END IF;
   IF NOT has_table_privilege('brightglobe_play_staff_review_app', v_reports, 'SELECT')
      OR NOT has_table_privilege('brightglobe_play_staff_review_app', v_events, 'SELECT')
-     OR NOT has_table_privilege('brightglobe_play_staff_review_app', v_events, 'INSERT')
+     OR NOT has_any_column_privilege('brightglobe_play_staff_review_app', v_events, 'INSERT')
      OR NOT has_column_privilege('brightglobe_play_staff_review_app', v_reports, 'status', 'UPDATE')
      OR NOT has_column_privilege('brightglobe_play_staff_review_app', v_apps, 'takedown_report_id', 'UPDATE')
-     OR NOT has_table_privilege('brightglobe_play_staff_review_app', v_outbox, 'INSERT') THEN
+     OR NOT has_any_column_privilege('brightglobe_play_staff_review_app', v_outbox, 'INSERT') THEN
     RAISE EXCEPTION 'Staff Review Worker is missing narrow report/takedown permissions';
   END IF;
   IF has_table_privilege('brightglobe_play_staff_review_app', v_events, 'UPDATE')

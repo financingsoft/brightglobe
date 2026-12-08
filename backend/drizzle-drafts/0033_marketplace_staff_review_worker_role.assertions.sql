@@ -41,6 +41,7 @@ BEGIN
      OR NOT has_table_privilege(v_role, 'marketplace.app_listing_review_assignments', 'SELECT')
      OR NOT has_column_privilege(v_role, 'marketplace.app_listing_review_assignments', 'submission_id', 'INSERT')
      OR NOT has_column_privilege(v_role, 'marketplace.app_listing_review_events', 'event_type', 'INSERT')
+     OR NOT has_column_privilege(v_role, 'marketplace.app_listing_review_events', 'idempotency_key', 'INSERT')
      OR NOT has_column_privilege(v_role, 'marketplace.app_listing_submissions', 'status', 'UPDATE')
      OR NOT has_column_privilege(v_role, 'marketplace.app_listing_submissions', 'snapshot', 'SELECT')
      OR has_column_privilege(v_role, 'marketplace.app_listing_submissions', 'snapshot', 'UPDATE')

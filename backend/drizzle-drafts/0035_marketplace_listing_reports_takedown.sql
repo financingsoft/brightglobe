@@ -151,9 +151,17 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'invalid listing report state transition' USING ERRCODE = '23514';
   END IF;
+  IF NEW.status = 'in_review' AND NEW.assigned_to_staff_principal_id IS NULL THEN
+    RAISE EXCEPTION 'a report in review must have an assigned staff principal' USING ERRCODE = '23514';
+  END IF;
   IF NEW.status = 'actioned' AND
-     (NEW.takedown_at IS NULL OR NEW.takedown_by_staff_principal_id IS NULL OR NEW.resolved_by_staff_principal_id IS NULL) THEN
-    RAISE EXCEPTION 'a report can be actioned only with an attributable takedown' USING ERRCODE = '23514';
+     (NEW.takedown_at IS NULL OR NEW.takedown_by_staff_principal_id IS NULL OR NEW.resolved_by_staff_principal_id IS NULL
+      OR NEW.assigned_to_staff_principal_id IS NULL
+      OR NEW.takedown_by_staff_principal_id = NEW.assigned_to_staff_principal_id) THEN
+    RAISE EXCEPTION 'a report can be actioned only by a distinct attributable takedown approver' USING ERRCODE = '23514';
+  END IF;
+  IF NEW.status = 'dismissed' AND NEW.assigned_to_staff_principal_id IS DISTINCT FROM NEW.resolved_by_staff_principal_id THEN
+    RAISE EXCEPTION 'a report may be dismissed only by its assigned reviewer' USING ERRCODE = '23514';
   END IF;
   IF NEW.status = 'restored' AND
      (NEW.takedown_at IS NULL OR NEW.restored_at IS NULL OR NEW.restored_by_staff_principal_id IS NULL) THEN
@@ -176,7 +184,11 @@ BEGIN
       RAISE EXCEPTION 'staff Worker may append report events only for its active server-resolved staff principal' USING ERRCODE = '42501';
     END IF;
   ELSIF current_user = 'brightglobe_play_developer_app' AND
-        (NEW.actor_type <> 'reporter' OR NEW.actor_staff_principal_id IS NOT NULL OR NEW.actor_canonical_user_id IS NULL) THEN
+        (NEW.actor_type <> 'reporter' OR NEW.actor_staff_principal_id IS NOT NULL OR NEW.actor_canonical_user_id IS NULL
+         OR NOT EXISTS (
+           SELECT 1 FROM marketplace.app_listing_reports r
+           WHERE r.id = NEW.report_id AND r.reporter_canonical_user_id = NEW.actor_canonical_user_id
+         )) THEN
     RAISE EXCEPTION 'developer Worker may append reporter events only' USING ERRCODE = '42501';
   END IF;
   RETURN NEW;

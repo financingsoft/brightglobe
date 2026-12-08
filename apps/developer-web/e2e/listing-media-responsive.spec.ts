@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import {
-  appId, createPortalMockState, developerId, installPortalMocks, uploadId
+  appId, createPortalMockState, developerId, installPortalMocks
 } from "./portal-fixtures.js";
 
 for (const viewport of [
@@ -36,6 +36,5 @@ for (const viewport of [
     expect(state.mediaPartBytes).toBe(4);
     expect(state.mediaComplete).toBe(true);
     expect(state.mediaUploaded).toBe(true);
-    expect(uploadId).toBe("66666666-6666-4666-8666-666666666666");
   });
 }

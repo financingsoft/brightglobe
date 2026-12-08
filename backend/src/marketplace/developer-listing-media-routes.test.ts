@@ -234,6 +234,11 @@ test("detects only the six contracted Listing media signatures", () => {
 
 test("rejects declared MIME spoofing before persisting quarantine completion", async () => {
   const fixture = setup({ signature: new Uint8Array([0x1a, 0x45, 0xdf, 0xa3]) });
+  const part = await fixture.app.request(
+    `/developers/${developerId}/apps/${appId}/listing-media-uploads/${uploadId}/parts/1`,
+    { method: "PUT", headers: { "Content-Type": "application/octet-stream" }, body: new Uint8Array([0x89]) }
+  );
+  assert.equal(part.status, 200);
   const response = await fixture.app.request(
     `/developers/${developerId}/apps/${appId}/listing-media-uploads/${uploadId}/complete`,
     { method: "POST" }

@@ -1,4 +1,4 @@
-import { and, asc, eq, like } from "drizzle-orm";
+import { and, asc, desc, eq, like } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import {
   apps, auditEvents, developerMemberships, developers, domainOutbox,
@@ -146,7 +146,7 @@ export async function listMarketplaceListingMediaUploadSessions(db: Database, in
     .where(and(eq(listingMediaUploadSessions.developerId, input.developerId),
       eq(listingMediaUploadSessions.uploadedByCanonicalUserId, input.actorCanonicalUserId),
       like(listingMediaObjectVersions.objectKey, appObjectPrefix(input.developerId, input.appId) + "%")))
-    .orderBy(asc(listingMediaUploadSessions.createdAt));
+    .orderBy(desc(listingMediaUploadSessions.createdAt)).limit(100);
   return rows.map(({ objectKey: _objectKey, ...row }) => row);
 }
 

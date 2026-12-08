@@ -7,6 +7,7 @@ import type { Database } from "./db/client.js";
 import { appListingReviewEvents, appListingSubmissions, apps } from "./db/marketplace-schema.js";
 import { createStaffStepUpRoutes } from "./routes/staff-step-up.js";
 import { isUuidV7 } from "./identity/ids.js";
+import { claimListingReview, ListingReviewAssignmentError } from "./marketplace-listing-review-service.js";
 
 export interface StaffReviewRateLimitBinding {
   limit(input: { key: string }): Promise<{ success: boolean }>;
@@ -76,7 +77,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
   });
 
   app.get("/health/live", (context) => context.json({ status: "ok", service: "globe-play-staff-review" }));
-  app.get("/health/ready", async (context) => {
+  app.get("/health/ready", async () => {
     try {
       await options.db.execute(sql`select 1`);
       return privateJson({ status: "ready", database: "reachable" });
@@ -156,6 +157,37 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
       }
     });
   });
+
+  listingRoutes.post(
+    "/submissions/:submissionId/claim",
+    createRequireStaffPermission(options.db, options.auth, "globe.play.listing.review"),
+    async (context) => {
+      const submissionId = context.req.param("submissionId");
+      if (!isUuidV7(submissionId)) {
+        return privateJson({ error: { code: "NOT_FOUND", message: "The listing submission was not found." } }, 404);
+      }
+      const body = await context.req.json().catch(() => null) as { reason?: unknown } | null;
+      if (!body || typeof body.reason !== "string") {
+        return privateJson({ error: { code: "INVALID_INPUT", message: "A claim reason is required." } }, 400);
+      }
+      try {
+        const result = await claimListingReview(options.db, {
+          submissionId,
+          staffPrincipalId: context.get("staffAuth").staffPrincipalId,
+          reason: body.reason
+        });
+        return privateJson({ data: result }, 201);
+      } catch (error) {
+        if (error instanceof ListingReviewAssignmentError) {
+          const status = error.code === "NOT_FOUND" ? 404
+            : error.code === "INVALID_INPUT" ? 400
+            : error.code === "ALREADY_ASSIGNED" ? 409 : 422;
+          return privateJson({ error: { code: error.code, message: error.message } }, status);
+        }
+        throw error;
+      }
+    }
+  );
 
   app.route("/api/v1/staff/play", listingRoutes);
   app.route("/api/v1/staff/step-up", createStaffStepUpRoutes(options.db, options.auth));

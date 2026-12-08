@@ -17,6 +17,7 @@ export type MarketplaceListingReportType =
   | "copyright" | "trademark" | "impersonation" | "privacy" | "security" | "policy" | "other";
 
 export interface CopyrightNoticeInput {
+  [key: string]: unknown;
   claimantName: string;
   claimantEmail: string;
   claimantPhone: string;

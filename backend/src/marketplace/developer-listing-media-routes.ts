@@ -33,7 +33,7 @@ export interface DeveloperListingMediaTransactionService {
     uploadedParts: Array<{ partNumber: number; etag: string; sizeBytes: number }>;
   }>;
   recordUploadPart(input: { uploadId: string; actorCanonicalUserId: string; partNumber: number; etag: string; sizeBytes: number }): Promise<unknown>;
-  completeUpload(input: { uploadId: string; actorCanonicalUserId: string; objectEtag: string; uploadedSizeBytes: number }): Promise<unknown>;
+  completeUpload(input: { uploadId: string; actorCanonicalUserId: string; objectEtag: string; uploadedSizeBytes: number }): Promise<{ id: string; status: string; objectVersionId?: string; idempotentReplay?: boolean }>;
   abortUpload(input: { uploadId: string; developerId: string; actorCanonicalUserId: string }): Promise<unknown>;
 }
 export interface DeveloperListingMediaRouteDependencies {
@@ -199,7 +199,8 @@ export function createDeveloperListingMediaRoutes(dependencies: DeveloperListing
       const head = await bucket.head(session.objectKey);
       if (!head || head.size !== session.expectedSizeBytes || head.etag !== completed.etag ||
           head.customMetadata?.developerId !== developerId || head.customMetadata?.appId !== appId ||
-          head.customMetadata?.objectVersionId !== session.objectVersionId) {
+          head.customMetadata?.objectVersionId !== session.objectVersionId ||
+          head.customMetadata?.uploadId !== session.id || head.customMetadata?.uploadedBy !== currentActor.canonicalUserId) {
         await bucket.delete(session.objectKey).catch(() => undefined);
         await dependencies.media.abortUpload({ uploadId, developerId, actorCanonicalUserId: currentActor.canonicalUserId }).catch(() => undefined);
         return respond(context, { error: { code: "OBJECT_VERIFICATION_FAILED", message: "The uploaded object did not match its private quarantine session." } }, 409);
@@ -220,7 +221,7 @@ export function createDeveloperListingMediaRoutes(dependencies: DeveloperListing
     if (!bucket) return unavailable(context);
     try {
       const session = await dependencies.media.getUploadSession({ developerId, appId, uploadId, actorCanonicalUserId: currentActor.canonicalUserId });
-      if (session.status === "uploading") await bucket.resumeMultipartUpload(session.objectKey, session.r2UploadId).abort();
+      if (session.status === "uploading") await bucket.resumeMultipartUpload(session.objectKey, session.r2UploadId).abort().catch(() => undefined);
       const data = await dependencies.media.abortUpload({ uploadId, developerId, actorCanonicalUserId: currentActor.canonicalUserId });
       return respond(context, { data });
     } catch (error) { const mapped = mappedError(error); return mapped ? respond(context, { error: { code: mapped.code, message: mapped.message } }, mapped.status) : respond(context, { error: { code: "UPLOAD_ABORT_FAILED", message: "The Listing media upload could not be aborted." } }, 503); }

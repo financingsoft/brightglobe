@@ -7,6 +7,8 @@ import type { DeveloperAppRouteDependencies } from "./developer-app-routes.js";
 import { createDeveloperAppRoutes } from "./developer-app-routes.js";
 import type { DeveloperArtifactRouteDependencies } from "./developer-artifact-routes.js";
 import { createDeveloperArtifactRoutes } from "./developer-artifact-routes.js";
+import type { DeveloperListingMediaRouteDependencies } from "./developer-listing-media-routes.js";
+import { createDeveloperListingMediaRoutes } from "./developer-listing-media-routes.js";
 
 export interface DeveloperRateLimitBinding {
   limit(input: { key: string }): Promise<{ success: boolean }>;

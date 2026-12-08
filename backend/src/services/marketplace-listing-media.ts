@@ -92,7 +92,8 @@ export async function createMarketplaceListingMediaUploadSession(db: Database, i
         eq(listingMediaUploadSessions.uploadedByCanonicalUserId, input.actorCanonicalUserId),
         eq(listingMediaUploadSessions.idempotencyKey, input.idempotencyKey))).limit(1);
     if (existing) {
-      if (existing.expectedSizeBytes !== input.expectedSizeBytes || existing.declaredMime !== input.declaredMime) {
+      if (existing.expectedSizeBytes !== input.expectedSizeBytes || existing.declaredMime !== input.declaredMime ||
+          !existing.objectKey.startsWith(appObjectPrefix(input.developerId, input.appId))) {
         throw new MarketplaceListingMediaError("CONFLICT", "The idempotency key was already used with different upload metadata.");
       }
       const uploadedParts = await tx.select({

@@ -11,6 +11,10 @@ import {
   createMarketplaceApp, getMarketplaceApp, listMarketplaceApps, listMarketplaceCategories, submitMarketplaceListing, updateMarketplaceAppDraft
 } from "./services/marketplace-apps.js";
 import { resolveDeveloperRequestIdentity } from "./marketplace/developer-identity.js";
+import {
+  abortMarketplaceListingMediaUpload, completeMarketplaceListingMediaUpload, createMarketplaceListingMediaUploadSession,
+  getMarketplaceListingMediaUploadSession, listMarketplaceListingMediaUploadSessions, recordMarketplaceListingMediaUploadPart
+} from "./services/marketplace-listing-media.js";
 import { createResendDeveloperInvitationDelivery } from "./marketplace/developer-invitation-email.js";
 import { createDeveloperPrivateApp, type DeveloperRateLimitBinding } from "./marketplace/developer-private-app.js";
 import type { ArtifactQuarantineBucket } from "./marketplace/developer-artifact-routes.js";
@@ -103,6 +107,20 @@ const worker = {
         appDependencies: {
           resolveIdentity: (incomingRequest) => resolveDeveloperRequestIdentity(db, auth, incomingRequest),
           apps: appTransactions, rateLimit
+        },
+        listingMediaDependencies: {
+          resolveIdentity: (incomingRequest) => resolveDeveloperRequestIdentity(db, auth, incomingRequest),
+          media: {
+            listUploadSessions: (input) => listMarketplaceListingMediaUploadSessions(db, input),
+            createUploadSession: (input) => createMarketplaceListingMediaUploadSession(db, input),
+            getUploadSession: (input) => getMarketplaceListingMediaUploadSession(db, input),
+            recordUploadPart: (input) => recordMarketplaceListingMediaUploadPart(db, input),
+            completeUpload: (input) => completeMarketplaceListingMediaUpload(db, input),
+            abortUpload: (input) => abortMarketplaceListingMediaUpload(db, input)
+          },
+          quarantineBucket: bindings.ARTIFACT_QUARANTINE,
+          quarantineBucketName: bindings.ARTIFACT_QUARANTINE_BUCKET_NAME,
+          rateLimit
         },
         artifactDependencies: {
           resolveIdentity: (incomingRequest) => resolveDeveloperRequestIdentity(db, auth, incomingRequest),

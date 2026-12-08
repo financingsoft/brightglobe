@@ -1,5 +1,6 @@
 import { Hono, type Context } from "hono";
 import { z } from "zod";
+import { canonicalLocalizedListingSchema, platformCompatibilitySchema, type CanonicalPlatformCompatibility } from "./canonical-listing-schema.js";
 import type { AppPlatform, AppLocalizationInput } from "../services/marketplace-apps.js";
 
 export interface DeveloperAppTransactionService {
@@ -8,7 +9,7 @@ export interface DeveloperAppTransactionService {
   getApp(input: { developerId: string; appId: string; actorCanonicalUserId: string }): Promise<unknown>;
   createApp(input: {
     developerId: string; actorCanonicalUserId: string; slug: string; appType: "app" | "game";
-    localizations: AppLocalizationInput[]; categoryIds?: string[]; platforms: AppPlatform[];
+    localizations: AppLocalizationInput[]; categoryIds?: string[]; platforms: AppPlatform[]; platformTargets?: CanonicalPlatformCompatibility[];
   }): Promise<unknown>;
   submitApp(input: { developerId: string; appId: string; actorCanonicalUserId: string; idempotencyKey: string }): Promise<unknown>;
   updateAppDraft(input: {
@@ -31,14 +32,18 @@ const localizationSchema = z.object({
   description: z.string().trim().min(1).max(20000),
   websiteUrl: z.string().url().max(2048).nullable().optional(),
   privacyPolicyUrl: z.string().url().max(2048).nullable().optional(),
-  supportUrl: z.string().url().max(2048).nullable().optional()
+  supportUrl: z.string().url().max(2048).nullable().optional(),
+  contentRating: canonicalLocalizedListingSchema.shape.contentRating.optional(),
+  privacyDisclosure: canonicalLocalizedListingSchema.shape.privacyDisclosure.optional(),
+  rightsConfirmed: z.boolean().optional()
 }).strict();
 const createSchema = z.object({
   slug: z.string().trim().min(3).max(140),
   appType: z.enum(["app", "game"]),
   localizations: z.array(localizationSchema).min(1).max(8),
   categoryIds: z.array(z.string().uuid()).max(3).optional(),
-  platforms: z.array(platformSchema).min(1).max(6)
+  platforms: z.array(platformSchema).min(1).max(6),
+  platformTargets: z.array(platformCompatibilitySchema).min(1).max(6).optional()
 }).strict();
 const updateSchema = z.object({
   slug: z.string().trim().min(3).max(140).optional(),

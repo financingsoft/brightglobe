@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   AnyPgColumn,
   bigint,
+  boolean,
   check,
   foreignKey,
   index,
@@ -153,6 +154,7 @@ export const appListingRevisions = marketplace.table("app_listing_revisions", {
   supportUrl: text("support_url"),
   contentRating: varchar("content_rating", { length: 32 }),
   privacyDisclosure: jsonb("privacy_disclosure").$type<Record<string, unknown>>().notNull().default({}),
+  rightsConfirmed: boolean("rights_confirmed").notNull().default(false),
   metadataChecksum: varchar("metadata_checksum", { length: 64 }).notNull(),
   status: varchar("status", { length: 20 }).notNull().default("draft"),
   submittedByCanonicalUserId: uuid("submitted_by_canonical_user_id").references(() => canonicalUsers.id, { onDelete: "restrict" }),
@@ -311,7 +313,8 @@ export const appListingPlatformTargets = marketplace.table("app_listing_platform
   minimumOsVersion: varchar("minimum_os_version", { length: 64 }),
   maximumOsVersion: varchar("maximum_os_version", { length: 64 }),
   availabilityStatus: varchar("availability_status", { length: 24 }).notNull().default("available"),
-  regionAllowlist: jsonb("region_allowlist").$type<string[] | null>()
+  regionAllowlist: jsonb("region_allowlist").$type<string[] | null>(),
+  deviceFamilies: jsonb("device_families").$type<string[]>().notNull().default([])
 }, (t) => [
   uniqueIndex("app_listing_platform_targets_revision_platform_arch_uidx").on(t.revisionId, t.platform, t.architecture),
   check("app_listing_platform_targets_platform_check", sql.raw("platform IN ('android','ios','web','windows','macos','linux')")),

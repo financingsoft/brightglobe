@@ -61,6 +61,7 @@ CREATE TABLE marketplace.app_listing_appeals (
   app_id uuid NOT NULL REFERENCES marketplace.apps(id) ON DELETE RESTRICT,
   developer_id uuid NOT NULL REFERENCES marketplace.developers(id) ON DELETE RESTRICT,
   appellant_canonical_user_id uuid NOT NULL REFERENCES public.canonical_users(id) ON DELETE RESTRICT,
+  idempotency_key varchar(128) NOT NULL,
   reason text NOT NULL,
   evidence jsonb NOT NULL DEFAULT '{}'::jsonb,
   status varchar(16) NOT NULL DEFAULT 'open',
@@ -72,13 +73,15 @@ CREATE TABLE marketplace.app_listing_appeals (
   updated_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT app_listing_appeals_status_check CHECK (status IN ('open','upheld','overturned','withdrawn')),
   CONSTRAINT app_listing_appeals_reason_check CHECK (length(btrim(reason)) BETWEEN 8 AND 5000),
+  CONSTRAINT app_listing_appeals_idempotency_check CHECK (length(btrim(idempotency_key)) BETWEEN 16 AND 128),
   CONSTRAINT app_listing_appeals_evidence_check CHECK (jsonb_typeof(evidence) = 'object'),
   CONSTRAINT app_listing_appeals_decision_check CHECK (
     (status IN ('open','withdrawn') AND decision_code IS NULL AND decision_note IS NULL AND decided_by_staff_principal_id IS NULL AND decided_at IS NULL)
     OR
-    (status IN ('upheld','overturned') AND decision_code IS NOT NULL AND length(btrim(decision_note)) BETWEEN 8 AND 10000 AND decided_by_staff_principal_id IS NOT NULL AND decided_at IS NOT NULL)
+    (status IN ('upheld','overturned') AND decision_code IS NOT NULL AND decision_note IS NOT NULL AND length(btrim(decision_note)) BETWEEN 8 AND 10000 AND decided_by_staff_principal_id IS NOT NULL AND decided_at IS NOT NULL)
   ),
-  CONSTRAINT app_listing_appeals_submission_uidx UNIQUE (submission_id)
+  CONSTRAINT app_listing_appeals_submission_uidx UNIQUE (submission_id),
+  CONSTRAINT app_listing_appeals_idempotency_uidx UNIQUE (submission_id, idempotency_key)
 );
 CREATE INDEX app_listing_appeals_status_created_idx ON marketplace.app_listing_appeals(status, created_at DESC);
 CREATE INDEX app_listing_appeals_developer_created_idx ON marketplace.app_listing_appeals(developer_id, created_at DESC);
@@ -153,11 +156,11 @@ CREATE TRIGGER app_listing_appeal_events_append_only
 -- appeal state after submission.
 GRANT SELECT (
   id, submission_id, app_id, developer_id, appellant_canonical_user_id,
-  status, decision_code, decision_note, decided_at, created_at, updated_at
+  idempotency_key, reason, evidence, status, decision_code, decision_note, decided_at, created_at, updated_at
 ) ON TABLE marketplace.app_listing_appeals TO brightglobe_play_developer_app;
 GRANT INSERT (
   id, submission_id, app_id, developer_id, appellant_canonical_user_id,
-  reason, evidence, status, created_at, updated_at
+  idempotency_key, reason, evidence, status, created_at, updated_at
 ) ON TABLE marketplace.app_listing_appeals TO brightglobe_play_developer_app;
 GRANT INSERT (
   id, appeal_id, actor_type, actor_canonical_user_id, event_type,

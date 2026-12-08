@@ -316,7 +316,7 @@ export async function claimMarketplaceListingReport(
       .limit(1).for("update");
     if (!report) throw new MarketplaceReportError("NOT_FOUND", "The report was not found.");
     const replay = await replayStaffEvent(tx, report.id, input.staffPrincipalId, idempotencyKey, "assigned", "report.claimed", "Report claimed for independent review.");
-    if (replay) return { reportId: report.id, status: "in_review" as const, assignedToStaffPrincipalId: input.staffPrincipalId, replayed: true };
+    if (replay) return { reportId: report.id, status: report.status, assignedToStaffPrincipalId: report.assignedToStaffPrincipalId ?? input.staffPrincipalId, replayed: true };
     if (report.status !== "open") throw new MarketplaceReportError("ALREADY_ASSIGNED", "The report is no longer available to claim.");
     await tx.update(appListingReports).set({
       status: "in_review",

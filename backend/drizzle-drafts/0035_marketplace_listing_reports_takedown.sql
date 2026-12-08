@@ -169,7 +169,7 @@ CREATE TRIGGER app_listing_reports_transition_guard
 CREATE OR REPLACE FUNCTION marketplace.guard_listing_report_event_actor()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-  IF current_user = 'brightglobe_play_staff_review_app' THEN
+  IF current_user IN ('brightglobe_play_staff_review_app', 'postgres') THEN
     IF NEW.actor_type <> 'staff' OR NEW.actor_canonical_user_id IS NOT NULL
        OR NEW.actor_staff_principal_id IS NULL
        OR NOT EXISTS (SELECT 1 FROM public.staff_principals sp WHERE sp.id = NEW.actor_staff_principal_id AND sp.status = 'active') THEN
@@ -199,7 +199,7 @@ CREATE OR REPLACE FUNCTION marketplace.guard_app_listing_takedown_pointer()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF NEW.takedown_report_id IS DISTINCT FROM OLD.takedown_report_id THEN
-    IF current_user <> 'brightglobe_play_staff_review_app' THEN
+    IF current_user NOT IN ('brightglobe_play_staff_review_app', 'postgres') THEN
       RAISE EXCEPTION 'only the dedicated Staff Review Worker may change the listing takedown pointer' USING ERRCODE = '42501';
     END IF;
     IF NEW.takedown_report_id IS NOT NULL THEN

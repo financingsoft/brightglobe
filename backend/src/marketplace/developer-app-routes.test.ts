@@ -75,7 +75,7 @@ test("valid app draft creation passes the server-resolved canonical identity", a
   const response = await app.request("/developers/" + developerId + "/apps", {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      slug: "sample-game", appType: "game", platforms: ["android", "ios"],
+      slug: "sample-game", appType: "game", platforms: ["android", "ios"], platformTargets: [{ platform: "android", architecture: "arm64", minimumOsVersion: "10", maximumOsVersion: null, deviceFamilies: ["phone"], availabilityStatus: "available", regionAllowlist: [] }, { platform: "ios", architecture: "arm64", minimumOsVersion: "15", maximumOsVersion: null, deviceFamilies: ["phone"], availabilityStatus: "available", regionAllowlist: [] }],
       localizations: [
         { locale: "en", name: "Sample Game", description: "English description." },
         { locale: "zh-CN", name: "示例游戏", description: "简体中文介绍。" }

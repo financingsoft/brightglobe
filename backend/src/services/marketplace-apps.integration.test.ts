@@ -52,6 +52,7 @@ test("Marketplace app draft transactions enforce tenant access, localization and
       () => createMarketplaceApp(db, {
         developerId: organization.id, actorCanonicalUserId: ownerId,
         slug: created.slug, appType: "app", platforms: ["web"],
+        platformTargets: [{ platform: "web", architecture: "universal", minimumOsVersion: null, maximumOsVersion: null, deviceFamilies: ["desktop"], availabilityStatus: "available", regionAllowlist: [] }],
         localizations: [{ locale: "en", name: "Duplicate", description: "Duplicate slug should fail." }]
       }),
       (error: unknown) => error instanceof MarketplaceAppError && error.code === "CONFLICT"

@@ -16,6 +16,9 @@ import {
   developers
 } from "../db/marketplace-schema.js";
 import { createUuidV7 } from "../identity/ids.js";
+import { platformCompatibilitySchema, type CanonicalPlatformCompatibility } from "../marketplace/canonical-listing-schema.js";
+import { evaluateListingReadiness } from "../marketplace/listing-readiness.js";
+import { validatePlatformCompatibility } from "../marketplace/platform-compatibility-validation.js";
 
 export type MarketplaceAppRole = "owner" | "admin" | "release_manager" | "analyst" | "support_readonly";
 export type AppPlatform = "android" | "ios" | "web" | "windows" | "macos" | "linux";
@@ -135,6 +138,9 @@ export interface AppLocalizationInput {
   websiteUrl?: string | null;
   privacyPolicyUrl?: string | null;
   supportUrl?: string | null;
+  contentRating?: string;
+  privacyDisclosure?: Record<string, unknown>;
+  rightsConfirmed?: boolean;
 }
 
 export interface CreateMarketplaceAppInput {
@@ -145,6 +151,7 @@ export interface CreateMarketplaceAppInput {
   localizations: AppLocalizationInput[];
   categoryIds?: string[];
   platforms: AppPlatform[];
+  platformTargets: CanonicalPlatformCompatibility[];
   now?: Date;
 }
 
@@ -160,7 +167,10 @@ function normalizeLocalization(input: AppLocalizationInput) {
     locale, name, tagline, description,
     websiteUrl: httpsUrl(input.websiteUrl, "Website URL"),
     privacyPolicyUrl: httpsUrl(input.privacyPolicyUrl, "Privacy policy URL"),
-    supportUrl: httpsUrl(input.supportUrl, "Support URL")
+    supportUrl: httpsUrl(input.supportUrl, "Support URL"),
+    ...(input.contentRating !== undefined ? { contentRating: input.contentRating } : {}),
+    ...(input.privacyDisclosure !== undefined ? { privacyDisclosure: input.privacyDisclosure } : {}),
+    ...(input.rightsConfirmed !== undefined ? { rightsConfirmed: input.rightsConfirmed } : {})
   };
 }
 
@@ -181,6 +191,15 @@ export async function createMarketplaceApp(db: Database, input: CreateMarketplac
   if (new Set(localizations.map((item) => item.locale)).size !== localizations.length) invalid("Each locale may appear only once.");
   const platforms = [...input.platforms];
   validatePlatforms(platforms);
+  if (!input.platformTargets.length || input.platformTargets.length > 6) invalid("Provide one to six complete platform compatibility targets.");
+  const platformTargets = input.platformTargets.map((target) => {
+    const parsed = platformCompatibilitySchema.safeParse(target);
+    if (!parsed.success) invalid("One or more platform compatibility targets are invalid.");
+    const issues = validatePlatformCompatibility(parsed.data);
+    if (issues.length) invalid("Platform compatibility is invalid: " + issues.map((issue) => issue.code).join(", "));
+    return parsed.data;
+  });
+  if (new Set(platformTargets.map((target) => target.platform)).size !== platformTargets.length || platforms.length !== platformTargets.length || platforms.some((platform) => !platformTargets.some((target) => target.platform === platform))) invalid("Platform targets must match selected platforms exactly, without duplicates.");
   const categoryIds = input.categoryIds ?? [];
   validateCategories(categoryIds);
   const appId = createUuidV7(now.getTime());
@@ -208,16 +227,19 @@ export async function createMarketplaceApp(db: Database, input: CreateMarketplac
         id: revisionId, appId, revisionNumber: 1, contentLocale: item.locale,
         name: item.name, tagline: item.tagline, description: item.description,
         websiteUrl: item.websiteUrl, privacyPolicyUrl: item.privacyPolicyUrl,
-        supportUrl: item.supportUrl, privacyDisclosure: {},
+        supportUrl: item.supportUrl, contentRating: item.contentRating ?? null,
+        privacyDisclosure: item.privacyDisclosure ?? {}, rightsConfirmed: item.rightsConfirmed ?? false,
         metadataChecksum: await checksum(metadata), status: "draft",
         createdAt: now, updatedAt: now
       });
       if (categoryIds.length) {
         await tx.insert(appListingRevisionCategories).values(categoryIds.map((categoryId) => ({ revisionId, categoryId })));
       }
-      await tx.insert(appListingPlatformTargets).values(platforms.map((platform) => ({
-        id: createUuidV7(now.getTime()), revisionId, platform,
-        architecture: "universal", availabilityStatus: "available"
+      await tx.insert(appListingPlatformTargets).values(platformTargets.map((target) => ({
+        id: createUuidV7(now.getTime()), revisionId, platform: target.platform,
+        architecture: target.architecture, minimumOsVersion: target.minimumOsVersion,
+        maximumOsVersion: target.maximumOsVersion ?? null, availabilityStatus: target.availabilityStatus,
+        regionAllowlist: target.regionAllowlist, deviceFamilies: target.deviceFamilies
       })));
     }
 
@@ -308,7 +330,8 @@ export async function submitMarketplaceListing(db: Database, input: {
         minimumOsVersion: appListingPlatformTargets.minimumOsVersion,
         maximumOsVersion: appListingPlatformTargets.maximumOsVersion,
         availabilityStatus: appListingPlatformTargets.availabilityStatus,
-        regionAllowlist: appListingPlatformTargets.regionAllowlist
+        regionAllowlist: appListingPlatformTargets.regionAllowlist,
+        deviceFamilies: appListingPlatformTargets.deviceFamilies
       }).from(appListingPlatformTargets).where(inArray(appListingPlatformTargets.revisionId, revisionIds)),
       tx.select({
         revisionId: appListingRevisionMedia.revisionId,
@@ -318,6 +341,25 @@ export async function submitMarketplaceListing(db: Database, input: {
         sortOrder: appListingRevisionMedia.sortOrder
       }).from(appListingRevisionMedia).where(inArray(appListingRevisionMedia.revisionId, revisionIds))
     ]);
+    for (const revision of revisions) {
+      const targets = platformRows.filter((row) => row.revisionId === revision.id).map((row) => ({
+        platform: row.platform, architecture: row.architecture, minimumOsVersion: row.minimumOsVersion,
+        maximumOsVersion: row.maximumOsVersion, deviceFamilies: row.deviceFamilies ?? [],
+        availabilityStatus: row.availabilityStatus, regionAllowlist: row.regionAllowlist ?? []
+      }));
+      const listing = {
+        locale: revision.contentLocale, name: revision.name, description: revision.description,
+        tagline: revision.tagline, websiteUrl: revision.websiteUrl, privacyPolicyUrl: revision.privacyPolicyUrl,
+        supportUrl: revision.supportUrl, contentRating: revision.contentRating,
+        privacyDisclosure: revision.privacyDisclosure, rightsConfirmed: revision.rightsConfirmed
+      };
+      const blockers = evaluateListingReadiness({
+        listing, platformTargets: targets, requiredMediaSlots: [], satisfiedMediaSlots: [],
+        rightsEvidencePresent: revision.rightsConfirmed, cleanScanEvidenceForAllRequiredMedia: true
+      });
+      if (blockers.length) throw new MarketplaceAppError("INVALID_INPUT", "Listing readiness failed: " + blockers.map((item) => item.code + " (" + item.path + ")").join(", "));
+    }
+
     const snapshotRevisions = revisions.map((revision) => {
       const platforms = platformRows.filter((row) => row.revisionId === revision.id)
         .map((row) => ({
@@ -326,7 +368,8 @@ export async function submitMarketplaceListing(db: Database, input: {
           minimumOsVersion: row.minimumOsVersion,
           maximumOsVersion: row.maximumOsVersion,
           availabilityStatus: row.availabilityStatus,
-          regionAllowlist: row.regionAllowlist
+          regionAllowlist: row.regionAllowlist,
+          deviceFamilies: row.deviceFamilies
         }))
         .sort((a, b) => a.platform.localeCompare(b.platform) || a.architecture.localeCompare(b.architecture));
       if (platforms.length === 0) {
@@ -354,6 +397,7 @@ export async function submitMarketplaceListing(db: Database, input: {
         supportUrl: revision.supportUrl,
         contentRating: revision.contentRating,
         privacyDisclosure: revision.privacyDisclosure,
+        rightsConfirmed: revision.rightsConfirmed,
         metadataChecksum: revision.metadataChecksum,
         categories: categoriesForRevision,
         platforms,
@@ -515,7 +559,8 @@ export async function getMarketplaceApp(db: Database, input: { developerId: stri
     id: revision.id, revisionNumber: revision.revisionNumber, locale: revision.contentLocale,
     name: revision.name, tagline: revision.tagline, description: revision.description,
     websiteUrl: revision.websiteUrl, privacyPolicyUrl: revision.privacyPolicyUrl,
-    supportUrl: revision.supportUrl, status: revision.status,
+    supportUrl: revision.supportUrl, contentRating: revision.contentRating,
+    privacyDisclosure: revision.privacyDisclosure, rightsConfirmed: revision.rightsConfirmed, status: revision.status,
     categories: categoryRows.filter((row) => row.revisionId === revision.id).map(({ id, slug }) => ({ id, slug })),
     platforms: platformRows.filter((row) => row.revisionId === revision.id).map((row) => row.platform)
   }));
@@ -577,7 +622,11 @@ export async function updateMarketplaceAppDraft(db: Database, input: {
     await tx.update(appListingRevisions).set({
       name: listing.name, tagline: listing.tagline, description: listing.description,
       websiteUrl: listing.websiteUrl, privacyPolicyUrl: listing.privacyPolicyUrl,
-      supportUrl: listing.supportUrl, metadataChecksum: await checksum(metadata), updatedAt: now
+      supportUrl: listing.supportUrl,
+      ...(listing.contentRating !== undefined ? { contentRating: listing.contentRating } : {}),
+      ...(listing.privacyDisclosure !== undefined ? { privacyDisclosure: listing.privacyDisclosure } : {}),
+      ...(listing.rightsConfirmed !== undefined ? { rightsConfirmed: listing.rightsConfirmed } : {}),
+      metadataChecksum: await checksum(metadata), updatedAt: now
     }).where(eq(appListingRevisions.id, revision.id));
 
     if (categoryIds) {

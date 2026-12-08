@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import {
   appListingReportEvents,
@@ -120,7 +120,7 @@ export async function submitMarketplaceListingReport(
     idempotencyKey: string;
     now?: Date;
   }
-): Promise<{ reportId: string; status: "open"; replayed: boolean }> {
+): Promise<{ reportId: string; status: string; replayed: boolean }> {
   const now = input.now ?? new Date();
   if (!isUuidV7(input.appId) || !isUuidV7(input.reporterCanonicalUserId) ||
       (input.revisionId !== undefined && input.revisionId !== null && !isUuidV7(input.revisionId)) ||
@@ -160,7 +160,7 @@ export async function submitMarketplaceListingReport(
         stableJson(existing.evidence) === stableJson(evidence) &&
         stableJson(existing.copyrightNotice) === stableJson(copyrightNotice);
       if (!same) throw new MarketplaceReportError("IDEMPOTENCY_CONFLICT", "This idempotency key was already used for a different report.");
-      return { reportId: existing.id, status: "open", replayed: true };
+      return { reportId: existing.id, status: existing.status, replayed: true };
     }
 
     const [app] = await tx.select({ id: apps.id, status: apps.status })

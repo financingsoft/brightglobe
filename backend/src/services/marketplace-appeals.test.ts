@@ -65,7 +65,7 @@ test("appeal decision requires a fresh idempotency key and independent outcome",
       appealId: createUuidV7(),
       staffPrincipalId: createUuidV7(),
       idempotencyKey: "appeal-decision-0001",
-      outcome: "invalid" as "upheld",
+      outcome: "invalid" as unknown as "upheld",
       reasonCode: "appeal.reopened",
       note: "The original rejection did not address the submitted evidence."
     }),

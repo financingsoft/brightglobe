@@ -24,7 +24,7 @@ ALTER TABLE marketplace.app_listing_revisions
 -- Permit only the staff reviewer identity field to change alongside the
 -- existing review lifecycle metadata; submitted content remains immutable.
 CREATE OR REPLACE FUNCTION marketplace.guard_listing_revision_immutable()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF TG_OP = 'DELETE' THEN
     IF OLD.status <> 'draft' THEN
@@ -40,7 +40,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$$;
 
 -- Replace the legacy canonical-user reviewer guard. A staff principal is the
 -- authoritative reviewer identity; never overload a canonical end-user ID.
@@ -203,7 +203,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$$;
 CREATE TRIGGER app_listing_appeal_events_actor_guard
   BEFORE INSERT ON marketplace.app_listing_appeal_events
   FOR EACH ROW EXECUTE FUNCTION marketplace.guard_listing_appeal_event_actor();

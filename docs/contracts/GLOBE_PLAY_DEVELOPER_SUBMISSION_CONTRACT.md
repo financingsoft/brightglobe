@@ -37,7 +37,10 @@ The snapshot includes:
 - revision ID, revision number, locale, name, tagline, description, website/privacy/support URLs, content rating, privacy disclosure and existing metadata checksum;
 - category IDs;
 - platform, architecture, OS compatibility, availability and region allowlist;
-- media type, immutable object-version ID, alt text and sort order.
+- media type, immutable object-version ID, alt text and sort order;
+- for every attached media object, the latest current clean scan-evidence ID, scanner principal/version, policy version, detected MIME, exact object SHA-256, evidence SHA-256, scan timestamp and evidence expiry.
+
+At submission time, the service re-reads each attached object and its latest scan receipt in the same transaction. It rejects non-clean object state, missing/stale/expired evidence, digest or MIME mismatch, future scan timestamps, and cross-publisher object references. The immutable submission snapshot includes the validated evidence identity and digests; upload-time evidence alone is not sufficient.
 
 The snapshot records references to media object versions; it does not copy or expose private media bytes. Artifact files and release versions remain separate aggregates.
 

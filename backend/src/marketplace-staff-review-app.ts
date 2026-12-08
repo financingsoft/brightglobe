@@ -436,7 +436,8 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
       try {
         const result = await claimMarketplaceListingReport(options.db, {
           reportId: context.req.param("reportId"),
-          staffPrincipalId: context.get("staffAuth").staffPrincipalId
+          staffPrincipalId: context.get("staffAuth").staffPrincipalId,
+          idempotencyKey: context.req.header("Idempotency-Key") ?? ""
         });
         return privateJson({ data: result }, 201);
       } catch (error) {

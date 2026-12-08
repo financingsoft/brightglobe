@@ -8,7 +8,10 @@ GRANT USAGE ON SCHEMA public, marketplace TO brightglobe_play_staff_review_app;
 
 -- Better Auth session verification and TOTP step-up. The role cannot read account
 -- credentials, password hashes, email verification tokens, or mutate sessions.
-GRANT SELECT ON TABLE public."user", public."session" TO brightglobe_play_staff_review_app;
+GRANT SELECT (id, name, email, email_verified, image, created_at, updated_at, two_factor_enabled)
+  ON TABLE public."user" TO brightglobe_play_staff_review_app;
+GRANT SELECT (id, expires_at, token, created_at, updated_at, ip_address, user_agent, user_id)
+  ON TABLE public."session" TO brightglobe_play_staff_review_app;
 GRANT UPDATE (updated_at) ON TABLE public."session" TO brightglobe_play_staff_review_app;
 GRANT SELECT ON TABLE public.two_factor TO brightglobe_play_staff_review_app;
 GRANT UPDATE (backup_codes, failed_verification_count, locked_until)

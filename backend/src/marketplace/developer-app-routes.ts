@@ -14,7 +14,7 @@ export interface DeveloperAppTransactionService {
   submitApp(input: { developerId: string; appId: string; actorCanonicalUserId: string; idempotencyKey: string }): Promise<unknown>;
   updateAppDraft(input: {
     developerId: string; appId: string; actorCanonicalUserId: string; locale: string;
-    listing: Omit<AppLocalizationInput, "locale">; categoryIds?: string[]; platforms?: AppPlatform[]; slug?: string;
+    listing: Omit<AppLocalizationInput, "locale">; categoryIds?: string[]; platforms?: AppPlatform[]; platformTargets?: CanonicalPlatformCompatibility[]; slug?: string;
   }): Promise<unknown>;
 }
 
@@ -53,8 +53,12 @@ const updateSchema = z.object({
   websiteUrl: z.string().url().max(2048).nullable().optional(),
   privacyPolicyUrl: z.string().url().max(2048).nullable().optional(),
   supportUrl: z.string().url().max(2048).nullable().optional(),
+  contentRating: canonicalLocalizedListingSchema.shape.contentRating.optional(),
+  privacyDisclosure: canonicalLocalizedListingSchema.shape.privacyDisclosure.optional(),
+  rightsConfirmed: z.boolean().optional(),
   categoryIds: z.array(z.string().uuid()).max(3).optional(),
-  platforms: z.array(platformSchema).min(1).max(6).optional()
+  platforms: z.array(platformSchema).min(1).max(6).optional(),
+  platformTargets: z.array(platformCompatibilitySchema).min(1).max(6).optional()
 }).strict();
 const uuid = z.string().uuid();
 
@@ -213,11 +217,12 @@ export function createDeveloperAppRoutes(dependencies: DeveloperAppRouteDependen
     const parsed = updateSchema.safeParse(await context.req.json().catch(() => null));
     if (!parsed.success) return respond(context, { error: { code: "INVALID_INPUT", message: "Localized app details are invalid." } }, 400);
     try {
-      const { slug, categoryIds, platforms, ...listing } = parsed.data;
+      const { slug, categoryIds, platforms, platformTargets, ...listing } = parsed.data;
       const data = await dependencies.apps.updateAppDraft({
         developerId, appId, actorCanonicalUserId: actor.canonicalUserId,
         locale, listing, ...(slug ? { slug } : {}),
-        ...(categoryIds ? { categoryIds } : {}), ...(platforms ? { platforms: platforms as AppPlatform[] } : {})
+        ...(categoryIds ? { categoryIds } : {}), ...(platforms ? { platforms: platforms as AppPlatform[] } : {}),
+        ...(platformTargets ? { platformTargets } : {})
       });
       return respond(context, { data });
     } catch (error) {

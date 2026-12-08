@@ -288,6 +288,22 @@ async function replayStaffEvent(tx: Parameters<Parameters<Database["transaction"
   return event;
 }
 
+async function requireReportFinding(
+  tx: Parameters<Parameters<Database["transaction"]>[0]>[0],
+  reportId: string,
+  reviewerStaffPrincipalId: string
+) {
+  const [finding] = await tx.select({ id: appListingReportEvents.id }).from(appListingReportEvents)
+    .where(and(
+      eq(appListingReportEvents.reportId, reportId),
+      eq(appListingReportEvents.actorStaffPrincipalId, reviewerStaffPrincipalId),
+      eq(appListingReportEvents.eventType, "finding")
+    )).limit(1);
+  if (!finding) {
+    throw new MarketplaceReportError("INVALID_STATE", "The assigned reviewer must record at least one finding before a report can be resolved.");
+  }
+}
+
 async function appendStaffAudit(tx: Parameters<Parameters<Database["transaction"]>[0]>[0], input: {
   staffPrincipalId: string; action: string; reportId: string; appId: string; reason: string; now: Date;
 }) {
@@ -386,6 +402,7 @@ export async function dismissMarketplaceListingReport(
     if (report.status !== "in_review" || report.assignedToStaffPrincipalId !== input.staffPrincipalId) {
       throw new MarketplaceReportError("NOT_ASSIGNED", "Only the assigned reviewer may dismiss this report.");
     }
+    await requireReportFinding(tx, report.id, input.staffPrincipalId);
     await tx.update(appListingReports).set({
       status: "dismissed", decisionCode: decision.reasonCode, decisionNote: decision.note,
       resolvedByStaffPrincipalId: input.staffPrincipalId, resolvedAt: now, updatedAt: now
@@ -420,6 +437,7 @@ export async function executeMarketplaceListingTakedown(
     if (!report.assignedToStaffPrincipalId || report.assignedToStaffPrincipalId === input.staffPrincipalId) {
       throw new MarketplaceReportError("FOUR_EYES_REQUIRED", "The takedown approver must differ from the assigned report reviewer.");
     }
+    await requireReportFinding(tx, report.id, report.assignedToStaffPrincipalId);
     const [app] = await tx.select().from(apps).where(eq(apps.id, report.appId)).limit(1).for("update");
     if (!app || app.status !== "published" || app.takedownReportId !== null) {
       throw new MarketplaceReportError("INVALID_STATE", "The app is not in a state that permits this takedown.");

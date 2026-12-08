@@ -416,6 +416,8 @@ export async function requestListingChanges(
         reviewedByCanonicalUserId: null,
         reviewedByStaffPrincipalId: input.staffPrincipalId,
         reviewedAt: now,
+        decisionCode: reasonCode,
+        decisionNote: note,
         updatedAt: now
       })
       .where(eq(appListingSubmissions.id, submission.id));

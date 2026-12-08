@@ -706,7 +706,8 @@ export const appListingReviewAssignments = marketplace.table("app_listing_review
   index("app_listing_review_assignments_reviewer_status_idx").on(t.reviewerStaffPrincipalId, t.status, t.assignedAt),
   check("app_listing_review_assignments_status_check", sql.raw("status IN ('active','completed','cancelled')")),
   check("app_listing_review_assignments_completion_check", sql.raw("(status = 'active' AND completed_at IS NULL) OR (status <> 'active' AND completed_at IS NOT NULL)")),
-  check("app_listing_review_assignments_reason_check", sql.raw("length(btrim(reason)) BETWEEN 8 AND 1000"))
+  check("app_listing_review_assignments_reason_check", sql.raw("length(btrim(reason)) BETWEEN 8 AND 1000")),
+  check("app_listing_review_assignments_self_claim_check", sql.raw("reviewer_staff_principal_id = assigned_by_staff_principal_id"))
 ]);
 
 export const appListingReviewEvents = marketplace.table("app_listing_review_events", {

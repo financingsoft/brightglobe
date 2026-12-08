@@ -691,6 +691,76 @@
       "invalidationTags": [],
       "notes": "TOTP step-up protected independent listing approval or rejection; requires a distinct approver from the assigned reviewer and does not authorize release or distribution.",
       "implementationStatus": "implemented"
+    },
+    {
+      "id": "developer-listing-appeal-create-api",
+      "pattern": "/api/v1/play/developers/{developerId}/apps/{appId}/submissions/{submissionId}/appeal",
+      "surface": "marketplace-api",
+      "access": "authenticated",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "notes": "Active developer owner/admin may appeal a rejected immutable listing submission once; request is idempotent and evidence remains private.",
+      "implementationStatus": "implemented-module"
+    },
+    {
+      "id": "developer-listing-appeal-status-api",
+      "pattern": "/api/v1/play/developers/{developerId}/apps/{appId}/submissions/{submissionId}/appeal",
+      "surface": "marketplace-api",
+      "access": "authenticated",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "notes": "Tenant-scoped developer appeal status and decision response; staff findings and internal event evidence are never exposed.",
+      "implementationStatus": "implemented-module"
+    },
+    {
+      "id": "staff-play-appeal-queue-api",
+      "pattern": "/api/v1/staff/play/appeals",
+      "surface": "staff-review-api",
+      "access": "privileged",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "notes": "Dedicated Staff Review Worker lists open appeals with private developer evidence under listing read permission.",
+      "implementationStatus": "implemented"
+    },
+    {
+      "id": "staff-play-appeal-detail-api",
+      "pattern": "/api/v1/staff/play/appeals/{appealId}",
+      "surface": "staff-review-api",
+      "access": "privileged",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "notes": "Staff-only appeal details and append-only appeal event history; developer-facing status does not include internal staff notes.",
+      "implementationStatus": "implemented"
+    },
+    {
+      "id": "staff-play-appeal-decision-api",
+      "pattern": "/api/v1/staff/play/appeals/{appealId}/decision",
+      "surface": "staff-review-api",
+      "access": "privileged",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "notes": "TOTP step-up protected appeal decision; reviewer must differ from every original listing finding author and decision-maker. Overturned appeals create fresh drafts without altering submitted snapshots.",
+      "implementationStatus": "implemented"
     }
   ]
 }

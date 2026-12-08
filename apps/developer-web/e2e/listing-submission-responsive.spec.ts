@@ -132,15 +132,15 @@ for (const viewport of [
         return;
       }
       if (path === "/developers/" + developerId + "/categories" && method === "GET") {
-        await route.fulfill({ json: { data: [] } });
+        await fulfillJson(route, { data: [] });
         return;
       }
       if (path === "/developers/" + developerId + "/apps/" + appId + "/listing-media-uploads" && method === "GET") {
-        await route.fulfill({ json: { data: [] } });
+        await fulfillJson(route, { data: [] });
         return;
       }
       if (path === "/developers/" + developerId + "/apps/" + appId + "/revisions/" + revisionId + "/media" && method === "GET") {
-        await route.fulfill({ json: { data: [] } });
+        await fulfillJson(route, { data: [] });
         return;
       }
       if (path === "/developers/" + developerId + "/apps/" + appId + "/localizations/en" && method === "PATCH") {

@@ -17,7 +17,7 @@ import {
   uuid,
   varchar
 } from "drizzle-orm/pg-core";
-import { canonicalUsers } from "./schema.js";
+import { canonicalUsers, staffPrincipals } from "./schema.js";
 
 /**
  * Globe Play transactional source-of-truth schema.
@@ -695,8 +695,8 @@ export const appListingSubmissions = marketplace.table("app_listing_submissions"
 export const appListingReviewAssignments = marketplace.table("app_listing_review_assignments", {
   id: uuid("id").primaryKey(),
   submissionId: uuid("submission_id").notNull().references(() => appListingSubmissions.id, { onDelete: "restrict" }),
-  reviewerStaffPrincipalId: uuid("reviewer_staff_principal_id").notNull(),
-  assignedByStaffPrincipalId: uuid("assigned_by_staff_principal_id").notNull(),
+  reviewerStaffPrincipalId: uuid("reviewer_staff_principal_id").notNull().references(() => staffPrincipals.id, { onDelete: "restrict" }),
+  assignedByStaffPrincipalId: uuid("assigned_by_staff_principal_id").notNull().references(() => staffPrincipals.id, { onDelete: "restrict" }),
   status: varchar("status", { length: 16 }).notNull().default("active"),
   assignedAt: timestamp("assigned_at", { withTimezone: true }).notNull().defaultNow(),
   completedAt: timestamp("completed_at", { withTimezone: true }),
@@ -712,7 +712,7 @@ export const appListingReviewAssignments = marketplace.table("app_listing_review
 export const appListingReviewEvents = marketplace.table("app_listing_review_events", {
   id: uuid("id").primaryKey(),
   submissionId: uuid("submission_id").notNull().references(() => appListingSubmissions.id, { onDelete: "restrict" }),
-  actorStaffPrincipalId: uuid("actor_staff_principal_id").notNull(),
+  actorStaffPrincipalId: uuid("actor_staff_principal_id").notNull().references(() => staffPrincipals.id, { onDelete: "restrict" }),
   eventType: varchar("event_type", { length: 32 }).notNull(),
   reasonCode: varchar("reason_code", { length: 48 }),
   note: text("note"),

@@ -266,11 +266,10 @@ async function replayStaffEvent(tx: Parameters<Parameters<Database["transaction"
   const [event] = await tx.select().from(appListingReportEvents).where(and(
     eq(appListingReportEvents.reportId, reportId),
     eq(appListingReportEvents.actorStaffPrincipalId, staffPrincipalId),
-    eq(appListingReportEvents.idempotencyKey, idempotencyKey),
-    eq(appListingReportEvents.eventType, eventType)
+    eq(appListingReportEvents.idempotencyKey, idempotencyKey)
   )).limit(1);
   if (!event) return null;
-  if (event.reasonCode !== reasonCode || event.note !== note) {
+  if (event.eventType !== eventType || event.reasonCode !== reasonCode || event.note !== note) {
     throw new MarketplaceReportError("IDEMPOTENCY_CONFLICT", "This idempotency key was already used for a different report action.");
   }
   return event;

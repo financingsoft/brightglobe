@@ -13,6 +13,8 @@ const expectedTables = [
   "appListingSubmissions",
   "appListingReviewAssignments",
   "appListingReviewEvents",
+  "appListingAppeals",
+  "appListingAppealEvents",
   "appListingSubmissionRevisions",
   "appListingRevisionCategories",
   "appListingRevisionMedia",

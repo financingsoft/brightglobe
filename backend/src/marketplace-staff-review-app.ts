@@ -1,0 +1,200 @@
+import { desc, eq, inArray, sql } from "drizzle-orm";
+import { Hono } from "hono";
+import { cors } from "hono/cors";
+import type { BetterAuthInstance } from "./auth.js";
+import { createRequireStaffPermission, type StaffAuthVariables } from "./middleware/require-staff-permission.js";
+import type { Database } from "./db/client.js";
+import { appListingReviewEvents, appListingSubmissions, apps } from "./db/marketplace-schema.js";
+import { createStaffStepUpRoutes } from "./routes/staff-step-up.js";
+import { isUuidV7 } from "./identity/ids.js";
+import { claimListingReview, ListingReviewAssignmentError } from "./marketplace-listing-review-service.js";
+
+export interface StaffReviewRateLimitBinding {
+  limit(input: { key: string }): Promise<{ success: boolean }>;
+}
+
+interface StaffReviewAppOptions {
+  db: Database;
+  auth: BetterAuthInstance;
+  allowedOrigins: string[];
+  rateLimiter: StaffReviewRateLimitBinding;
+}
+
+function privateJson(data: unknown, status = 200) {
+  return Response.json(data, {
+    status,
+    headers: {
+      "Cache-Control": "private, no-store, max-age=0",
+      "Pragma": "no-cache",
+      "Vary": "Origin, Cookie, Authorization"
+    }
+  });
+}
+
+/** Dedicated privileged review surface. Never mount this app on the developer Worker. */
+export function createStaffReviewApp(options: StaffReviewAppOptions) {
+  const app = new Hono();
+  const origins = new Set(options.allowedOrigins);
+
+  app.use("*", async (context, next) => {
+    context.header("Cache-Control", "private, no-store, max-age=0");
+    context.header("Pragma", "no-cache");
+    context.header("Vary", "Origin, Cookie, Authorization");
+    await next();
+  });
+
+  app.use("*", cors({
+    origin: (origin) => origin && origins.has(origin) ? origin : "",
+    allowHeaders: ["Content-Type", "Authorization", "X-Requested-With", "X-BG-Staff-Step-Up"],
+    allowMethods: ["GET", "POST", "OPTIONS"],
+    credentials: true,
+    maxAge: 300
+  }));
+
+  app.use("*", async (context, next) => {
+    if (context.req.path === "/health/live") {
+      await next();
+      return;
+    }
+    const method = context.req.method.toUpperCase();
+    const origin = context.req.header("Origin");
+    if (method !== "GET" && (!origin || !origins.has(origin))) {
+      return privateJson({ error: { code: "ORIGIN_NOT_ALLOWED", message: "The request origin is not allowed." } }, 403);
+    }
+    if (origin && !origins.has(origin)) {
+      return privateJson({ error: { code: "ORIGIN_NOT_ALLOWED", message: "The request origin is not allowed." } }, 403);
+    }
+    const ip = context.req.header("CF-Connecting-IP") ?? "unknown";
+    try {
+      const result = await options.rateLimiter.limit({ key: "ip:" + ip + ":staff-review" });
+      if (!result.success) {
+        return privateJson({ error: { code: "RATE_LIMITED", message: "Too many staff review requests." } }, 429);
+      }
+    } catch {
+      return privateJson({ error: { code: "RATE_LIMIT_UNAVAILABLE", message: "The staff review service is temporarily unavailable." } }, 503);
+    }
+    await next();
+  });
+
+  app.get("/health/live", (context) => context.json({ status: "ok", service: "globe-play-staff-review" }));
+  app.get("/health/ready", async () => {
+    try {
+      await options.db.execute(sql`select 1`);
+      return privateJson({ status: "ready", database: "reachable" });
+    } catch {
+      return privateJson({ status: "not_ready", database: "unavailable" }, 503);
+    }
+  });
+
+  const listingRoutes = new Hono<{ Variables: StaffAuthVariables }>();
+  listingRoutes.use("*", createRequireStaffPermission(options.db, options.auth, "globe.play.listing.read"));
+
+  listingRoutes.get("/submissions", async (context) => {
+    const rawLimit = context.req.query("limit");
+    const limit = rawLimit === undefined ? 50 : Number(rawLimit);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+      return privateJson({ error: { code: "INVALID_LIMIT", message: "Limit must be an integer between 1 and 100." } }, 400);
+    }
+    const rows = await options.db.select({
+      id: appListingSubmissions.id,
+      appId: appListingSubmissions.appId,
+      appSlug: apps.slug,
+      appType: apps.appType,
+      submissionNumber: appListingSubmissions.submissionNumber,
+      status: appListingSubmissions.status,
+      submittedAt: appListingSubmissions.submittedAt,
+      submittedByCanonicalUserId: appListingSubmissions.submittedByCanonicalUserId,
+      revisionCount: appListingSubmissions.revisionCount,
+      snapshotChecksum: appListingSubmissions.snapshotChecksum
+    }).from(appListingSubmissions)
+      .innerJoin(apps, eq(appListingSubmissions.appId, apps.id))
+      .where(inArray(appListingSubmissions.status, ["submitted", "in_review"]))
+      .orderBy(desc(appListingSubmissions.submittedAt), desc(appListingSubmissions.id))
+      .limit(limit);
+    return privateJson({ data: rows.map((row) => ({ ...row, submittedAt: row.submittedAt.toISOString() })) });
+  });
+
+  listingRoutes.get("/submissions/:submissionId", async (context) => {
+    const submissionId = context.req.param("submissionId");
+    if (!isUuidV7(submissionId)) {
+      return privateJson({ error: { code: "NOT_FOUND", message: "The listing submission was not found." } }, 404);
+    }
+    const [submission] = await options.db.select({
+      id: appListingSubmissions.id,
+      appId: appListingSubmissions.appId,
+      appSlug: apps.slug,
+      submissionNumber: appListingSubmissions.submissionNumber,
+      status: appListingSubmissions.status,
+      snapshot: appListingSubmissions.snapshot,
+      snapshotChecksum: appListingSubmissions.snapshotChecksum,
+      revisionCount: appListingSubmissions.revisionCount,
+      submittedAt: appListingSubmissions.submittedAt,
+      submittedByCanonicalUserId: appListingSubmissions.submittedByCanonicalUserId
+    }).from(appListingSubmissions)
+      .innerJoin(apps, eq(appListingSubmissions.appId, apps.id))
+      .where(eq(appListingSubmissions.id, submissionId))
+      .limit(1);
+    if (!submission) {
+      return privateJson({ error: { code: "NOT_FOUND", message: "The listing submission was not found." } }, 404);
+    }
+    const events = await options.db.select({
+      id: appListingReviewEvents.id,
+      actorStaffPrincipalId: appListingReviewEvents.actorStaffPrincipalId,
+      eventType: appListingReviewEvents.eventType,
+      reasonCode: appListingReviewEvents.reasonCode,
+      note: appListingReviewEvents.note,
+      evidence: appListingReviewEvents.evidence,
+      createdAt: appListingReviewEvents.createdAt
+    }).from(appListingReviewEvents)
+      .where(eq(appListingReviewEvents.submissionId, submissionId))
+      .orderBy(desc(appListingReviewEvents.createdAt))
+      .limit(100);
+    return privateJson({
+      data: {
+        ...submission,
+        submittedAt: submission.submittedAt.toISOString(),
+        events: events.map((event) => ({ ...event, createdAt: event.createdAt.toISOString() }))
+      }
+    });
+  });
+
+  listingRoutes.post(
+    "/submissions/:submissionId/claim",
+    createRequireStaffPermission(options.db, options.auth, "globe.play.listing.review"),
+    async (context) => {
+      const submissionId = context.req.param("submissionId");
+      if (!isUuidV7(submissionId)) {
+        return privateJson({ error: { code: "NOT_FOUND", message: "The listing submission was not found." } }, 404);
+      }
+      const body = await context.req.json().catch(() => null) as { reason?: unknown } | null;
+      if (!body || typeof body.reason !== "string") {
+        return privateJson({ error: { code: "INVALID_INPUT", message: "A claim reason is required." } }, 400);
+      }
+      try {
+        const result = await claimListingReview(options.db, {
+          submissionId,
+          staffPrincipalId: context.get("staffAuth").staffPrincipalId,
+          reason: body.reason
+        });
+        return privateJson({ data: result }, 201);
+      } catch (error) {
+        if (error instanceof ListingReviewAssignmentError) {
+          const status = error.code === "NOT_FOUND" ? 404
+            : error.code === "INVALID_INPUT" ? 400
+            : error.code === "ALREADY_ASSIGNED" ? 409 : 422;
+          return privateJson({ error: { code: error.code, message: error.message } }, status);
+        }
+        throw error;
+      }
+    }
+  );
+
+  app.route("/api/v1/staff/play", listingRoutes);
+  app.route("/api/v1/staff/step-up", createStaffStepUpRoutes(options.db, options.auth));
+  app.notFound(() => privateJson({ error: { code: "NOT_FOUND", message: "The requested endpoint does not exist." } }, 404));
+  app.onError((error) => {
+    console.error("[globe-play-staff-review] Request failed", { errorType: error instanceof Error ? error.name : "unknown" });
+    return privateJson({ error: { code: "INTERNAL_SERVER_ERROR", message: "The request could not be completed." } }, 500);
+  });
+  return app;
+}

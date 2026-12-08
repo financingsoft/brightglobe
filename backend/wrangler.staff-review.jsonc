@@ -1,0 +1,36 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "globe-play-staff-review",
+  "main": "src/marketplace-staff-review-worker.ts",
+  "compatibility_date": "2026-11-17",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "vars": {
+    "NODE_ENV": "production",
+    "SMS_ENABLED": "false",
+    "EMAIL_ENABLED": "false",
+    "SOLANA_NETWORK": "disabled",
+    "APP_ORIGINS": "",
+    "STAFF_REVIEW_PORTAL_ORIGINS": "",
+    "STAFF_REVIEW_API_PATH_PREFIX": "/play-staff"
+  },
+  "env": {
+    "staging": {
+      "name": "globe-play-staff-review-staging",
+      "workers_dev": false,
+      "vars": {
+        "NODE_ENV": "production",
+        "SMS_ENABLED": "false",
+        "EMAIL_ENABLED": "false",
+        "SOLANA_NETWORK": "disabled",
+        "APP_ORIGINS": "",
+        "STAFF_REVIEW_PORTAL_ORIGINS": "",
+        "STAFF_REVIEW_API_PATH_PREFIX": "/staging/play-staff"
+      }
+    }
+  },
+  "observability": {
+    "enabled": true,
+    "traces": { "enabled": true }
+  }
+}

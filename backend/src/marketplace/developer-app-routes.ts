@@ -84,7 +84,9 @@ function mapError(error: unknown) {
     INVALID_INPUT: { status: 400, message: error.message },
     NOT_FOUND: { status: 404, message: "The requested app or developer organization was not found." },
     FORBIDDEN: { status: 403, message: "You do not have permission to manage this app." },
-    CONFLICT: { status: 409, message: error.message },\n    INVALID_STATE: { status: 409, message: error.message },\n    IDEMPOTENCY_CONFLICT: { status: 409, message: error.message }
+    CONFLICT: { status: 409, message: error.message },
+    INVALID_STATE: { status: 409, message: error.message },
+    IDEMPOTENCY_CONFLICT: { status: 409, message: error.message }
   };
   return map[code] ? { code, ...map[code] } : null;
 }

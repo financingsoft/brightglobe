@@ -168,8 +168,8 @@ GRANT INSERT (
   idempotency_key, reason, evidence, status, created_at, updated_at
 ) ON TABLE marketplace.app_listing_appeals TO brightglobe_play_developer_app;
 GRANT INSERT (
-  id, appeal_id, actor_type, actor_canonical_user_id, event_type,
-  reason_code, note, evidence, idempotency_key, created_at
+  id, appeal_id, actor_type, actor_canonical_user_id, actor_staff_principal_id,
+  event_type, reason_code, note, evidence, idempotency_key, created_at
 ) ON TABLE marketplace.app_listing_appeal_events TO brightglobe_play_developer_app;
 
 -- Staff review role: full private case evidence read, narrow outcome updates,
@@ -177,8 +177,8 @@ GRANT INSERT (
 GRANT SELECT ON TABLE marketplace.app_listing_appeals, marketplace.app_listing_appeal_events
   TO brightglobe_play_staff_review_app;
 GRANT INSERT (
-  id, appeal_id, actor_type, actor_staff_principal_id, event_type,
-  reason_code, note, evidence, idempotency_key, created_at
+  id, appeal_id, actor_type, actor_canonical_user_id, actor_staff_principal_id,
+  event_type, reason_code, note, evidence, idempotency_key, created_at
 ) ON TABLE marketplace.app_listing_appeal_events TO brightglobe_play_staff_review_app;
 GRANT UPDATE (
   status, decision_code, decision_note, decided_by_staff_principal_id, decided_at, updated_at

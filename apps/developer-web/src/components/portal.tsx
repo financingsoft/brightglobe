@@ -762,7 +762,7 @@ export function EditAppForm({ developerId, appId }: { developerId: string; appId
     finally { setBusy(false); }
   }
   async function submitListing() {
-    if (!editable) return;
+    if (!app || app.status !== "draft") return;
     setBusy(true); setError(""); setNotice("");
     try {
       if (!rightsConfirmed) throw new Error("Confirm that you own or have the required rights for the app and every submitted asset.");

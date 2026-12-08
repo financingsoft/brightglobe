@@ -250,7 +250,6 @@ export async function getMarketplaceListingReportForReporter(
     reasonCode: appListingReports.reasonCode,
     status: appListingReports.status,
     decisionCode: appListingReports.decisionCode,
-    decisionNote: appListingReports.decisionNote,
     createdAt: appListingReports.createdAt,
     resolvedAt: appListingReports.resolvedAt
   }).from(appListingReports).where(and(

@@ -4,6 +4,21 @@ const developerId = "11111111-1111-4111-8111-111111111111";
 const appId = "22222222-2222-4222-8222-222222222222";
 const revisionId = "33333333-3333-4333-8333-333333333333";
 const apiOrigin = "https://api.globeapps.com/staging/play-private/api/v1/play";
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "http://127.0.0.1:3000",
+  "Access-Control-Allow-Credentials": "true",
+  Vary: "Origin"
+};
+
+async function fulfillJson(route: import("@playwright/test").Route, data: unknown, status = 200) {
+  await route.fulfill({
+    status,
+    contentType: "application/json",
+    headers: corsHeaders,
+    body: JSON.stringify(data)
+  });
+}
+
 const privacyDisclosure = {
   schemaVersion: 1,
   dataCollected: [],
@@ -58,6 +73,7 @@ async function mockSession(page: Page) {
     await route.fulfill({
       status: 200,
       contentType: "application/json",
+      headers: corsHeaders,
       body: JSON.stringify({
         session: {
           id: "44444444-4444-4444-8444-444444444444",
@@ -96,12 +112,23 @@ for (const viewport of [
       const path = url.pathname.slice(new URL(apiOrigin).pathname.length);
       const method = request.method();
 
+      if (method === "OPTIONS") {
+        await route.fulfill({
+          status: 204,
+          headers: {
+            ...corsHeaders,
+            "Access-Control-Allow-Methods": "GET,POST,PATCH,PUT,DELETE,OPTIONS",
+            "Access-Control-Allow-Headers": "Accept,Content-Type,Idempotency-Key"
+          }
+        });
+        return;
+      }
       if (path === "/developers/" + developerId + "/apps/" + appId && method === "GET") {
-        await route.fulfill({ json: { data: appDetail(submitted) } });
+        await fulfillJson(route, { data: appDetail(submitted) });
         return;
       }
       if (path === "/developers/" + developerId + "/apps/" + appId + "/versions" && method === "GET") {
-        await route.fulfill({ json: { data: [] } });
+        await fulfillJson(route, { data: [] });
         return;
       }
       if (path === "/developers/" + developerId + "/categories" && method === "GET") {
@@ -118,7 +145,7 @@ for (const viewport of [
       }
       if (path === "/developers/" + developerId + "/apps/" + appId + "/localizations/en" && method === "PATCH") {
         patchPayload = request.postDataJSON() as Record<string, unknown>;
-        await route.fulfill({ json: { data: { id: revisionId } } });
+        await fulfillJson(route, { data: { id: revisionId } });
         return;
       }
       if (path === "/developers/" + developerId + "/apps/" + appId + "/submissions" && method === "POST") {
@@ -127,10 +154,10 @@ for (const viewport of [
           idempotencyKey: request.headers()["idempotency-key"] ?? null
         };
         submitted = true;
-        await route.fulfill({ json: { data: { submissionNumber: 1, revisionCount: 1, status: "submitted" } } });
+        await fulfillJson(route, { data: { submissionNumber: 1, revisionCount: 1, status: "submitted" } });
         return;
       }
-      await route.fulfill({ status: 404, json: { error: { code: "NOT_FOUND", message: "Unexpected mocked API request: " + method + " " + path } } });
+      await fulfillJson(route, { error: { code: "NOT_FOUND", message: "Unexpected mocked API request: " + method + " " + path } }, 404);
     });
 
     await page.goto("/organizations/" + developerId + "/apps/" + appId);

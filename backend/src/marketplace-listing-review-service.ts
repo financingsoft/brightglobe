@@ -411,7 +411,13 @@ export async function requestListingChanges(
       .set({ status: "completed", completedAt: now })
       .where(eq(appListingReviewAssignments.id, assignment.id));
     await tx.update(appListingSubmissions)
-      .set({ status: "changes_requested", updatedAt: now })
+      .set({
+        status: "changes_requested",
+        reviewedByCanonicalUserId: null,
+        reviewedByStaffPrincipalId: input.staffPrincipalId,
+        reviewedAt: now,
+        updatedAt: now
+      })
       .where(eq(appListingSubmissions.id, submission.id));
     await tx.insert(appListingReviewEvents).values({
       id: createUuidV7(now.getTime() + 100),
@@ -545,6 +551,8 @@ export async function decideListingReview(
 
     await tx.update(appListingSubmissions).set({
       status: input.decision,
+      reviewedByCanonicalUserId: null,
+      reviewedByStaffPrincipalId: input.approverStaffPrincipalId,
       reviewedAt: now,
       decisionCode: reasonCode,
       decisionNote: note,
@@ -552,6 +560,8 @@ export async function decideListingReview(
     }).where(eq(appListingSubmissions.id, submission.id));
     await tx.update(appListingRevisions).set({
       status: input.decision,
+      reviewedByCanonicalUserId: null,
+      reviewedByStaffPrincipalId: input.approverStaffPrincipalId,
       reviewedAt: now,
       decisionCode: reasonCode,
       decisionNote: note,

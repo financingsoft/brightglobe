@@ -663,6 +663,20 @@
       "invalidationTags": [],
       "notes": "Appends an idempotent finding and bounded evidence metadata for the authenticated active reviewer; immutable event ledger only.",
       "implementationStatus": "implemented"
+    },
+    {
+      "id": "staff-play-listing-request-changes-api",
+      "pattern": "/api/v1/staff/play/submissions/{submissionId}/request-changes",
+      "surface": "staff-review-api",
+      "access": "privileged",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "notes": "Completes the active reviewer assignment and creates new draft revisions from the immutable submitted revision set without mutating the submission snapshot.",
+      "implementationStatus": "implemented"
     }
   ]
 }

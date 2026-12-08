@@ -9,6 +9,11 @@ import { createStaffStepUpRoutes } from "./routes/staff-step-up.js";
 import { isUuidV7 } from "./identity/ids.js";
 import { claimListingReview, ListingReviewAssignmentError, recordListingReviewFinding, ListingReviewFindingError, requestListingChanges, ListingReviewChangesRequestedError, decideListingReview, ListingReviewDecisionError } from "./marketplace-listing-review-service.js";
 import { decideMarketplaceListingAppeal, MarketplaceAppealError } from "./services/marketplace-appeals.js";
+import {
+  claimMarketplaceListingReport, dismissMarketplaceListingReport, executeMarketplaceListingTakedown,
+  getMarketplaceListingReportForStaff, listMarketplaceListingReports, MarketplaceReportError,
+  recordMarketplaceListingReportFinding, restoreMarketplaceListingTakedown
+} from "./services/marketplace-reports.js";
 
 export interface StaffReviewRateLimitBinding {
   limit(input: { key: string }): Promise<{ success: boolean }>;
@@ -384,7 +389,192 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     }
   );
 
+
+  const reportRoutes = new Hono();
+  reportRoutes.use("*", createRequireStaffPermission(options.db, options.auth, "globe.play.report.read"));
+
+  reportRoutes.get("/", async (context) => {
+    const rawLimit = context.req.query("limit");
+    const limit = rawLimit === undefined ? 50 : Number(rawLimit);
+    try {
+      const reports = await listMarketplaceListingReports(options.db, limit);
+      return privateJson({ data: reports.map((report) => ({ ...report, createdAt: report.createdAt.toISOString() })) });
+    } catch (error) {
+      if (error instanceof MarketplaceReportError) {
+        return privateJson({ error: { code: error.code, message: error.message } }, 400);
+      }
+      throw error;
+    }
+  });
+
+  reportRoutes.get("/:reportId", async (context) => {
+    try {
+      const report = await getMarketplaceListingReportForStaff(options.db, context.req.param("reportId"));
+      return privateJson({
+        data: {
+          ...report,
+          createdAt: report.createdAt.toISOString(),
+          updatedAt: report.updatedAt.toISOString(),
+          resolvedAt: report.resolvedAt?.toISOString() ?? null,
+          takedownAt: report.takedownAt?.toISOString() ?? null,
+          restoredAt: report.restoredAt?.toISOString() ?? null,
+          events: report.events.map((event) => ({ ...event, createdAt: event.createdAt.toISOString() }))
+        }
+      });
+    } catch (error) {
+      if (error instanceof MarketplaceReportError) {
+        return privateJson({ error: { code: error.code, message: error.message } }, 404);
+      }
+      throw error;
+    }
+  });
+
+  reportRoutes.post(
+    "/:reportId/claim",
+    createRequireStaffPermission(options.db, options.auth, "globe.play.report.review"),
+    async (context) => {
+      try {
+        const result = await claimMarketplaceListingReport(options.db, {
+          reportId: context.req.param("reportId"),
+          staffPrincipalId: context.get("staffAuth").staffPrincipalId
+        });
+        return privateJson({ data: result }, 201);
+      } catch (error) {
+        if (error instanceof MarketplaceReportError) {
+          const status = error.code === "NOT_FOUND" ? 404
+            : error.code === "INVALID_INPUT" ? 400
+            : error.code === "ALREADY_ASSIGNED" ? 409 : 422;
+          return privateJson({ error: { code: error.code, message: error.message } }, status);
+        }
+        throw error;
+      }
+    }
+  );
+
+  reportRoutes.post(
+    "/:reportId/findings",
+    createRequireStaffPermission(options.db, options.auth, "globe.play.report.review"),
+    async (context) => {
+      const body = await context.req.json().catch(() => null) as { reasonCode?: unknown; note?: unknown; evidence?: unknown } | null;
+      if (!body || typeof body.reasonCode !== "string" || typeof body.note !== "string" ||
+          (body.evidence !== undefined && (!body.evidence || typeof body.evidence !== "object" || Array.isArray(body.evidence)))) {
+        return privateJson({ error: { code: "INVALID_INPUT", message: "A finding reason, note and optional evidence object are required." } }, 400);
+      }
+      try {
+        const result = await recordMarketplaceListingReportFinding(options.db, {
+          reportId: context.req.param("reportId"),
+          staffPrincipalId: context.get("staffAuth").staffPrincipalId,
+          idempotencyKey: context.req.header("Idempotency-Key") ?? "",
+          reasonCode: body.reasonCode,
+          note: body.note,
+          evidence: body.evidence as Record<string, unknown> | undefined
+        });
+        return privateJson({ data: result }, result.replayed ? 200 : 201);
+      } catch (error) {
+        if (error instanceof MarketplaceReportError) {
+          const status = error.code === "NOT_FOUND" ? 404
+            : error.code === "INVALID_INPUT" ? 400
+            : error.code === "NOT_ASSIGNED" ? 403
+            : error.code === "IDEMPOTENCY_CONFLICT" ? 409 : 422;
+          return privateJson({ error: { code: error.code, message: error.message } }, status);
+        }
+        throw error;
+      }
+    }
+  );
+
+  reportRoutes.post(
+    "/:reportId/dismiss",
+    createRequireStaffPermission(options.db, options.auth, "globe.play.report.review"),
+    async (context) => {
+      const body = await context.req.json().catch(() => null) as { reasonCode?: unknown; note?: unknown } | null;
+      if (!body || typeof body.reasonCode !== "string" || typeof body.note !== "string") {
+        return privateJson({ error: { code: "INVALID_INPUT", message: "A dismissal reason and note are required." } }, 400);
+      }
+      try {
+        const result = await dismissMarketplaceListingReport(options.db, {
+          reportId: context.req.param("reportId"),
+          staffPrincipalId: context.get("staffAuth").staffPrincipalId,
+          idempotencyKey: context.req.header("Idempotency-Key") ?? "",
+          reasonCode: body.reasonCode,
+          note: body.note
+        });
+        return privateJson({ data: result }, result.replayed ? 200 : 201);
+      } catch (error) {
+        if (error instanceof MarketplaceReportError) {
+          const status = error.code === "NOT_FOUND" ? 404
+            : error.code === "INVALID_INPUT" ? 400
+            : error.code === "NOT_ASSIGNED" ? 403
+            : error.code === "IDEMPOTENCY_CONFLICT" || error.code === "INVALID_STATE" ? 409 : 422;
+          return privateJson({ error: { code: error.code, message: error.message } }, status);
+        }
+        throw error;
+      }
+    }
+  );
+
+  reportRoutes.post(
+    "/:reportId/takedown",
+    createRequireStaffPermissionWithStepUp(options.db, options.auth, "globe.play.listing.takedown"),
+    async (context) => {
+      const body = await context.req.json().catch(() => null) as { reasonCode?: unknown; note?: unknown } | null;
+      if (!body || typeof body.reasonCode !== "string" || typeof body.note !== "string") {
+        return privateJson({ error: { code: "INVALID_INPUT", message: "A takedown reason and decision note are required." } }, 400);
+      }
+      try {
+        const result = await executeMarketplaceListingTakedown(options.db, {
+          reportId: context.req.param("reportId"),
+          staffPrincipalId: context.get("staffAuth").staffPrincipalId,
+          idempotencyKey: context.req.header("Idempotency-Key") ?? "",
+          reasonCode: body.reasonCode,
+          note: body.note
+        });
+        return privateJson({ data: result }, result.replayed ? 200 : 201);
+      } catch (error) {
+        if (error instanceof MarketplaceReportError) {
+          const status = error.code === "NOT_FOUND" ? 404
+            : error.code === "INVALID_INPUT" ? 400
+            : error.code === "FOUR_EYES_REQUIRED" ? 403
+            : error.code === "IDEMPOTENCY_CONFLICT" || error.code === "INVALID_STATE" ? 409 : 422;
+          return privateJson({ error: { code: error.code, message: error.message } }, status);
+        }
+        throw error;
+      }
+    }
+  );
+
+  reportRoutes.post(
+    "/:reportId/restore",
+    createRequireStaffPermissionWithStepUp(options.db, options.auth, "globe.play.listing.takedown"),
+    async (context) => {
+      const body = await context.req.json().catch(() => null) as { reasonCode?: unknown; note?: unknown } | null;
+      if (!body || typeof body.reasonCode !== "string" || typeof body.note !== "string") {
+        return privateJson({ error: { code: "INVALID_INPUT", message: "A restoration reason and decision note are required." } }, 400);
+      }
+      try {
+        const result = await restoreMarketplaceListingTakedown(options.db, {
+          reportId: context.req.param("reportId"),
+          staffPrincipalId: context.get("staffAuth").staffPrincipalId,
+          idempotencyKey: context.req.header("Idempotency-Key") ?? "",
+          reasonCode: body.reasonCode,
+          note: body.note
+        });
+        return privateJson({ data: result }, result.replayed ? 200 : 201);
+      } catch (error) {
+        if (error instanceof MarketplaceReportError) {
+          const status = error.code === "NOT_FOUND" ? 404
+            : error.code === "INVALID_INPUT" ? 400
+            : error.code === "FOUR_EYES_REQUIRED" ? 403
+            : error.code === "IDEMPOTENCY_CONFLICT" || error.code === "INVALID_STATE" ? 409 : 422;
+          return privateJson({ error: { code: error.code, message: error.message } }, status);
+        }
+        throw error;
+      }
+    }
+  );
+
   app.route("/api/v1/staff/play", listingRoutes);
+  app.route("/api/v1/staff/play/reports", reportRoutes);
   app.route("/api/v1/staff/step-up", createStaffStepUpRoutes(options.db, options.auth));
   app.notFound(() => privateJson({ error: { code: "NOT_FOUND", message: "The requested endpoint does not exist." } }, 404));
   app.onError((error) => {

@@ -105,7 +105,16 @@ test("listing reports enforce copyright notice evidence, reporter privacy, four-
       (error: unknown) => error instanceof MarketplaceReportError && error.code === "NOT_FOUND"
     );
 
-    await claimMarketplaceListingReport(db, { reportId: opened.reportId, staffPrincipalId: reviewerId });
+    const claim = await claimMarketplaceListingReport(db, {
+      reportId: opened.reportId, staffPrincipalId: reviewerId,
+      idempotencyKey: "report-claim-idempotency-001"
+    });
+    assert.equal(claim.replayed, false);
+    const claimReplay = await claimMarketplaceListingReport(db, {
+      reportId: opened.reportId, staffPrincipalId: reviewerId,
+      idempotencyKey: "report-claim-idempotency-001"
+    });
+    assert.equal(claimReplay.replayed, true);
     await recordMarketplaceListingReportFinding(db, {
       reportId: opened.reportId, staffPrincipalId: reviewerId,
       idempotencyKey: "report-finding-idempotency-001",

@@ -133,7 +133,13 @@ test("listing reports enforce copyright notice evidence, reporter privacy, four-
     assert.equal(suspended?.status, "suspended");
     assert.equal(suspended?.takedownReportId, opened.reportId);
     const deleteEvents = await db.select().from(domainOutbox).where(eq(domainOutbox.aggregateId, appId));
-    assert.ok(deleteEvents.some((event) => event.eventType === "app.projection.delete.v1"));
+    const deleteEvent = deleteEvents.find((event) => event.eventType === "app.projection.delete.v1");
+    assert.ok(deleteEvent);
+    assert.deepEqual(deleteEvent?.payload, { slug: "report-app-" + appId.slice(-8), locale: "en-US" });
+    assert.ok(deleteEvent?.invalidationTags.includes("app:report-app-" + appId.slice(-8) + ":reviews"));
+    assert.ok(deleteEvent?.invalidationTags.includes("app:report-app-" + appId.slice(-8) + ":rating"));
+    assert.ok(deleteEvent?.invalidationTags.includes("locale:en-US"));
+    assert.ok(deleteEvent?.invalidationTags.includes("developer:" + "report-publisher-" + reporterId.slice(-8)));
 
     const events = await db.select().from(appListingReportEvents).where(eq(appListingReportEvents.reportId, opened.reportId));
     assert.ok(events.some((event) => event.eventType === "takedown"));

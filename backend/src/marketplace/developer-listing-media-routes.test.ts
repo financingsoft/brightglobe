@@ -14,7 +14,7 @@ const objectVersionId = "018f47b2-5c20-7a00-8000-000000000005";
 
 function setup(options: { authenticated?: boolean; bucket?: boolean } = {}) {
   const calls: string[] = [];
-  const objectMetadata: Record<string, string> = {};
+  const objectMetadata: Record<string, string> = { developerId, appId, objectVersionId, uploadId, uploadedBy: actor.canonicalUserId };
   let objectExists = false;
   let status = "uploading";
   let uploadedParts: Array<{ partNumber: number; etag: string; sizeBytes: number }> = [];
@@ -144,6 +144,11 @@ test("uploads exact-size part and completes only into quarantined state", async 
 test("rejects a completed R2 object whose tenant metadata does not match the upload session", async () => {
   const fixture = setup();
   fixture.objectMetadata.uploadedBy = "018f47b2-5c20-7a00-8000-000000000099";
+  const part = await fixture.app.request(
+    `/developers/${developerId}/apps/${appId}/listing-media-uploads/${uploadId}/parts/1`,
+    { method: "PUT", headers: { "Content-Type": "application/octet-stream" }, body: new Uint8Array([0x89]) }
+  );
+  assert.equal(part.status, 200);
   const complete = await fixture.app.request(
     `/developers/${developerId}/apps/${appId}/listing-media-uploads/${uploadId}/complete`,
     { method: "POST" }

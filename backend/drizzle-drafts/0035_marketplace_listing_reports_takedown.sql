@@ -32,18 +32,18 @@ CREATE TABLE marketplace.app_listing_reports (
   CONSTRAINT app_listing_reports_idempotency_check CHECK (length(btrim(idempotency_key)) BETWEEN 16 AND 128),
   CONSTRAINT app_listing_reports_copyright_check CHECK (
     report_type <> 'copyright' OR (
-      jsonb_typeof(copyright_notice) = 'object'
+      copyright_notice IS NOT NULL AND jsonb_typeof(copyright_notice) = 'object'
       AND copyright_notice ?& ARRAY['claimantName','claimantEmail','claimantPhone','claimantAddress','copyrightedWork','infringingMaterial','goodFaithStatement','accuracyStatement','authorityStatement','electronicSignature']
-      AND length(btrim(copyright_notice->>'claimantName')) BETWEEN 2 AND 200
-      AND length(btrim(copyright_notice->>'claimantEmail')) BETWEEN 5 AND 320
-      AND length(btrim(copyright_notice->>'claimantPhone')) BETWEEN 5 AND 40
-      AND length(btrim(copyright_notice->>'claimantAddress')) BETWEEN 5 AND 2000
-      AND length(btrim(copyright_notice->>'copyrightedWork')) BETWEEN 10 AND 4000
-      AND length(btrim(copyright_notice->>'infringingMaterial')) BETWEEN 10 AND 4000
-      AND copyright_notice->>'goodFaithStatement' = 'true'
-      AND copyright_notice->>'accuracyStatement' = 'true'
-      AND copyright_notice->>'authorityStatement' = 'true'
-      AND length(btrim(copyright_notice->>'electronicSignature')) BETWEEN 2 AND 200
+      AND COALESCE(length(btrim(copyright_notice->>'claimantName')) BETWEEN 2 AND 200, false)
+      AND COALESCE(length(btrim(copyright_notice->>'claimantEmail')) BETWEEN 5 AND 320, false)
+      AND COALESCE(length(btrim(copyright_notice->>'claimantPhone')) BETWEEN 5 AND 40, false)
+      AND COALESCE(length(btrim(copyright_notice->>'claimantAddress')) BETWEEN 5 AND 2000, false)
+      AND COALESCE(length(btrim(copyright_notice->>'copyrightedWork')) BETWEEN 10 AND 4000, false)
+      AND COALESCE(length(btrim(copyright_notice->>'infringingMaterial')) BETWEEN 10 AND 4000, false)
+      AND COALESCE(copyright_notice->>'goodFaithStatement' = 'true', false)
+      AND COALESCE(copyright_notice->>'accuracyStatement' = 'true', false)
+      AND COALESCE(copyright_notice->>'authorityStatement' = 'true', false)
+      AND COALESCE(length(btrim(copyright_notice->>'electronicSignature')) BETWEEN 2 AND 200, false)
     )
   ),
   CONSTRAINT app_listing_reports_status_check CHECK (status IN ('open','in_review','actioned','dismissed','withdrawn','restored','closed')),
@@ -73,7 +73,7 @@ CREATE INDEX app_listing_reports_reporter_created_idx
   ON marketplace.app_listing_reports(reporter_canonical_user_id, created_at DESC);
 
 ALTER TABLE marketplace.apps
-  ADD COLUMN takedown_report_id uuid REFERENCES marketplace.app_listing_reports(id) ON DELETE RESTRICT;
+  ADD COLUMN takedown_report_id uuid;
 
 CREATE TABLE marketplace.app_listing_report_events (
   id uuid PRIMARY KEY,

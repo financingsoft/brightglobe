@@ -700,6 +700,7 @@ export const appListingAppeals = marketplace.table("app_listing_appeals", {
   appId: uuid("app_id").notNull().references(() => apps.id, { onDelete: "restrict" }),
   developerId: uuid("developer_id").notNull().references(() => developers.id, { onDelete: "restrict" }),
   appellantCanonicalUserId: uuid("appellant_canonical_user_id").notNull().references(() => canonicalUsers.id, { onDelete: "restrict" }),
+  idempotencyKey: varchar("idempotency_key", { length: 128 }).notNull(),
   reason: text("reason").notNull(),
   evidence: jsonb("evidence").$type<Record<string, unknown>>().notNull().default({}),
   status: varchar("status", { length: 16 }).notNull().default("open"),
@@ -711,10 +712,12 @@ export const appListingAppeals = marketplace.table("app_listing_appeals", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
 }, (t) => [
   uniqueIndex("app_listing_appeals_submission_uidx").on(t.submissionId),
+  uniqueIndex("app_listing_appeals_idempotency_uidx").on(t.submissionId, t.idempotencyKey),
   index("app_listing_appeals_status_created_idx").on(t.status, t.createdAt),
   index("app_listing_appeals_developer_created_idx").on(t.developerId, t.createdAt),
   check("app_listing_appeals_status_check", sql.raw("status IN ('open','upheld','overturned','withdrawn')")),
   check("app_listing_appeals_reason_check", sql.raw("length(btrim(reason)) BETWEEN 8 AND 5000")),
+  check("app_listing_appeals_idempotency_check", sql.raw("length(btrim(idempotency_key)) BETWEEN 16 AND 128")),
   check("app_listing_appeals_evidence_check", sql.raw("jsonb_typeof(evidence) = 'object'")),
   check("app_listing_appeals_decision_check", sql.raw("((status IN ('open','withdrawn') AND decision_code IS NULL AND decision_note IS NULL AND decided_by_staff_principal_id IS NULL AND decided_at IS NULL) OR (status IN ('upheld','overturned') AND decision_code IS NOT NULL AND decision_note IS NOT NULL AND decided_by_staff_principal_id IS NOT NULL AND decided_at IS NOT NULL))"))
 ]);

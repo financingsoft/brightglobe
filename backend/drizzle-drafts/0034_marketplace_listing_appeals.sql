@@ -21,6 +21,27 @@ ALTER TABLE marketplace.app_listing_revisions
     OR (reviewed_by_staff_principal_id IS NOT NULL AND reviewed_by_canonical_user_id IS NULL)
   ) NOT VALID;
 
+-- Permit only the staff reviewer identity field to change alongside the
+-- existing review lifecycle metadata; submitted content remains immutable.
+CREATE OR REPLACE FUNCTION marketplace.guard_listing_revision_immutable()
+RETURNS trigger LANGUAGE plpgsql AS $
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    IF OLD.status <> 'draft' THEN
+      RAISE EXCEPTION 'submitted listing revisions cannot be deleted' USING ERRCODE = '23514';
+    END IF;
+    RETURN OLD;
+  END IF;
+  IF OLD.status <> 'draft' AND
+     (to_jsonb(NEW) - ARRAY['status','submitted_by_canonical_user_id','reviewed_by_canonical_user_id','reviewed_by_staff_principal_id','decision_code','decision_note','submitted_at','reviewed_at','published_at','updated_at'])
+     IS DISTINCT FROM
+     (to_jsonb(OLD) - ARRAY['status','submitted_by_canonical_user_id','reviewed_by_canonical_user_id','reviewed_by_staff_principal_id','decision_code','decision_note','submitted_at','reviewed_at','published_at','updated_at']) THEN
+    RAISE EXCEPTION 'submitted listing revision content is immutable' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$;
+
 -- Replace the legacy canonical-user reviewer guard. A staff principal is the
 -- authoritative reviewer identity; never overload a canonical end-user ID.
 CREATE OR REPLACE FUNCTION marketplace.guard_listing_submission_immutable()

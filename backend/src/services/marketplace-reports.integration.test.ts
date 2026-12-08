@@ -56,9 +56,10 @@ test("listing reports enforce copyright notice evidence, reporter privacy, four-
       [appId, organization.id, "report-app-" + appId.slice(-8), reporterId, now]
     );
     await pool.query(
-      "INSERT INTO marketplace.app_listing_revisions (id, app_id, revision_number, content_locale, name, description, metadata_checksum, status, published_at, created_at, updated_at) VALUES ($1, $2, 1, 'en-US', 'Reported App', 'A published listing used to exercise the report and takedown workflow.', $3, 'published', $4, $4, $4)",
+      "INSERT INTO marketplace.app_listing_revisions (id, app_id, revision_number, content_locale, name, description, metadata_checksum, status, created_at, updated_at) VALUES ($1, $2, 1, 'en-US', 'Reported App', 'A published listing used to exercise the report and takedown workflow.', $3, 'draft', $4, $4)",
       [revisionId, appId, "f".repeat(64), now]
     );
+    await pool.query("UPDATE marketplace.app_listing_revisions SET status = 'published', published_at = $2 WHERE id = $1", [revisionId, now]);
     await pool.query("UPDATE marketplace.apps SET status = 'published' WHERE id = $1", [appId]);
 
     const reviewerId = await addStaffPrincipal("Report Reviewer");

@@ -5,6 +5,7 @@ import {
   type DeveloperListingMediaRouteDependencies
 } from "./developer-listing-media-routes.js";
 import type { ArtifactQuarantineBucket, R2MultipartUploadBinding } from "./developer-artifact-routes.js";
+import { detectListingMediaMime } from "./listing-media-signature.js";
 
 const actor = { canonicalUserId: "018f47b2-5c20-7a00-8000-000000000001" };
 const developerId = "018f47b2-5c20-7a00-8000-000000000002";
@@ -14,7 +15,7 @@ const objectVersionId = "018f47b2-5c20-7a00-8000-000000000005";
 const revisionId = "018f47b2-5c20-7a00-8000-000000000006";
 const mediaId = "018f47b2-5c20-7a00-8000-000000000007";
 
-function setup(options: { authenticated?: boolean; bucket?: boolean; mediaNotReady?: boolean } = {}) {
+function setup(options: { authenticated?: boolean; bucket?: boolean; mediaNotReady?: boolean; signature?: Uint8Array } = {}) {
   const calls: string[] = [];
   const objectMetadata: Record<string, string> = { developerId, appId, objectVersionId, uploadId, uploadedBy: actor.canonicalUserId };
   let objectExists = false;
@@ -41,7 +42,7 @@ function setup(options: { authenticated?: boolean; bucket?: boolean; mediaNotRea
     },
     resumeMultipartUpload: () => multipart,
     head: async () => objectExists ? ({ size: 1, etag: "object-etag", customMetadata: objectMetadata }) : null,
-    get: async () => ({ arrayBuffer: async () => new ArrayBuffer(0) }),
+    get: async () => ({ arrayBuffer: async () => (options.signature ?? new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])).slice().buffer }),
     delete: async () => { calls.push("r2-delete"); }
   };
   const dependencies: DeveloperListingMediaRouteDependencies = {
@@ -215,4 +216,32 @@ test("missing private quarantine binding fails closed before creating a session"
   );
   assert.equal(response.status, 503);
   assert.deepEqual(fixture.calls, []);
+});
+
+
+test("detects only the six contracted Listing media signatures", () => {
+  const fixtures: Array<[string, number[]]> = [
+    ["image/jpeg", [0xff, 0xd8, 0xff, 0xe0]],
+    ["image/png", [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]],
+    ["image/webp", [0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50]],
+    ["image/avif", [0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, 0x61, 0x76, 0x69, 0x66]],
+    ["video/mp4", [0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d]],
+    ["video/webm", [0x1a, 0x45, 0xdf, 0xa3]]
+  ];
+  for (const [mime, signature] of fixtures) assert.equal(detectListingMediaMime(new Uint8Array(signature)), mime);
+  assert.equal(detectListingMediaMime(new Uint8Array([0, 1, 2, 3, 4, 5])), null);
+});
+
+test("rejects declared MIME spoofing before persisting quarantine completion", async () => {
+  const fixture = setup({ signature: new Uint8Array([0x1a, 0x45, 0xdf, 0xa3]) });
+  const response = await fixture.app.request(
+    `/developers/${developerId}/apps/${appId}/listing-media-uploads/${uploadId}/complete`,
+    { method: "POST" }
+  );
+  assert.equal(response.status, 415);
+  const payload = await response.json() as { error: { code: string } };
+  assert.equal(payload.error.code, "MEDIA_SIGNATURE_INVALID");
+  assert.ok(fixture.calls.includes("r2-delete"));
+  assert.ok(fixture.calls.includes("db-abort"));
+  assert.equal(fixture.calls.some((call) => call.startsWith("db-complete:")), false);
 });

@@ -12,6 +12,13 @@ export interface DeveloperAppTransactionService {
     localizations: AppLocalizationInput[]; categoryIds?: string[]; platforms: AppPlatform[]; platformTargets?: CanonicalPlatformCompatibility[];
   }): Promise<unknown>;
   submitApp(input: { developerId: string; appId: string; actorCanonicalUserId: string; idempotencyKey: string }): Promise<unknown>;
+  submitAppeal(input: {
+    developerId: string; appId: string; submissionId: string; appellantCanonicalUserId: string;
+    idempotencyKey: string; reason: string; evidence?: Record<string, unknown>;
+  }): Promise<unknown>;
+  getAppeal(input: {
+    developerId: string; appId: string; submissionId: string; actorCanonicalUserId: string;
+  }): Promise<unknown>;
   updateAppDraft(input: {
     developerId: string; appId: string; actorCanonicalUserId: string; locale: string;
     listing: Omit<AppLocalizationInput, "locale">; categoryIds?: string[]; platforms?: AppPlatform[]; platformTargets?: CanonicalPlatformCompatibility[]; slug?: string;
@@ -77,7 +84,7 @@ function mapError(error: unknown) {
     INVALID_INPUT: { status: 400, message: error.message },
     NOT_FOUND: { status: 404, message: "The requested app or developer organization was not found." },
     FORBIDDEN: { status: 403, message: "You do not have permission to manage this app." },
-    CONFLICT: { status: 409, message: error.message }
+    CONFLICT: { status: 409, message: error.message },\n    INVALID_STATE: { status: 409, message: error.message },\n    IDEMPOTENCY_CONFLICT: { status: 409, message: error.message }
   };
   return map[code] ? { code, ...map[code] } : null;
 }
@@ -185,6 +192,61 @@ export function createDeveloperAppRoutes(dependencies: DeveloperAppRouteDependen
       const mapped = mapError(error);
       if (mapped) return respond(context, { error: { code: mapped.code, message: mapped.message } }, mapped.status);
       return respond(context, { error: { code: "INTERNAL_SERVER_ERROR", message: "The listing could not be submitted." } }, 500);
+    }
+  });
+
+  routes.post("/developers/:developerId/apps/:appId/submissions/:submissionId/appeal", async (context) => {
+    const developerId = context.req.param("developerId");
+    const appId = context.req.param("appId");
+    const submissionId = context.req.param("submissionId");
+    if (![developerId, appId, submissionId].every((value) => uuid.safeParse(value).success)) {
+      return respond(context, { error: { code: "NOT_FOUND", message: "The rejected listing submission was not found." } }, 404);
+    }
+    const actor = await identity(context, dependencies);
+    if (!actor) return respond(context, { error: { code: "UNAUTHORIZED", message: "A valid BrightGlobe session is required." } }, 401);
+    const rate = await limited(context, dependencies, actor.canonicalUserId, developerId, "write");
+    if (rate) return rate;
+    const parsed = z.object({
+      reason: z.string().trim().min(8).max(5000),
+      evidence: z.record(z.string(), z.unknown()).optional()
+    }).strict().safeParse(await context.req.json().catch(() => null));
+    if (!parsed.success) return respond(context, { error: { code: "INVALID_INPUT", message: "A meaningful appeal reason and optional evidence object are required." } }, 400);
+    const idempotencyKey = context.req.header("Idempotency-Key") ?? "";
+    if (!/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) {
+      return respond(context, { error: { code: "INVALID_INPUT", message: "A valid Idempotency-Key header is required." } }, 400);
+    }
+    try {
+      const data = await dependencies.apps.submitAppeal({
+        developerId, appId, submissionId, appellantCanonicalUserId: actor.canonicalUserId,
+        idempotencyKey, reason: parsed.data.reason, evidence: parsed.data.evidence
+      });
+      return respond(context, { data }, (data as { replayed?: boolean }).replayed ? 200 : 201);
+    } catch (error) {
+      const mapped = mapError(error);
+      if (mapped) return respond(context, { error: { code: mapped.code, message: mapped.message } }, mapped.status);
+      return respond(context, { error: { code: "INTERNAL_SERVER_ERROR", message: "The listing appeal could not be submitted." } }, 500);
+    }
+  });
+
+  routes.get("/developers/:developerId/apps/:appId/submissions/:submissionId/appeal", async (context) => {
+    const developerId = context.req.param("developerId");
+    const appId = context.req.param("appId");
+    const submissionId = context.req.param("submissionId");
+    if (![developerId, appId, submissionId].every((value) => uuid.safeParse(value).success)) {
+      return respond(context, { error: { code: "NOT_FOUND", message: "The listing appeal was not found." } }, 404);
+    }
+    const actor = await identity(context, dependencies);
+    if (!actor) return respond(context, { error: { code: "UNAUTHORIZED", message: "A valid BrightGlobe session is required." } }, 401);
+    const rate = await limited(context, dependencies, actor.canonicalUserId, developerId, "read");
+    if (rate) return rate;
+    try {
+      return respond(context, { data: await dependencies.apps.getAppeal({
+        developerId, appId, submissionId, actorCanonicalUserId: actor.canonicalUserId
+      }) });
+    } catch (error) {
+      const mapped = mapError(error);
+      if (mapped) return respond(context, { error: { code: mapped.code, message: mapped.message } }, mapped.status);
+      return respond(context, { error: { code: "INTERNAL_SERVER_ERROR", message: "The listing appeal could not be loaded." } }, 500);
     }
   });
 

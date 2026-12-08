@@ -52,13 +52,14 @@ test("listing reports enforce copyright notice evidence, reporter privacy, four-
     const revisionId = createUuidV7();
     const now = new Date();
     await pool.query(
-      "INSERT INTO marketplace.apps (id, developer_id, slug, app_type, status, slug_locked_at, aggregate_version, created_by_canonical_user_id, created_at, updated_at, published_at) VALUES ($1, $2, $3, 'app', 'published', $4, 1, $5, $4, $4, $4)",
-      [appId, organization.id, "report-app-" + appId.slice(-8), now, reporterId]
+      "INSERT INTO marketplace.apps (id, developer_id, slug, app_type, status, aggregate_version, created_by_canonical_user_id, created_at, updated_at) VALUES ($1, $2, $3, 'app', 'draft', 1, $4, $5, $5)",
+      [appId, organization.id, "report-app-" + appId.slice(-8), reporterId, now]
     );
     await pool.query(
       "INSERT INTO marketplace.app_listing_revisions (id, app_id, revision_number, content_locale, name, description, metadata_checksum, status, published_at, created_at, updated_at) VALUES ($1, $2, 1, 'en-US', 'Reported App', 'A published listing used to exercise the report and takedown workflow.', $3, 'published', $4, $4, $4)",
       [revisionId, appId, "f".repeat(64), now]
     );
+    await pool.query("UPDATE marketplace.apps SET status = 'published' WHERE id = $1", [appId]);
 
     const reviewerId = await addStaffPrincipal("Report Reviewer");
     const takedownApproverId = await addStaffPrincipal("Takedown Approver");

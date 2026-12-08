@@ -6,7 +6,9 @@ import {
   claimListingReview,
   ListingReviewAssignmentError,
   recordListingReviewFinding,
-  ListingReviewFindingError
+  ListingReviewFindingError,
+  requestListingChanges,
+  ListingReviewChangesRequestedError
 } from "./marketplace-listing-review-service.js";
 
 test("listing review claim rejects malformed identifiers before opening a transaction", async () => {
@@ -55,5 +57,18 @@ test("listing review finding rejects oversized evidence before opening a transac
       evidence: { payload: "x".repeat(17000) }
     }),
     (error: unknown) => error instanceof ListingReviewFindingError && error.code === "INVALID_INPUT"
+  );
+});
+
+test("request listing changes validates idempotency and note before opening a transaction", async () => {
+  await assert.rejects(
+    () => requestListingChanges({} as Database, {
+      submissionId: createUuidV7(),
+      staffPrincipalId: createUuidV7(),
+      idempotencyKey: "short",
+      reasonCode: "metadata.missing",
+      note: "Please add the missing privacy policy URL."
+    }),
+    (error: unknown) => error instanceof ListingReviewChangesRequestedError && error.code === "INVALID_INPUT"
   );
 });

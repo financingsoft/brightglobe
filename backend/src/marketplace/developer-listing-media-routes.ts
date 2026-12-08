@@ -3,6 +3,7 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { z } from "zod";
 import { createUuidV7 } from "../identity/ids.js";
 import type { MarketplaceListingMediaError } from "../services/marketplace-listing-media.js";
+import { detectListingMediaMime } from "./listing-media-signature.js";
 import type { ArtifactQuarantineBucket, R2UploadedPart } from "./developer-artifact-routes.js";
 
 const PART_SIZE_BYTES = 8 * 1024 * 1024;
@@ -214,6 +215,16 @@ export function createDeveloperListingMediaRoutes(dependencies: DeveloperListing
         await bucket.delete(session.objectKey).catch(() => undefined);
         await dependencies.media.abortUpload({ uploadId, developerId, actorCanonicalUserId: currentActor.canonicalUserId }).catch(() => undefined);
         return respond(context, { error: { code: "OBJECT_VERIFICATION_FAILED", message: "The uploaded object did not match its private quarantine session." } }, 409);
+      }
+      // Inspect only a bounded prefix at intake. Full decoding, digest evidence and scanning
+      // remain the trusted scanner pipeline's responsibility; this never marks media clean.
+      const signatureObject = await bucket.get(session.objectKey, { range: { offset: 0, length: 16 } });
+      const signatureBytes = signatureObject ? new Uint8Array(await signatureObject.arrayBuffer()) : new Uint8Array();
+      const detectedMime = detectListingMediaMime(signatureBytes);
+      if (!detectedMime || detectedMime !== session.declaredMime) {
+        await bucket.delete(session.objectKey).catch(() => undefined);
+        await dependencies.media.abortUpload({ uploadId, developerId, actorCanonicalUserId: currentActor.canonicalUserId }).catch(() => undefined);
+        return respond(context, { error: { code: "MEDIA_SIGNATURE_INVALID", message: "The uploaded bytes do not match a supported declared media format." } }, 415);
       }
       const data = await dependencies.media.completeUpload({ uploadId, actorCanonicalUserId: currentActor.canonicalUserId, objectEtag: head.etag, uploadedSizeBytes: head.size });
       return respond(context, { data: { ...data, scanStatus: "pending", attachable: false } });

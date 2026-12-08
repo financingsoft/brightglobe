@@ -7,8 +7,7 @@ import type { Database } from "../db/client.js";
 import { schema } from "../db/schema.js";
 import {
   appListingAppeals, appListingAppealEvents, appListingRevisions,
-  appListingReviewEvents, appListingSubmissions,
-  appListingSubmissionRevisions, marketplaceSchema
+  appListingReviewEvents, appListingSubmissions, marketplaceSchema
 } from "../db/marketplace-schema.js";
 import { createUuidV7 } from "../identity/ids.js";
 import { createDeveloperOrganization } from "./marketplace-developers.js";

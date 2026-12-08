@@ -29,7 +29,7 @@ Deliver a dedicated, tenant-isolated Listing media object/version and upload evi
 ## API and service work required
 1. Create upload session: authorize active publisher role; derive developer from app membership; validate allowed MIME/size; generate random quarantine key; persist object version/session; return only signed multipart instructions.
 2. Record part: validate session owner/status/expiry and part number; server-side receipt is immutable.
-3. Complete upload: verify all parts, complete multipart, HEAD object, compare exact size/ETag; compute SHA-256 from bytes in trusted pipeline; quarantine object and emit outbox event.
+3. Complete upload: verify all parts, complete multipart, HEAD object, compare exact size/ETag; compute SHA-256 from bytes in trusted pipeline; quarantine object and emit the explicitly allowlisted `listing_media.upload.quarantined.v1` outbox event. This event means quarantine only, never a clean scan verdict.
 4. Scanner: independently authenticate; fetch exact quarantine object; sniff MIME; decode/validate image or video; malware/content checks; compute SHA-256; persist append-only scan receipt; transition object state only under scanner principal.
 5. Attach media: verify same developer, clean object version, current non-expired evidence, media type/slot compatibility; create revision media row.
 6. Mutate listing media: attach, replace, remove, reorder with revision ownership and stable ordering.
@@ -82,11 +82,12 @@ These controls depend on the deployment role names `brightglobe_play_developer_a
 A scan receipt belongs to the immutable object version, not to a Listing revision. This avoids a circular dependency in which a media row would have to exist before scanning, while attachment itself requires a clean scan. The upload pipeline scans and records a terminal clean/rejected receipt first; a clean object can then be attached to one or more draft revisions in the same developer tenant. The submission gate resolves the latest accepted receipt through `app_listing_revision_media.object_version_id`. Pending/error job attempts are operational scan-run telemetry, not terminal evidence receipts. Only clean/rejected terminal verdicts are stored in this evidence table.
 
 ## Ephemeral PostgreSQL validation added
-The repository's Backend CI workflow now applies draft SQL 0028 and 0029 after the existing marketplace source/submission/APK draft prerequisites, then runs catalog assertions and lifecycle behavior checks on its disposable PostgreSQL service. The behavior script covers:
+The repository's Backend CI workflow applies draft SQL 0028, 0029 and 0031 after the existing marketplace source/submission/APK draft prerequisites, then runs catalog assertions and lifecycle behavior checks on its disposable PostgreSQL service. Migration 0031 explicitly adds `listing_media.upload.quarantined.v1` to the domain outbox allowlist while retaining all existing event types. The behavior scripts cover:
 - Developer intake cannot mark an object clean; it can only move a completed upload into quarantine.
 - Upload session completion requires a full set of exact-size part receipts.
 - Scanner role can produce the terminal clean verdict and matching immutable scan receipt.
 - Scan receipts reject mutation.
 - Listing attachment requires a current clean scan and MIME-compatible media slot.
+- The domain outbox accepts the exact Listing media quarantine event and rejects unregistered media event types.
 
 This CI path is separate from the other backend validation workflow, whose migration step applies only formal migrations. The draft SQL validation must be observed green on the latest branch head before the SQL is considered rehearsed. No Neon/staging/production database is touched.

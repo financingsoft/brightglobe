@@ -143,6 +143,7 @@ export async function listMarketplaceListingMediaUploadSessions(db: Database, in
     createdAt: listingMediaUploadSessions.createdAt
   }).from(listingMediaUploadSessions).innerJoin(listingMediaObjectVersions, eq(listingMediaUploadSessions.objectVersionId, listingMediaObjectVersions.id))
     .where(and(eq(listingMediaUploadSessions.developerId, input.developerId),
+      eq(listingMediaUploadSessions.uploadedByCanonicalUserId, input.actorCanonicalUserId),
       like(listingMediaObjectVersions.objectKey, appObjectPrefix(input.developerId, input.appId) + "%")))
     .orderBy(asc(listingMediaUploadSessions.createdAt));
   return rows.map(({ objectKey: _objectKey, ...row }) => row);

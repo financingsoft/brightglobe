@@ -82,7 +82,7 @@ function setup(options: { authenticated?: boolean; bucket?: boolean } = {}) {
       }
     }
   };
-  return { app: createDeveloperListingMediaRoutes(dependencies), calls, bucket };
+  return { app: createDeveloperListingMediaRoutes(dependencies), calls, bucket, objectMetadata };
 }
 
 test("Listing media upload requires an authenticated BrightGlobe publisher session", async () => {
@@ -139,6 +139,21 @@ test("uploads exact-size part and completes only into quarantined state", async 
   assert.equal(payload.data.attachable, false);
   assert.ok(fixture.calls.includes("r2-complete:1"));
   assert.ok(fixture.calls.includes("db-complete:" + uploadId));
+});
+
+test("rejects a completed R2 object whose tenant metadata does not match the upload session", async () => {
+  const fixture = setup();
+  fixture.objectMetadata.uploadedBy = "018f47b2-5c20-7a00-8000-000000000099";
+  const complete = await fixture.app.request(
+    `/developers/${developerId}/apps/${appId}/listing-media-uploads/${uploadId}/complete`,
+    { method: "POST" }
+  );
+  assert.equal(complete.status, 409);
+  const payload = await complete.json() as { error: { code: string } };
+  assert.equal(payload.error.code, "OBJECT_VERIFICATION_FAILED");
+  assert.ok(fixture.calls.includes("r2-delete"));
+  assert.ok(fixture.calls.includes("db-abort"));
+  assert.equal(fixture.calls.some((call) => call.startsWith("db-complete:")), false);
 });
 
 test("missing private quarantine binding fails closed before creating a session", async () => {

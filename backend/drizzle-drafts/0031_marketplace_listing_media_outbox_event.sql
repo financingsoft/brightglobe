@@ -8,5 +8,6 @@ ALTER TABLE marketplace.domain_outbox
     'app.projection.upsert.v1','app.projection.delete.v1',
     'review.projection.upsert.v1','review.projection.delete.v1',
     'listing.submitted.v1',
+    'artifact.upload.quarantined.v1',
     'listing_media.upload.quarantined.v1'
   ));

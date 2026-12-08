@@ -101,6 +101,15 @@ export async function claimListingReview(
       evidence: { assignmentId },
       createdAt: now
     });
+    await tx.insert(staffAuditEvents).values({
+      id: createUuidV7(now.getTime() + 2),
+      actorStaffId: input.staffPrincipalId,
+      subjectStaffId: null,
+      action: "globe.play.listing.review.claim",
+      reason,
+      metadata: { submissionId: submission.id, assignmentId },
+      createdAt: now
+    });
 
     return { assignmentId, submissionId: submission.id, status: "active" };
   });
@@ -204,6 +213,15 @@ export async function recordListingReviewFinding(
       note,
       evidence,
       idempotencyKey: key,
+      createdAt: now
+    });
+    await tx.insert(staffAuditEvents).values({
+      id: createUuidV7(now.getTime() + 1),
+      actorStaffId: input.staffPrincipalId,
+      subjectStaffId: null,
+      action: "globe.play.listing.review.finding",
+      reason: note.slice(0, 1000),
+      metadata: { submissionId: submission.id, eventId, reasonCode },
       createdAt: now
     });
     return { eventId, submissionId: submission.id, status: "recorded", replayed: false };
@@ -404,6 +422,15 @@ export async function requestListingChanges(
       note,
       evidence: { draftRevisionIds },
       idempotencyKey: key,
+      createdAt: now
+    });
+    await tx.insert(staffAuditEvents).values({
+      id: createUuidV7(now.getTime() + 101),
+      actorStaffId: input.staffPrincipalId,
+      subjectStaffId: null,
+      action: "globe.play.listing.review.request_changes",
+      reason: note.slice(0, 1000),
+      metadata: { submissionId: submission.id, draftRevisionIds, reasonCode },
       createdAt: now
     });
     return { submissionId: submission.id, status: "changes_requested", draftRevisionIds, replayed: false };

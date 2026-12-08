@@ -77,7 +77,7 @@ jobs:
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle/0025_bg_payout_status_capacity.sql
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle/0026_bg_payout_reconciliation_recovery.sql
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle/0027_bg_treasury_reconciliation_snapshots.sql
-          psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE TABLE public."user" (id text PRIMARY KEY, name text NOT NULL, email text NOT NULL);'
+          psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE TABLE public."user" (id text PRIMARY KEY, name text NOT NULL, email text NOT NULL, email_verified boolean NOT NULL DEFAULT false, image text, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(), two_factor_enabled boolean NOT NULL DEFAULT false);'
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle/0028_staff_rbac_foundation.sql
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle/0029_staff_step_up_totp.sql
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle/0030_bg_treasury_recovery_proposals.sql
@@ -86,6 +86,7 @@ jobs:
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle/0033_globe_play_staff_review_rbac.sql
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE TABLE public."session" (id text PRIMARY KEY, expires_at timestamptz NOT NULL, token text NOT NULL UNIQUE, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(), ip_address text, user_agent text, user_id text NOT NULL REFERENCES public."user"(id) ON DELETE CASCADE);'
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE INDEX session_user_id_idx ON public."session" (user_id);'
+          psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE TABLE public.two_factor (id text PRIMARY KEY, user_id text NOT NULL REFERENCES public."user"(id) ON DELETE CASCADE, secret text NOT NULL, backup_codes text NOT NULL, verified boolean NOT NULL DEFAULT false, failed_verification_count integer NOT NULL DEFAULT 0, locked_until timestamptz);'
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE TABLE public.provider_identities (id uuid PRIMARY KEY, canonical_user_id uuid NOT NULL, provider varchar(32) NOT NULL, provider_subject varchar(256) NOT NULL, verified_at timestamptz, created_at timestamptz NOT NULL DEFAULT now());'
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE TABLE public.identity_audit_events (id uuid PRIMARY KEY, canonical_user_id uuid, event_type varchar(64), actor_type varchar(24), actor_id varchar(256), metadata jsonb, created_at timestamptz);'
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE TABLE public.wallet_sessions (id uuid PRIMARY KEY, last_seen_at timestamptz NOT NULL DEFAULT now(), revoked_at timestamptz);'
@@ -114,7 +115,11 @@ jobs:
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle-drafts/0032_marketplace_review_queue.sql
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle-drafts/0032_marketplace_review_queue.assertions.sql
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle-drafts/0032_marketplace_review_queue.behavior.sql
+          psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE ROLE brightglobe_play_staff_review_app NOLOGIN;'
+          psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle-drafts/0033_marketplace_staff_review_worker_role.sql
+          psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle-drafts/0033_marketplace_staff_review_worker_role.assertions.sql
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'SET ROLE brightglobe_play_developer_app; BEGIN; SELECT id FROM marketplace.developers FOR UPDATE; SELECT developer_id FROM marketplace.developer_memberships FOR UPDATE; SELECT id FROM marketplace.developer_invitations FOR UPDATE; SELECT id FROM marketplace.apps FOR UPDATE; SELECT id FROM marketplace.app_listing_revisions FOR UPDATE; ROLLBACK;'
+          psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'SET ROLE brightglobe_play_staff_review_app; BEGIN; SELECT id FROM marketplace.app_listing_submissions; SELECT id FROM marketplace.app_listing_review_assignments; SELECT id FROM marketplace.app_listing_review_events; ROLLBACK;'
 
       - name: Unit and PostgreSQL integration tests
         env:
@@ -137,3 +142,6 @@ jobs:
 
       - name: Globe Play private Worker dry run
         run: npm run build:marketplace
+
+      - name: Globe Play staff review Worker dry run
+        run: npm run build:staff-review

@@ -873,7 +873,7 @@ export function EditAppForm({ developerId, appId }: { developerId: string; appId
         parts.push(part);
         setListingMediaProgress(tx(locale, "Uploading media part ", "正在上传媒体分片 ") + partNumber + "/" + upload.expectedPartCount);
       }
-      await developerApi(basePath + "/" + encodeURIComponent(upload.id) + "/complete", { method: "POST" });
+      await developerApi(basePath + "/" + encodeURIComponent(upload.id) + "/complete", { method: "POST", body: JSON.stringify({}) });
       setNotice(tx(locale, "Media is in private quarantine. Trusted validation and scanning are pending; it cannot be attached or published yet.", "媒体已进入私有隔离区。可信验证和安全扫描尚未完成，目前不能关联到资料或发布。"));
       setListingMediaFile(null); setListingMediaProgress("");
       await loadListingMediaUploads();
@@ -887,7 +887,7 @@ export function EditAppForm({ developerId, appId }: { developerId: string; appId
     setBusy(true); setError(""); setNotice("");
     const basePath = "/developers/" + encodeURIComponent(developerId) + "/apps/" + encodeURIComponent(appId) + "/listing-media-uploads";
     try {
-      await developerApi(basePath + "/" + encodeURIComponent(uploadId) + "/abort", { method: "POST" });
+      await developerApi(basePath + "/" + encodeURIComponent(uploadId) + "/abort", { method: "POST", body: JSON.stringify({}) });
       setNotice(tx(locale, "The incomplete media upload was aborted.", "未完成的媒体上传已中止。"));
       await loadListingMediaUploads();
     } catch (caught) { setError(friendlyError(caught)); }

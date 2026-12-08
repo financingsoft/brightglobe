@@ -2990,6 +2990,18 @@
           "503": {
             "description": "Private storage or service unavailable"
           }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {}
+              }
+            }
+          }
         }
       }
     },
@@ -3071,6 +3083,18 @@
           },
           "503": {
             "description": "Private storage or service unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {}
+              }
+            }
           }
         }
       }

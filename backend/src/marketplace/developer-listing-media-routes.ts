@@ -24,11 +24,11 @@ export interface DeveloperListingMediaTransactionService {
   }): Promise<{
     id: string; objectVersionId: string; status: string; expectedSizeBytes: number; expectedPartCount: number;
     partSizeBytes: number; expiresAt: Date; uploadedParts: Array<{ partNumber: number; etag: string; sizeBytes: number }>;
-    objectKey: string; r2UploadId: string; idempotentReplay: boolean;
+    objectKey: string; r2UploadId: string | null; idempotentReplay: boolean;
   }>;
   getUploadSession(input: { developerId: string; appId: string; uploadId: string; actorCanonicalUserId: string }): Promise<{
     id: string; objectVersionId: string; developerId: string; uploadedByCanonicalUserId: string;
-    objectKey: string; bucketName: string; r2UploadId: string; declaredMime: string; status: string;
+    objectKey: string; bucketName: string; r2UploadId: string | null; declaredMime: string; status: string;
     expectedSizeBytes: number; expectedPartCount: number; partSizeBytes: number; expiresAt: Date;
     uploadedParts: Array<{ partNumber: number; etag: string; sizeBytes: number }>;
   }>;
@@ -163,7 +163,7 @@ export function createDeveloperListingMediaRoutes(dependencies: DeveloperListing
     if (!bucket) return unavailable(context);
     try {
       const session = await dependencies.media.getUploadSession({ developerId, appId, uploadId, actorCanonicalUserId: currentActor.canonicalUserId });
-      if (session.status !== "uploading" || session.expiresAt.getTime() <= Date.now() || partNumber > session.expectedPartCount) return respond(context, { error: { code: "UPLOAD_NOT_ACTIVE", message: "The upload session is not accepting parts." } }, 409);
+      if (session.status !== "uploading" || !session.r2UploadId || session.expiresAt.getTime() <= Date.now() || partNumber > session.expectedPartCount) return respond(context, { error: { code: "UPLOAD_NOT_ACTIVE", message: "The upload session is not accepting parts." } }, 409);
       const bytes = await context.req.arrayBuffer();
       const expectedSize = partNumber === session.expectedPartCount ? session.expectedSizeBytes - (session.expectedPartCount - 1) * PART_SIZE_BYTES : PART_SIZE_BYTES;
       if (bytes.byteLength !== expectedSize) return respond(context, { error: { code: "PART_SIZE_INVALID", message: "The part size does not match the upload session." } }, 400);
@@ -193,9 +193,10 @@ export function createDeveloperListingMediaRoutes(dependencies: DeveloperListing
         existingHead.customMetadata?.developerId === developerId &&
         existingHead.customMetadata?.appId === appId &&
         existingHead.customMetadata?.objectVersionId === session.objectVersionId;
+      if (!alreadyCompleted && !session.r2UploadId) return respond(context, { error: { code: "UPLOAD_NOT_ACTIVE", message: "The multipart upload is no longer available." } }, 409);
       const completed = alreadyCompleted
         ? { etag: existingHead.etag }
-        : await bucket.resumeMultipartUpload(session.objectKey, session.r2UploadId).complete(parts);
+        : await bucket.resumeMultipartUpload(session.objectKey, session.r2UploadId as string).complete(parts);
       const head = await bucket.head(session.objectKey);
       if (!head || head.size !== session.expectedSizeBytes || head.etag !== completed.etag ||
           head.customMetadata?.developerId !== developerId || head.customMetadata?.appId !== appId ||
@@ -221,7 +222,7 @@ export function createDeveloperListingMediaRoutes(dependencies: DeveloperListing
     if (!bucket) return unavailable(context);
     try {
       const session = await dependencies.media.getUploadSession({ developerId, appId, uploadId, actorCanonicalUserId: currentActor.canonicalUserId });
-      if (session.status === "uploading") await bucket.resumeMultipartUpload(session.objectKey, session.r2UploadId).abort().catch(() => undefined);
+      if (session.status === "uploading" && session.r2UploadId) await bucket.resumeMultipartUpload(session.objectKey, session.r2UploadId).abort().catch(() => undefined);
       const data = await dependencies.media.abortUpload({ uploadId, developerId, actorCanonicalUserId: currentActor.canonicalUserId });
       return respond(context, { data });
     } catch (error) { const mapped = mappedError(error); return mapped ? respond(context, { error: { code: mapped.code, message: mapped.message } }, mapped.status) : respond(context, { error: { code: "UPLOAD_ABORT_FAILED", message: "The Listing media upload could not be aborted." } }, 503); }

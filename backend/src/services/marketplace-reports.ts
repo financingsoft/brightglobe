@@ -419,8 +419,9 @@ export async function executeMarketplaceListingTakedown(
       eq(appListingRevisions.appId, app.id),
       eq(appListingRevisions.status, "published")
     ));
-    if (!publisher || publishedRevisions.length === 0) {
-      throw new MarketplaceReportError("INVALID_STATE", "The published listing projection identity is incomplete.");
+    if (!publisher || publishedRevisions.length === 0 ||
+        publishedRevisions.some((revision) => !/^[a-z]{2}(?:-[A-Z]{2})?$/.test(revision.contentLocale))) {
+      throw new MarketplaceReportError("INVALID_STATE", "The published listing projection identity or locale is incomplete.");
     }
     const categoryRows = await tx.select({ slug: categories.slug })
       .from(appListingRevisionCategories)

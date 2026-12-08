@@ -390,7 +390,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
   );
 
 
-  const reportRoutes = new Hono();
+  const reportRoutes = new Hono<{ Variables: StaffAuthVariables }>();
   reportRoutes.use("*", createRequireStaffPermission(options.db, options.auth, "globe.play.report.read"));
 
   reportRoutes.get("/", async (context) => {

@@ -145,6 +145,17 @@ test("Marketplace app draft transactions enforce tenant access, localization and
       mediaClient.release();
     }
 
+    await assert.rejects(
+      () => submitMarketplaceListing(db, {
+        developerId: organization.id,
+        appId: created.id,
+        actorCanonicalUserId: ownerId,
+        idempotencyKey: "integration-expired-media-evidence-0001",
+        now: new Date(Date.now() + 2 * 60 * 60 * 1000)
+      }),
+      (error: unknown) => error instanceof MarketplaceAppError && error.code === "INVALID_INPUT"
+    );
+
     const submission = await submitMarketplaceListing(db, {
       developerId: organization.id,
       appId: created.id,

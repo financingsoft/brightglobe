@@ -3,7 +3,7 @@
   "register_version": "1.0.0",
   "snapshot_date": "2026-12-08",
   "repository": "financingsoft/brightglobe",
-  "snapshot_commit": "89dafbc1bf712610c952cbf4b79be7dd92378419",
+  "snapshot_commit": "8c9d649085796c0bc8ab79ecd4f5bd14aa669fc7",
   "authority": "docs/PLAY_MARKETPLACE_IMPLEMENTATION_PLAN.md",
   "contract": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
   "purpose": "Reconciled source-to-contract register. Status is evidence-scoped and distinguishes branch-only automated tests from merged code and Staging acceptance.",
@@ -31,8 +31,10 @@
   },
   "audit_limitations": [
     "Source-level audit only; this register is not proof of live Staging behavior or Production acceptance.",
-    "PR #84 immutable listing submission, PR #105 APK quarantine intake, PR #112 Listing media quarantine upload, PR #113 revision media management, PR #114 developer portal submission completion, and PR #115 Listing media PostgreSQL/outbox coverage are merged on main. Exact-head CI passed for PRs #114 and #115; this is automated source evidence, not Staging acceptance.",
-    "APK and Listing media upload/quarantine foundations exist. Trusted scanner runtime/provider, server-side byte/MIME/content validation, approved media-slot policy, release orchestration and distribution authorization remain open.",
+    "PR #84 immutable listing submission, PR #105 APK quarantine intake, PR #112 Listing media quarantine upload, PR #113 revision media management, PR #114 developer portal submission completion, PR #115 Listing media PostgreSQL/outbox coverage, PR #118 responsive submission E2E and PR #119 responsive media-upload E2E are merged on main. Exact-head CI passed for the relevant merged PRs; this is automated source evidence, not Staging acceptance.",
+    "Listing media intake performs a bounded 16-byte R2 signature/MIME prefilter. Full format decoding, streaming SHA-256, trusted scanner runtime/provider and scan evidence remain open; APK malware scanning remains Round 9.",
+    "The same responsive Next.js developer portal has desktop/mobile browser E2E coverage for submission and media upload at 1280px and 390px. No separate native mobile developer portal exists in the inspected repository and none is claimed.",
+    "Product-approved media-slot counts/dimensions/duration policy and Staging acceptance remain open.",
     "PR #83 Staff RBAC foundation is merged, but reviewer queue, decision service and routes are not implemented end-to-end.",
     "No shared Neon migration, Staging/Production deployment, cloud binding/secret/DNS change or external side effect was performed.",
     "PR #72 Devnet BG payout adapter is separate; payouts/rewards remain excluded from Globe Play V1."
@@ -70,15 +72,16 @@
         "developer-app-routes",
         "developer-app-routes.test",
         "marketplace-apps.integration",
-        "developer portal build/typecheck"
+        "developer portal build/typecheck",
+        "listing-submission-responsive.spec.ts (desktop 1280px and mobile 390px)"
       ],
       "staging_evidence": "not_provided_in_this_snapshot",
       "owner": "Developer Platform + Listing Submission",
       "status": "automated_tests_passed",
-      "blockers": "Immutable localized submission snapshots, idempotent submit command, revision membership, audit/outbox and the developer portal submit-for-review action are merged. PR #84 is merged as 1e55d5923c1301f708546b4fe2dd1fdd58d564c3; PR #114 is merged as ecb200071ff6d0eeabcf41661639b58db1733f12 and fixes the strict PATCH contract for privacy disclosure, rights confirmation and platform compatibility fields. Exact-head CI passed for PR #114. No Staging acceptance is claimed; remaining Round 6 gates are tracked under G-05 and the implementation plan.",
+      "blockers": "Immutable localized submission snapshots, idempotent submit command, revision membership, audit/outbox and the developer portal submit-for-review action are merged. PR #84 is merged as 1e55d5923c1301f708546b4fe2dd1fdd58d564c3; PR #114 is merged as ecb200071ff6d0eeabcf41661639b58db1733f12 and fixes the strict PATCH contract for privacy disclosure, rights confirmation and platform compatibility fields. PR #118 is merged as d0e4ee0e204b5654f7a03dead50bcd1f00fefa48 and adds desktop/mobile browser E2E for the same responsive portal. Exact-head CI passed. No Staging acceptance is claimed; remaining Round 6 gates are tracked under G-05 and the implementation plan.",
       "target_round": "R6",
-      "evidence_commit": "ecb200071ff6d0eeabcf41661639b58db1733f12",
-      "evidence_state": "merged_main_ci_passed_staging_not_verified"
+      "evidence_commit": "d0e4ee0e204b5654f7a03dead50bcd1f00fefa48",
+      "evidence_state": "merged_main_ci_passed_responsive_browser_e2e_staging_not_verified"
     },
     {
       "capability_id": "G-02",
@@ -191,8 +194,12 @@
         "backend/src/marketplace/developer-artifact-routes.ts",
         "backend/src/services/marketplace-artifacts.ts",
         "backend/src/marketplace/developer-listing-media-routes.ts",
+        "backend/src/marketplace/listing-media-signature.ts",
         "backend/src/services/marketplace-listing-media.ts",
         "backend/src/services/marketplace-listing-media.integration.test.ts",
+        "apps/developer-web/e2e/portal-fixtures.ts",
+        "apps/developer-web/e2e/listing-media-responsive.spec.ts",
+        "apps/developer-web/e2e/listing-submission-responsive.spec.ts",
         "backend/drizzle-drafts/0026_marketplace_artifact_upload_sessions.sql",
         "backend/drizzle-drafts/0028_marketplace_listing_media_foundation.sql",
         "backend/drizzle-drafts/0029_marketplace_listing_media_lifecycle_guards.sql",
@@ -234,6 +241,8 @@
         "developer-artifact-routes",
         "developer-listing-media-routes",
         "marketplace-listing-media.integration",
+        "listing-media-responsive.spec.ts (desktop 1280px and mobile 390px)",
+        "listing-submission-responsive.spec.ts (desktop 1280px and mobile 390px)",
         "0028 listing media foundation assertions/behavior",
         "0029 listing media lifecycle assertions/behavior",
         "0031 domain outbox allowlist assertions/behavior"
@@ -241,10 +250,10 @@
       "staging_evidence": "not_provided_in_this_snapshot",
       "owner": "Security + Release Engineering",
       "status": "partially_implemented",
-      "blockers": "Private APK and Listing media upload/quarantine flows, tenant-scoped developer APIs, draft revision media management, upload idempotency, quarantine persistence, audit/outbox and PostgreSQL integration coverage are implemented. PR #105, #112 and #113 are merged; PR #115 is merged as 89dafbc1bf712610c952cbf4b79be7dd92378419 and its exact-head Backend CI, backend validation and Contract Guard passed. The Listing media quarantine outbox event is explicitly allowlisted while the existing APK quarantine event remains allowed. Still open: trusted server-side byte/MIME/content validation and scanner runtime/provider (APK scanning is Round 9), positive/negative scanner-role runtime evidence, product-approved media-slot counts/dimensions/duration policy, end-to-end PC/mobile parity and Staging acceptance. Upload completion is not a clean verdict, security approval or release authorization.",
+      "blockers": "Private APK and Listing media upload/quarantine flows, tenant-scoped developer APIs, draft revision media management, upload idempotency, quarantine persistence, audit/outbox, PostgreSQL integration and responsive desktop/mobile browser E2E are implemented. PR #105, #112, #113 and #115 are merged; PR #119 is merged as 8c9d649085796c0bc8ab79ecd4f5bd14aa669fc7 and adds desktop/mobile media upload E2E, verifying pending scan and non-attachability. Upload completion currently performs a bounded 16-byte R2 signature/MIME prefilter only; it is not a full decoder, streaming SHA-256 or clean verdict. Still open: full format/content validation and trusted scanner runtime/provider (APK scanning is Round 9), positive/negative scanner-role runtime evidence, product-approved media-slot counts/dimensions/duration policy and Staging acceptance. No separate native mobile developer app exists in the inspected repository; only responsive browser parity is evidenced. Upload completion is not a clean verdict, security approval or release authorization.",
       "target_round": "R6 upload/quarantine; R9 trusted scanning",
-      "evidence_commit": "89dafbc1bf712610c952cbf4b79be7dd92378419",
-      "evidence_state": "merged_main_ci_passed_staging_not_verified"
+      "evidence_commit": "8c9d649085796c0bc8ab79ecd4f5bd14aa669fc7",
+      "evidence_state": "merged_main_ci_passed_responsive_browser_e2e_staging_not_verified"
     },
     {
       "capability_id": "G-06",

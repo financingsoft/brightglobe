@@ -52,6 +52,11 @@ test("staff RBAC resolves only active, current server-side grants and protects a
     assert.equal(grantsByRole.get("globe_play_security_reviewer")?.has("globe.play.artifact.review"), true);
     assert.equal(grantsByRole.get("globe_play_security_reviewer")?.has("globe.play.release.approve"), false);
     assert.equal(grantsByRole.get("globe_play_release_approver")?.has("globe.play.release.approve"), true);
+    assert.equal(grantsByRole.get("globe_play_release_approver")?.has("globe.play.listing.approve"), false);
+    assert.equal(grantsByRole.get("globe_play_listing_approver")?.has("globe.play.listing.read"), true);
+    assert.equal(grantsByRole.get("globe_play_listing_approver")?.has("globe.play.listing.approve"), true);
+    assert.equal(grantsByRole.get("globe_play_listing_approver")?.has("globe.play.release.approve"), false);
+    assert.equal(grantsByRole.get("globe_play_listing_approver")?.has("globe.play.distribution.revoke"), false);
     assert.equal(grantsByRole.get("globe_play_release_approver")?.has("globe.play.distribution.revoke"), true);
 
     // Keep this fixture compatible with the reward-engine CI user table and the

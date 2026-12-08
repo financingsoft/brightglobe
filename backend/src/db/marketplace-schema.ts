@@ -175,7 +175,7 @@ export const appListingRevisions = marketplace.table("app_listing_revisions", {
   check("app_listing_revisions_number_check", sql.raw("revision_number > 0")),
   check("app_listing_revisions_status_check", sql.raw("status IN ('draft','submitted','in_review','approved','published','rejected','superseded')")),
   check("app_listing_revisions_checksum_check", sql.raw("metadata_checksum ~ '^[a-f0-9]{64}$'")),
-  check("app_listing_revisions_locale_check", sql.raw("content_locale ~ '^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$'"))
+  check("app_listing_revisions_locale_check", sql.raw("content_locale ~ '^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$'")),
   check("app_listing_revisions_staff_decision_identity_check", sql.raw("status NOT IN ('approved','rejected') OR (reviewed_by_staff_principal_id IS NOT NULL AND reviewed_by_canonical_user_id IS NULL)")),
 ]);
 
@@ -692,7 +692,7 @@ export const appListingSubmissions = marketplace.table("app_listing_submissions"
   check("app_listing_submissions_checksum_check", sql.raw("snapshot_checksum ~ '^[a-f0-9]{64}$'")),
   check("app_listing_submissions_revision_count_check", sql.raw("revision_count BETWEEN 1 AND 8")),
   check("app_listing_submissions_snapshot_shape_check", sql.raw("jsonb_typeof(snapshot) = 'object' AND snapshot ? 'revisions' AND jsonb_typeof(snapshot->'revisions') = 'array' AND jsonb_array_length(snapshot->'revisions') = revision_count")),
-  check("app_listing_submissions_idempotency_check", sql.raw("length(btrim(idempotency_key)) BETWEEN 16 AND 128"))
+  check("app_listing_submissions_idempotency_check", sql.raw("length(btrim(idempotency_key)) BETWEEN 16 AND 128")),
   check("app_listing_submissions_staff_decision_identity_check", sql.raw("status NOT IN ('changes_requested','approved','rejected') OR (reviewed_by_staff_principal_id IS NOT NULL AND reviewed_by_canonical_user_id IS NULL)")),
 ]);
 

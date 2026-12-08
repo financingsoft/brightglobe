@@ -439,7 +439,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
           staffPrincipalId: context.get("staffAuth").staffPrincipalId,
           idempotencyKey: context.req.header("Idempotency-Key") ?? ""
         });
-        return privateJson({ data: result }, 201);
+        return privateJson({ data: result }, result.replayed ? 200 : 201);
       } catch (error) {
         if (error instanceof MarketplaceReportError) {
           const status = error.code === "NOT_FOUND" ? 404

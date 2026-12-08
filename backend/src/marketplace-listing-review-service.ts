@@ -11,7 +11,9 @@ export type ListingReviewAssignmentErrorCode =
   | "INVALID_INPUT"
   | "NOT_FOUND"
   | "INVALID_STATE"
-  | "ALREADY_ASSIGNED";
+  | "ALREADY_ASSIGNED"
+  | "IDEMPOTENCY_CONFLICT"
+  | "NOT_ASSIGNED";
 
 export class ListingReviewAssignmentError extends Error {
   constructor(readonly code: ListingReviewAssignmentErrorCode, message: string) {
@@ -94,5 +96,99 @@ export async function claimListingReview(
     });
 
     return { assignmentId, submissionId: submission.id, status: "active" };
+  });
+}
+
+
+export type ListingReviewFindingInput = {
+  submissionId: string;
+  staffPrincipalId: string;
+  idempotencyKey: string;
+  reasonCode: string;
+  note: string;
+  evidence?: Record<string, unknown>;
+  now?: Date;
+};
+
+export class ListingReviewFindingError extends Error {
+  constructor(readonly code: ListingReviewAssignmentErrorCode, message: string) {
+    super(message);
+    this.name = "ListingReviewFindingError";
+  }
+}
+
+export async function recordListingReviewFinding(
+  db: Database,
+  input: ListingReviewFindingInput
+): Promise<{ eventId: string; submissionId: string; status: "recorded"; replayed: boolean }> {
+  const now = input.now ?? new Date();
+  const key = typeof input.idempotencyKey === "string" ? input.idempotencyKey.trim() : "";
+  const reasonCode = typeof input.reasonCode === "string" ? input.reasonCode.trim() : "";
+  const note = typeof input.note === "string" ? input.note.trim() : "";
+  const evidence = input.evidence ?? {};
+  let evidenceJson = "";
+  try { evidenceJson = JSON.stringify(evidence); } catch { evidenceJson = ""; }
+  if (!isUuidV7(input.submissionId) || !isUuidV7(input.staffPrincipalId) ||
+      key.length < 16 || key.length > 128 ||
+      !/^[a-z][a-z0-9_.-]{1,47}$/.test(reasonCode) ||
+      note.length < 1 || note.length > 10000 ||
+      !evidence || typeof evidence !== "object" || Array.isArray(evidence) ||
+      !evidenceJson || new TextEncoder().encode(evidenceJson).byteLength > 16384 ||
+      Number.isNaN(now.getTime())) {
+    throw new ListingReviewFindingError("INVALID_INPUT", "A valid idempotency key, reason code, note and bounded evidence object are required.");
+  }
+
+  return db.transaction(async (tx) => {
+    const [submission] = await tx.select({ id: appListingSubmissions.id })
+      .from(appListingSubmissions)
+      .where(eq(appListingSubmissions.id, input.submissionId))
+      .limit(1)
+      .for("update");
+    if (!submission) throw new ListingReviewFindingError("NOT_FOUND", "The listing submission was not found.");
+
+    const [prior] = await tx.select({
+      id: appListingReviewEvents.id,
+      eventType: appListingReviewEvents.eventType,
+      reasonCode: appListingReviewEvents.reasonCode,
+      note: appListingReviewEvents.note,
+      evidence: appListingReviewEvents.evidence
+    }).from(appListingReviewEvents)
+      .where(and(
+        eq(appListingReviewEvents.submissionId, submission.id),
+        eq(appListingReviewEvents.actorStaffPrincipalId, input.staffPrincipalId),
+        eq(appListingReviewEvents.idempotencyKey, key)
+      ))
+      .limit(1);
+    if (prior) {
+      const same = prior.eventType === "finding" &&
+        prior.reasonCode === reasonCode && prior.note === note &&
+        JSON.stringify(prior.evidence) === evidenceJson;
+      if (!same) throw new ListingReviewFindingError("IDEMPOTENCY_CONFLICT", "This idempotency key was already used for a different review finding.");
+      return { eventId: prior.id, submissionId: submission.id, status: "recorded", replayed: true };
+    }
+
+    const [assignment] = await tx.select({ id: appListingReviewAssignments.id })
+      .from(appListingReviewAssignments)
+      .where(and(
+        eq(appListingReviewAssignments.submissionId, submission.id),
+        eq(appListingReviewAssignments.reviewerStaffPrincipalId, input.staffPrincipalId),
+        eq(appListingReviewAssignments.status, "active")
+      ))
+      .limit(1);
+    if (!assignment) throw new ListingReviewFindingError("NOT_ASSIGNED", "An active reviewer assignment is required to record findings.");
+
+    const eventId = createUuidV7(now.getTime());
+    await tx.insert(appListingReviewEvents).values({
+      id: eventId,
+      submissionId: submission.id,
+      actorStaffPrincipalId: input.staffPrincipalId,
+      eventType: "finding",
+      reasonCode,
+      note,
+      evidence,
+      idempotencyKey: key,
+      createdAt: now
+    });
+    return { eventId, submissionId: submission.id, status: "recorded", replayed: false };
   });
 }

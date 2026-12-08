@@ -8,7 +8,8 @@ BEGIN
     AND conrelid = 'marketplace.domain_outbox'::regclass;
   IF v_definition IS NULL
      OR position('listing_media.upload.quarantined.v1' IN v_definition) = 0
-     OR position('listing.submitted.v1' IN v_definition) = 0 THEN
+     OR position('listing.submitted.v1' IN v_definition) = 0
+     OR position('artifact.upload.quarantined.v1' IN v_definition) = 0 THEN
     RAISE EXCEPTION 'domain outbox event allowlist must retain listing submission and include listing media quarantine';
   END IF;
   RAISE NOTICE 'Listing media outbox event allowlist assertion passed.';

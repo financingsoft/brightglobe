@@ -147,11 +147,11 @@ export async function submitMarketplaceListingReport(
   }
 
   return db.transaction(async (tx) => {
-    const [reporter] = await tx.select({ id: canonicalUsers.id }).from(canonicalUsers)
+    const [reporter] = await tx.select({ id: canonicalUsers.id, status: canonicalUsers.status }).from(canonicalUsers)
       .where(eq(canonicalUsers.id, input.reporterCanonicalUserId))
       .for("update")
       .limit(1);
-    if (!reporter) throw new MarketplaceReportError("FORBIDDEN", "The reporter identity is not active.");
+    if (!reporter || reporter.status !== "active") throw new MarketplaceReportError("FORBIDDEN", "The reporter identity is not active.");
 
     const [existing] = await tx.select().from(appListingReports)
       .where(and(

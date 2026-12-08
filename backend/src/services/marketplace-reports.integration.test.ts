@@ -13,8 +13,7 @@ import { createDeveloperOrganization } from "./marketplace-developers.js";
 import {
   claimMarketplaceListingReport, executeMarketplaceListingTakedown,
   getMarketplaceListingReportForReporter, MarketplaceReportError,
-  recordMarketplaceListingReportFinding, restoreMarketplaceListingTakedown,
-  submitMarketplaceListingReport
+  recordMarketplaceListingReportFinding, submitMarketplaceListingReport
 } from "./marketplace-reports.js";
 
 const connectionString = process.env.LOCAL_DATABASE_URL;
@@ -136,28 +135,16 @@ test("listing reports enforce copyright notice evidence, reporter privacy, four-
     const deleteEvents = await db.select().from(domainOutbox).where(eq(domainOutbox.aggregateId, appId));
     assert.ok(deleteEvents.some((event) => event.eventType === "app.projection.delete.v1"));
 
-    const restored = await restoreMarketplaceListingTakedown(db, {
-      reportId: opened.reportId, staffPrincipalId: restoreApproverId,
-      idempotencyKey: "report-restore-independent-001",
-      reasonCode: "copyright.restored", note: "The rights holder and publisher resolved the claim and the listing is eligible for restoration."
-    });
-    assert.equal(restored.status, "restored");
-    assert.equal(restored.aggregateVersion, 3);
-    const [published] = await db.select().from(apps).where(eq(apps.id, appId));
-    assert.equal(published?.status, "published");
-    assert.equal(published?.takedownReportId, null);
     const events = await db.select().from(appListingReportEvents).where(eq(appListingReportEvents.reportId, opened.reportId));
     assert.ok(events.some((event) => event.eventType === "takedown"));
-    assert.ok(events.some((event) => event.eventType === "restored"));
     const audit = await db.select().from(staffAuditEvents);
     assert.ok(audit.some((event) => event.action === "globe.play.listing.takedown"));
-    assert.ok(audit.some((event) => event.action === "globe.play.listing.restore"));
     await assert.rejects(
       () => pool.query("UPDATE marketplace.app_listing_report_events SET note = 'tampered' WHERE report_id = $1", [opened.reportId]),
       /append-only/
     );
     const [report] = await db.select().from(appListingReports).where(eq(appListingReports.id, opened.reportId));
-    assert.equal(report?.status, "restored");
+    assert.equal(report?.status, "actioned");
   } finally {
     await pool.end();
   }

@@ -2,12 +2,12 @@ import { desc, eq, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import type { BetterAuthInstance } from "./auth.js";
-import { createRequireStaffPermission, type StaffAuthVariables } from "./middleware/require-staff-permission.js";
+import { createRequireStaffPermission, createRequireStaffPermissionWithStepUp, type StaffAuthVariables } from "./middleware/require-staff-permission.js";
 import type { Database } from "./db/client.js";
 import { appListingReviewEvents, appListingSubmissions, apps } from "./db/marketplace-schema.js";
 import { createStaffStepUpRoutes } from "./routes/staff-step-up.js";
 import { isUuidV7 } from "./identity/ids.js";
-import { claimListingReview, ListingReviewAssignmentError } from "./marketplace-listing-review-service.js";
+import { claimListingReview, ListingReviewAssignmentError, recordListingReviewFinding, ListingReviewFindingError, requestListingChanges, ListingReviewChangesRequestedError, decideListingReview, ListingReviewDecisionError } from "./marketplace-listing-review-service.js";
 
 export interface StaffReviewRateLimitBinding {
   limit(input: { key: string }): Promise<{ success: boolean }>;
@@ -45,7 +45,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
 
   app.use("*", cors({
     origin: (origin) => origin && origins.has(origin) ? origin : "",
-    allowHeaders: ["Content-Type", "Authorization", "X-Requested-With", "X-BG-Staff-Step-Up"],
+    allowHeaders: ["Content-Type", "Authorization", "X-Requested-With", "X-BG-Staff-Step-Up", "Idempotency-Key"],
     allowMethods: ["GET", "POST", "OPTIONS"],
     credentials: true,
     maxAge: 300
@@ -182,6 +182,119 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
           const status = error.code === "NOT_FOUND" ? 404
             : error.code === "INVALID_INPUT" ? 400
             : error.code === "ALREADY_ASSIGNED" ? 409 : 422;
+          return privateJson({ error: { code: error.code, message: error.message } }, status);
+        }
+        throw error;
+      }
+    }
+  );
+
+
+  listingRoutes.post(
+    "/submissions/:submissionId/findings",
+    createRequireStaffPermission(options.db, options.auth, "globe.play.listing.review"),
+    async (context) => {
+      const submissionId = context.req.param("submissionId");
+      if (!isUuidV7(submissionId)) {
+        return privateJson({ error: { code: "NOT_FOUND", message: "The listing submission was not found." } }, 404);
+      }
+      const body = await context.req.json().catch(() => null) as {
+        reasonCode?: unknown; note?: unknown; evidence?: unknown;
+      } | null;
+      const idempotencyKey = context.req.header("Idempotency-Key") ?? "";
+      if (!body || typeof body.reasonCode !== "string" || typeof body.note !== "string" ||
+          (body.evidence !== undefined && (!body.evidence || typeof body.evidence !== "object" || Array.isArray(body.evidence)))) {
+        return privateJson({ error: { code: "INVALID_INPUT", message: "A reason code, finding note and optional evidence object are required." } }, 400);
+      }
+      try {
+        const result = await recordListingReviewFinding(options.db, {
+          submissionId,
+          staffPrincipalId: context.get("staffAuth").staffPrincipalId,
+          idempotencyKey,
+          reasonCode: body.reasonCode,
+          note: body.note,
+          evidence: body.evidence as Record<string, unknown> | undefined
+        });
+        return privateJson({ data: result }, result.replayed ? 200 : 201);
+      } catch (error) {
+        if (error instanceof ListingReviewFindingError) {
+          const status = error.code === "NOT_FOUND" ? 404
+            : error.code === "INVALID_INPUT" ? 400
+            : error.code === "NOT_ASSIGNED" ? 403
+            : error.code === "IDEMPOTENCY_CONFLICT" ? 409 : 422;
+          return privateJson({ error: { code: error.code, message: error.message } }, status);
+        }
+        throw error;
+      }
+    }
+  );
+
+
+  listingRoutes.post(
+    "/submissions/:submissionId/decision",
+    createRequireStaffPermissionWithStepUp(options.db, options.auth, "globe.play.listing.approve"),
+    async (context) => {
+      const submissionId = context.req.param("submissionId");
+      if (!isUuidV7(submissionId)) {
+        return privateJson({ error: { code: "NOT_FOUND", message: "The listing submission was not found." } }, 404);
+      }
+      const body = await context.req.json().catch(() => null) as {
+        decision?: unknown; reasonCode?: unknown; note?: unknown;
+      } | null;
+      if (!body || (body.decision !== "approved" && body.decision !== "rejected") ||
+          typeof body.reasonCode !== "string" || typeof body.note !== "string") {
+        return privateJson({ error: { code: "INVALID_INPUT", message: "A supported decision, reason code and decision note are required." } }, 400);
+      }
+      try {
+        const result = await decideListingReview(options.db, {
+          submissionId,
+          approverStaffPrincipalId: context.get("staffAuth").staffPrincipalId,
+          idempotencyKey: context.req.header("Idempotency-Key") ?? "",
+          decision: body.decision,
+          reasonCode: body.reasonCode,
+          note: body.note
+        });
+        return privateJson({ data: result }, result.replayed ? 200 : 201);
+      } catch (error) {
+        if (error instanceof ListingReviewDecisionError) {
+          const status = error.code === "NOT_FOUND" ? 404
+            : error.code === "INVALID_INPUT" ? 400
+            : error.code === "NOT_ASSIGNED" ? 403
+            : error.code === "IDEMPOTENCY_CONFLICT" ? 409 : 422;
+          return privateJson({ error: { code: error.code, message: error.message } }, status);
+        }
+        throw error;
+      }
+    }
+  );
+
+  listingRoutes.post(
+    "/submissions/:submissionId/request-changes",
+    createRequireStaffPermission(options.db, options.auth, "globe.play.listing.review"),
+    async (context) => {
+      const submissionId = context.req.param("submissionId");
+      if (!isUuidV7(submissionId)) {
+        return privateJson({ error: { code: "NOT_FOUND", message: "The listing submission was not found." } }, 404);
+      }
+      const body = await context.req.json().catch(() => null) as { reasonCode?: unknown; note?: unknown } | null;
+      if (!body || typeof body.reasonCode !== "string" || typeof body.note !== "string") {
+        return privateJson({ error: { code: "INVALID_INPUT", message: "A reason code and change request note are required." } }, 400);
+      }
+      try {
+        const result = await requestListingChanges(options.db, {
+          submissionId,
+          staffPrincipalId: context.get("staffAuth").staffPrincipalId,
+          idempotencyKey: context.req.header("Idempotency-Key") ?? "",
+          reasonCode: body.reasonCode,
+          note: body.note
+        });
+        return privateJson({ data: result }, result.replayed ? 200 : 201);
+      } catch (error) {
+        if (error instanceof ListingReviewChangesRequestedError) {
+          const status = error.code === "NOT_FOUND" ? 404
+            : error.code === "INVALID_INPUT" ? 400
+            : error.code === "NOT_ASSIGNED" ? 403
+            : error.code === "IDEMPOTENCY_CONFLICT" || error.code === "DRAFT_EXISTS" ? 409 : 422;
           return privateJson({ error: { code: error.code, message: error.message } }, status);
         }
         throw error;

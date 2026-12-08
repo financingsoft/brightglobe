@@ -649,6 +649,48 @@
       "invalidationTags": [],
       "notes": "Dedicated staff review Worker; authenticated staff with server-resolved globe.play.listing.review atomically claims one submitted listing, transitions it to in_review and appends an assignment event.",
       "implementationStatus": "implemented-module"
+    },
+    {
+      "id": "staff-play-listing-findings-api",
+      "pattern": "/api/v1/staff/play/submissions/{submissionId}/findings",
+      "surface": "staff-review-api",
+      "access": "privileged",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "notes": "Appends an idempotent finding and bounded evidence metadata for the authenticated active reviewer; immutable event ledger only.",
+      "implementationStatus": "implemented"
+    },
+    {
+      "id": "staff-play-listing-request-changes-api",
+      "pattern": "/api/v1/staff/play/submissions/{submissionId}/request-changes",
+      "surface": "staff-review-api",
+      "access": "privileged",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "notes": "Completes the active reviewer assignment and creates new draft revisions from the immutable submitted revision set without mutating the submission snapshot.",
+      "implementationStatus": "implemented"
+    },
+    {
+      "id": "staff-play-listing-decision-api",
+      "pattern": "/api/v1/staff/play/submissions/{submissionId}/decision",
+      "surface": "staff-review-api",
+      "access": "privileged",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "notes": "TOTP step-up protected independent listing approval or rejection; requires a distinct approver from the assigned reviewer and does not authorize release or distribution.",
+      "implementationStatus": "implemented"
     }
   ]
 }

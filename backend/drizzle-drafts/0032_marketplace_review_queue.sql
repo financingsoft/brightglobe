@@ -25,14 +25,19 @@ CREATE TABLE marketplace.app_listing_review_events (
   reason_code varchar(48),
   note text,
   evidence jsonb NOT NULL DEFAULT '{}'::jsonb,
+  idempotency_key varchar(128),
   created_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT app_listing_review_events_type_check CHECK (event_type IN ('assigned','finding','changes_requested','approved','rejected','withdrawn','appeal_opened','appeal_decided')),
   CONSTRAINT app_listing_review_events_reason_check CHECK (reason_code IS NULL OR reason_code ~ '^[a-z][a-z0-9_.-]{1,47}$'),
   CONSTRAINT app_listing_review_events_note_check CHECK (note IS NULL OR length(note) <= 10000),
-  CONSTRAINT app_listing_review_events_evidence_check CHECK (jsonb_typeof(evidence) = 'object')
+  CONSTRAINT app_listing_review_events_evidence_check CHECK (jsonb_typeof(evidence) = 'object'),
+  CONSTRAINT app_listing_review_events_idempotency_check CHECK (idempotency_key IS NULL OR length(btrim(idempotency_key)) BETWEEN 16 AND 128)
 );
 CREATE INDEX app_listing_review_events_submission_created_idx
   ON marketplace.app_listing_review_events(submission_id, created_at);
+CREATE UNIQUE INDEX app_listing_review_events_idempotency_uidx
+  ON marketplace.app_listing_review_events(submission_id, actor_staff_principal_id, idempotency_key)
+  WHERE idempotency_key IS NOT NULL;
 CREATE OR REPLACE FUNCTION marketplace.reject_listing_review_event_mutation()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN

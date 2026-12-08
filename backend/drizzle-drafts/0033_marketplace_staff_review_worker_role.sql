@@ -44,6 +44,11 @@ GRANT INSERT (
 GRANT SELECT ON TABLE
   marketplace.apps,
   marketplace.app_listing_submissions,
+  marketplace.app_listing_submission_revisions,
+  marketplace.app_listing_revisions,
+  marketplace.app_listing_revision_categories,
+  marketplace.app_listing_revision_media,
+  marketplace.app_listing_platform_targets,
   marketplace.app_listing_review_assignments,
   marketplace.app_listing_review_events
 TO brightglobe_play_staff_review_app;
@@ -51,7 +56,28 @@ GRANT INSERT ON TABLE marketplace.app_listing_review_assignments
   TO brightglobe_play_staff_review_app;
 GRANT INSERT ON TABLE marketplace.app_listing_review_events
   TO brightglobe_play_staff_review_app;
-GRANT UPDATE (status, updated_at) ON TABLE marketplace.app_listing_submissions
+GRANT UPDATE (status, reviewed_at, decision_code, decision_note, updated_at)
+  ON TABLE marketplace.app_listing_submissions TO brightglobe_play_staff_review_app;
+GRANT UPDATE (status, reviewed_at, decision_code, decision_note, updated_at)
+  ON TABLE marketplace.app_listing_revisions TO brightglobe_play_staff_review_app;
+GRANT UPDATE (status, completed_at)
+  ON TABLE marketplace.app_listing_review_assignments TO brightglobe_play_staff_review_app;
+GRANT INSERT (
+  id, app_id, revision_number, content_locale, name, tagline, description,
+  website_url, privacy_policy_url, support_url, content_rating,
+  privacy_disclosure, rights_confirmed, metadata_checksum, status,
+  created_at, updated_at
+) ON TABLE marketplace.app_listing_revisions TO brightglobe_play_staff_review_app;
+GRANT INSERT (revision_id, category_id)
+  ON TABLE marketplace.app_listing_revision_categories TO brightglobe_play_staff_review_app;
+GRANT INSERT (
+  id, revision_id, media_type, object_version_id, alt_text, sort_order, created_at
+) ON TABLE marketplace.app_listing_revision_media TO brightglobe_play_staff_review_app;
+GRANT INSERT (
+  id, revision_id, platform, architecture, minimum_os_version, maximum_os_version,
+  availability_status, region_allowlist, device_families
+) ON TABLE marketplace.app_listing_platform_targets TO brightglobe_play_staff_review_app;
+GRANT UPDATE (status, completed_at) ON TABLE marketplace.app_listing_review_assignments
   TO brightglobe_play_staff_review_app;
 
 -- Explicitly absent: developer membership/invitation writes, submission snapshot

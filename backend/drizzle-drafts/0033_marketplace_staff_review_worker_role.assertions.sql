@@ -12,7 +12,9 @@ BEGIN
      OR NOT has_table_privilege(v_role, 'public.staff_principals', 'SELECT')
      OR NOT has_table_privilege(v_role, 'public.staff_role_assignments', 'SELECT')
      OR NOT has_table_privilege(v_role, 'marketplace.app_listing_submissions', 'SELECT')
-     OR NOT has_table_privilege(v_role, 'marketplace.app_listing_review_events', 'SELECT') THEN
+     OR NOT has_table_privilege(v_role, 'marketplace.app_listing_review_events', 'SELECT')
+     OR NOT has_table_privilege(v_role, 'marketplace.app_listing_revisions', 'SELECT')
+     OR NOT has_table_privilege(v_role, 'marketplace.app_listing_submission_revisions', 'SELECT') THEN
     RAISE EXCEPTION 'Staff review role is missing a required read grant';
   END IF;
 
@@ -43,8 +45,15 @@ BEGIN
      OR NOT has_column_privilege(v_role, 'marketplace.app_listing_review_events', 'event_type', 'INSERT')
      OR NOT has_column_privilege(v_role, 'marketplace.app_listing_review_events', 'idempotency_key', 'INSERT')
      OR NOT has_column_privilege(v_role, 'marketplace.app_listing_submissions', 'status', 'UPDATE')
+     OR NOT has_column_privilege(v_role, 'marketplace.app_listing_revisions', 'id', 'INSERT')
+     OR NOT has_column_privilege(v_role, 'marketplace.app_listing_revision_categories', 'revision_id', 'INSERT')
+     OR NOT has_column_privilege(v_role, 'marketplace.app_listing_revision_media', 'revision_id', 'INSERT')
+     OR NOT has_column_privilege(v_role, 'marketplace.app_listing_platform_targets', 'revision_id', 'INSERT')
+     OR NOT has_column_privilege(v_role, 'marketplace.app_listing_review_assignments', 'completed_at', 'UPDATE')
      OR NOT has_column_privilege(v_role, 'marketplace.app_listing_submissions', 'snapshot', 'SELECT')
      OR has_column_privilege(v_role, 'marketplace.app_listing_submissions', 'snapshot', 'UPDATE')
+     OR has_column_privilege(v_role, 'marketplace.app_listing_revisions', 'name', 'UPDATE')
+     OR has_table_privilege(v_role, 'marketplace.app_listing_revisions', 'UPDATE')
      OR has_table_privilege(v_role, 'marketplace.app_listing_review_assignments', 'DELETE')
      OR has_table_privilege(v_role, 'marketplace.app_listing_review_events', 'UPDATE')
      OR has_table_privilege(v_role, 'marketplace.app_listing_review_events', 'DELETE')

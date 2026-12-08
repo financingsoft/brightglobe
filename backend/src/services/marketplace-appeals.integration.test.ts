@@ -47,6 +47,7 @@ test("listing appeals are tenant-authorized, idempotent, append-only and four-ey
       slug: "appeal-publisher-" + ownerId.slice(-8),
       displayName: "Appeal Publisher"
     });
+    await pool.query("UPDATE marketplace.developers SET status = 'active', verification_status = 'verified' WHERE id = $1", [organization.id]);
     const appId = createUuidV7();
     const revisionId = createUuidV7();
     const submissionId = createUuidV7();

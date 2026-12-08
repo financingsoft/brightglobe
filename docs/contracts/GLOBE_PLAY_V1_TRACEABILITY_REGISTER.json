@@ -1,9 +1,9 @@
 {
   "register_format": "JSON",
   "register_version": "1.0.0",
-  "snapshot_date": "2026-11-29",
+  "snapshot_date": "2026-12-08",
   "repository": "financingsoft/brightglobe",
-  "snapshot_commit": "595d53aa82b92903591c186e244f314cd9c73c73",
+  "snapshot_commit": "89dafbc1bf712610c952cbf4b79be7dd92378419",
   "authority": "docs/PLAY_MARKETPLACE_IMPLEMENTATION_PLAN.md",
   "contract": "docs/contracts/GLOBE_PLAY_V1_AUDIT_TRACEABILITY_AND_GAP_CLOSURE_CONTRACT.md",
   "purpose": "Reconciled source-to-contract register. Status is evidence-scoped and distinguishes branch-only automated tests from merged code and Staging acceptance.",
@@ -30,10 +30,10 @@
     "deferred_by_scope": "Explicitly excluded/deferred by master plan."
   },
   "audit_limitations": [
-    "Source-level audit only; this register is not proof of live Staging behavior.",
-    "PR #84 is open and unmerged. Its developer submission workflow passed reported CI on exact head 595d53aa82b92903591c186e244f314cd9c73c73; branch-only evidence is not merged or deployed acceptance.",
+    "Source-level audit only; this register is not proof of live Staging behavior or Production acceptance.",
+    "PR #84 immutable listing submission, PR #105 APK quarantine intake, PR #112 Listing media quarantine upload, PR #113 revision media management, PR #114 developer portal submission completion, and PR #115 Listing media PostgreSQL/outbox coverage are merged on main. Exact-head CI passed for PRs #114 and #115; this is automated source evidence, not Staging acceptance.",
+    "APK and Listing media upload/quarantine foundations exist. Trusted scanner runtime/provider, server-side byte/MIME/content validation, approved media-slot policy, release orchestration and distribution authorization remain open.",
     "PR #83 Staff RBAC foundation is merged, but reviewer queue, decision service and routes are not implemented end-to-end.",
-    "No artifact quarantine/scanner, release orchestration, distribution authorization or full catalogue/user library workflow is accepted.",
     "No shared Neon migration, Staging/Production deployment, cloud binding/secret/DNS change or external side effect was performed.",
     "PR #72 Devnet BG payout adapter is separate; payouts/rewards remain excluded from Globe Play V1."
   ],
@@ -48,6 +48,8 @@
       "source_paths": [
         "backend/src/services/marketplace-apps.ts",
         "backend/src/marketplace/developer-app-routes.ts",
+        "backend/src/marketplace/developer-app-routes.test.ts",
+        "apps/developer-web/src/components/portal.tsx",
         "marketplace-api/developer-openapi.json",
         "backend/drizzle-drafts/0024_marketplace_listing_submissions.sql"
       ],
@@ -55,7 +57,8 @@
         "marketplace.app_listing_revisions"
       ],
       "api_operations": [
-        "POST /developers/{developerId}/apps/{appId}/submissions (PR #84; open/unmerged)"
+        "PATCH /developers/{developerId}/apps/{appId}/localizations/{locale}",
+        "POST /developers/{developerId}/apps/{appId}/submissions"
       ],
       "route_ids": [],
       "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
@@ -65,15 +68,17 @@
       ],
       "tests": [
         "developer-app-routes",
-        "marketplace-apps.integration"
+        "developer-app-routes.test",
+        "marketplace-apps.integration",
+        "developer portal build/typecheck"
       ],
       "staging_evidence": "not_provided_in_this_snapshot",
       "owner": "Developer Platform + Listing Submission",
       "status": "automated_tests_passed",
-      "blockers": "Immutable localized submission snapshot, idempotent command, revision membership, audit and transactional outbox are implemented in PR #84; reported CI passed on exact branch head 595d53a. PR remains open/unmerged. Artifact upload/quarantine/provenance remains missing; Round 6 exit gate is therefore not met.",
+      "blockers": "Immutable localized submission snapshots, idempotent submit command, revision membership, audit/outbox and the developer portal submit-for-review action are merged. PR #84 is merged as 1e55d5923c1301f708546b4fe2dd1fdd58d564c3; PR #114 is merged as ecb200071ff6d0eeabcf41661639b58db1733f12 and fixes the strict PATCH contract for privacy disclosure, rights confirmation and platform compatibility fields. Exact-head CI passed for PR #114. No Staging acceptance is claimed; remaining Round 6 gates are tracked under G-05 and the implementation plan.",
       "target_round": "R6",
-      "evidence_commit": "595d53aa82b92903591c186e244f314cd9c73c73",
-      "evidence_state": "branch_only_pr_open_unmerged"
+      "evidence_commit": "ecb200071ff6d0eeabcf41661639b58db1733f12",
+      "evidence_state": "merged_main_ci_passed_staging_not_verified"
     },
     {
       "capability_id": "G-02",
@@ -183,23 +188,63 @@
       "source_paths": [
         "backend/src/db/marketplace-schema.ts",
         "backend/src/marketplace-worker.ts",
+        "backend/src/marketplace/developer-artifact-routes.ts",
+        "backend/src/services/marketplace-artifacts.ts",
+        "backend/src/marketplace/developer-listing-media-routes.ts",
+        "backend/src/services/marketplace-listing-media.ts",
+        "backend/src/services/marketplace-listing-media.integration.test.ts",
+        "backend/drizzle-drafts/0026_marketplace_artifact_upload_sessions.sql",
+        "backend/drizzle-drafts/0028_marketplace_listing_media_foundation.sql",
+        "backend/drizzle-drafts/0029_marketplace_listing_media_lifecycle_guards.sql",
+        "backend/drizzle-drafts/0031_marketplace_listing_media_outbox_event.sql",
         "backend/wrangler.marketplace.jsonc"
       ],
       "schema_objects": [
-        "marketplace.app_artifacts"
+        "marketplace.app_artifact_upload_sessions",
+        "marketplace.app_artifacts",
+        "marketplace.listing_media_object_versions",
+        "marketplace.listing_media_upload_sessions",
+        "marketplace.listing_media_upload_parts",
+        "marketplace.listing_media_scan_evidence",
+        "marketplace.app_listing_revision_media",
+        "marketplace.domain_outbox"
       ],
-      "api_operations": [],
+      "api_operations": [
+        "POST /developers/{developerId}/apps/{appId}/versions/{versionId}/artifact-uploads",
+        "PUT /developers/{developerId}/apps/{appId}/versions/{versionId}/artifact-uploads/{uploadId}/parts/{partNumber}",
+        "POST /developers/{developerId}/apps/{appId}/versions/{versionId}/artifact-uploads/{uploadId}/complete",
+        "POST /developers/{developerId}/apps/{appId}/listing-media-uploads",
+        "PUT /developers/{developerId}/apps/{appId}/listing-media-uploads/{uploadId}/parts/{partNumber}",
+        "POST /developers/{developerId}/apps/{appId}/listing-media-uploads/{uploadId}/complete",
+        "GET /developers/{developerId}/apps/{appId}/revisions/{revisionId}/media",
+        "POST /developers/{developerId}/apps/{appId}/revisions/{revisionId}/media",
+        "PATCH /developers/{developerId}/apps/{appId}/revisions/{revisionId}/media/order",
+        "PATCH /developers/{developerId}/apps/{appId}/revisions/{revisionId}/media/{mediaId}",
+        "DELETE /developers/{developerId}/apps/{appId}/revisions/{revisionId}/media/{mediaId}"
+      ],
       "route_ids": [],
       "auth_policy": "Server-side canonical identity; object/tenant scope; public reads limited to approved projection",
       "cache_policy": "Public approved projection only; private/pending/quarantined/identity data no-store; verify invalidation",
-      "events": [],
-      "tests": [],
+      "events": [
+        "artifact.upload.quarantined.v1",
+        "listing_media.upload.quarantined.v1"
+      ],
+      "tests": [
+        "marketplace-artifacts.integration",
+        "developer-artifact-routes",
+        "developer-listing-media-routes",
+        "marketplace-listing-media.integration",
+        "0028 listing media foundation assertions/behavior",
+        "0029 listing media lifecycle assertions/behavior",
+        "0031 domain outbox allowlist assertions/behavior"
+      ],
       "staging_evidence": "not_provided_in_this_snapshot",
       "owner": "Security + Release Engineering",
-      "status": "implementation_missing",
-      "blockers": "Artifact schema exists, but upload/scanner pipeline and Worker wiring were not found in inspected paths.",
-      "target_round": "R6",
-      "evidence_commit": "5a0ed9db8b78954507a149f70c7b93d2ccfbb0a8"
+      "status": "partially_implemented",
+      "blockers": "Private APK and Listing media upload/quarantine flows, tenant-scoped developer APIs, draft revision media management, upload idempotency, quarantine persistence, audit/outbox and PostgreSQL integration coverage are implemented. PR #105, #112 and #113 are merged; PR #115 is merged as 89dafbc1bf712610c952cbf4b79be7dd92378419 and its exact-head Backend CI, backend validation and Contract Guard passed. The Listing media quarantine outbox event is explicitly allowlisted while the existing APK quarantine event remains allowed. Still open: trusted server-side byte/MIME/content validation and scanner runtime/provider (APK scanning is Round 9), positive/negative scanner-role runtime evidence, product-approved media-slot counts/dimensions/duration policy, end-to-end PC/mobile parity and Staging acceptance. Upload completion is not a clean verdict, security approval or release authorization.",
+      "target_round": "R6 upload/quarantine; R9 trusted scanning",
+      "evidence_commit": "89dafbc1bf712610c952cbf4b79be7dd92378419",
+      "evidence_state": "merged_main_ci_passed_staging_not_verified"
     },
     {
       "capability_id": "G-06",

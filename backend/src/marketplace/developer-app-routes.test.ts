@@ -16,7 +16,9 @@ function setup(overrides: Partial<DeveloperAppRouteDependencies> = {}) {
       getApp: async (input) => { calls.push("get:" + input.appId); return { id: appId, status: "draft" }; },
       createApp: async (input) => { calls.push("create:" + input.actorCanonicalUserId); return { id: appId, status: "draft" }; },
       updateAppDraft: async (input) => { calls.push("update:" + input.locale); return { appId, locale: input.locale, platformTargetCount: input.platformTargets?.length ?? 0, rightsConfirmed: input.listing.rightsConfirmed ?? false }; },
-      submitApp: async (input) => { calls.push("submit:" + input.idempotencyKey); return { id: appId, status: "submitted" }; }
+      submitApp: async (input) => { calls.push("submit:" + input.idempotencyKey); return { id: appId, status: "submitted" }; },
+      submitAppeal: async (input) => { calls.push("appeal:" + input.appellantCanonicalUserId + ":" + input.idempotencyKey); return { appealId: appId, status: "open", replayed: false }; },
+      getAppeal: async (input) => { calls.push("appeal-read:" + input.actorCanonicalUserId); return { id: appId, status: "open" }; }
     }
   };
   return { app: createDeveloperAppRoutes({ ...base, ...overrides }), calls };
@@ -113,6 +115,44 @@ test("draft localization updates accept and forward privacy, rights and platform
   assert.equal(payload.data.platformTargetCount, 1);
   assert.equal(payload.data.rightsConfirmed, true);
   assert.deepEqual(calls, ["update:en-US"]);
+});
+
+test("listing appeal requires authenticated developer identity and idempotency", async () => {
+  const { app, calls } = setup({ resolveIdentity: async () => null });
+  const anonymous = await app.request("/developers/" + developerId + "/apps/" + appId + "/submissions/" + appId + "/appeal", {
+    method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": "appeal-request-0001" },
+    body: JSON.stringify({ reason: "The rejection should be reviewed again." })
+  });
+  assert.equal(anonymous.status, 401);
+  assert.deepEqual(calls, []);
+
+  const authenticated = setup();
+  const missingKey = await authenticated.app.request("/developers/" + developerId + "/apps/" + appId + "/submissions/" + appId + "/appeal", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ reason: "The rejection should be reviewed again." })
+  });
+  assert.equal(missingKey.status, 400);
+  assert.deepEqual(authenticated.calls, []);
+});
+
+test("listing appeal forwards only server-resolved identity and private evidence", async () => {
+  const { app, calls } = setup();
+  const response = await app.request("/developers/" + developerId + "/apps/" + appId + "/submissions/" + appId + "/appeal", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Idempotency-Key": "appeal-request-0001" },
+    body: JSON.stringify({ reason: "The rejection should be reviewed again.", evidence: { evidenceRef: "private://evidence/1" } })
+  });
+  assert.equal(response.status, 201);
+  assert.equal(response.headers.get("Cache-Control"), "private, no-store, max-age=0");
+  assert.deepEqual(calls, ["appeal:" + user.canonicalUserId + ":appeal-request-0001"]);
+});
+
+test("listing appeal status is tenant-scoped and private no-store", async () => {
+  const { app, calls } = setup();
+  const response = await app.request("/developers/" + developerId + "/apps/" + appId + "/submissions/" + appId + "/appeal");
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("Cache-Control"), "private, no-store, max-age=0");
+  assert.deepEqual(calls, ["appeal-read:" + user.canonicalUserId]);
 });
 
 test("invalid app identifiers are non-enumerating 404s", async () => {

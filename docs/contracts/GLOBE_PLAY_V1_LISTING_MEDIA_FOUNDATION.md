@@ -50,7 +50,7 @@ Deliver a dedicated, tenant-isolated Listing media object/version and upload evi
 - Tests must be executed on exact commit SHA before claiming any gate passed.
 
 ## Status
-Draft foundation only. Drizzle source declarations and the schema-export test are included, but no application route/service integration, role grants, R2 configuration, disposable-PostgreSQL migration rehearsal, or deployment is included. CI results are tracked separately and must be green on the final PR head before this foundation is considered validated.
+The schema foundation is merged in PRs #108/#109. PR #112 now adds the developer-side private multipart quarantine API (create, part upload, resume/status, history, complete and abort) plus a developer-portal upload/history/resume/abort UI. The API deliberately reports `scanStatus=pending` and `attachable=false`; it does not create scan evidence, attach media to revisions, or promote media to public storage. PR #112 adds route-level tests for authentication, quarantine-only completion and missing-storage fail-closed behavior. This implementation remains pending final CI on its exact head SHA. Scanner role grants, trusted byte/MIME validation, scan evidence, media attach/replace/remove/reorder, required slot validation, immutable submission evidence and PC/mobile parity remain open. No R2 provisioning, Neon migration, deployment or production action is included.
 
 
 ## Migration compatibility blocker

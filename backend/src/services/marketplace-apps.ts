@@ -340,7 +340,7 @@ export async function submitMarketplaceListing(db: Database, input: {
         objectVersionId: appListingRevisionMedia.objectVersionId,
         altText: appListingRevisionMedia.altText,
         sortOrder: appListingRevisionMedia.sortOrder
-      }).from(appListingRevisionMedia).where(inArray(appListingRevisionMedia.revisionId, revisionIds))
+      }).from(appListingRevisionMedia).where(inArray(appListingRevisionMedia.revisionId, revisionIds)).for("update")
     ]);
     const mediaObjectVersionIds = [...new Set(mediaRows.map((row) => row.objectVersionId))];
     const mediaObjectRows = mediaObjectVersionIds.length ? await tx.select({
@@ -349,7 +349,7 @@ export async function submitMarketplaceListing(db: Database, input: {
       status: listingMediaObjectVersions.status,
       sha256: listingMediaObjectVersions.sha256,
       detectedMime: listingMediaObjectVersions.detectedMime
-    }).from(listingMediaObjectVersions).where(inArray(listingMediaObjectVersions.id, mediaObjectVersionIds)) : [];
+    }).from(listingMediaObjectVersions).where(inArray(listingMediaObjectVersions.id, mediaObjectVersionIds)).for("update") : [];
     const mediaScanEvidenceRows = mediaObjectVersionIds.length ? await tx.select({
       id: listingMediaScanEvidence.id,
       objectVersionId: listingMediaScanEvidence.objectVersionId,

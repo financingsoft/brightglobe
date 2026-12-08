@@ -121,3 +121,47 @@ BEGIN
   RAISE NOTICE 'Marketplace listing appeal behavioral assertions passed.';
 END;
 $behavior$;
+SET ROLE brightglobe_play_developer_app;
+DO $developer_actor_guard$
+BEGIN
+  BEGIN
+    INSERT INTO marketplace.app_listing_appeal_events(
+      id, appeal_id, actor_type, actor_staff_principal_id, event_type, note
+    ) VALUES (
+      'b2000000-0000-7000-8000-000000000003',
+      'b1000000-0000-7000-8000-000000000001',
+      'staff',
+      'b0000000-0000-7000-8000-000000000099',
+      'decided',
+      'A developer database role must not forge a staff decision.'
+    );
+    RAISE EXCEPTION 'developer Worker forged a staff appeal event';
+  EXCEPTION WHEN SQLSTATE '42501' THEN
+    RAISE NOTICE 'Developer role actor guard rejected a forged staff event.';
+  END;
+END;
+$developer_actor_guard$;
+RESET ROLE;
+
+SET ROLE brightglobe_play_staff_review_app;
+DO $staff_actor_guard$
+BEGIN
+  BEGIN
+    INSERT INTO marketplace.app_listing_appeal_events(
+      id, appeal_id, actor_type, actor_canonical_user_id, event_type, note
+    ) VALUES (
+      'b2000000-0000-7000-8000-000000000004',
+      'b1000000-0000-7000-8000-000000000001',
+      'developer',
+      '00000000-0000-4000-8000-000000000002',
+      'opened',
+      'A staff database role must not forge a developer event.'
+    );
+    RAISE EXCEPTION 'Staff Review Worker forged a developer appeal event';
+  EXCEPTION WHEN SQLSTATE '42501' THEN
+    RAISE NOTICE 'Staff role actor guard rejected a forged developer event.';
+  END;
+END;
+$staff_actor_guard$;
+RESET ROLE;
+

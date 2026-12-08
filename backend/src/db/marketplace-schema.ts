@@ -628,7 +628,7 @@ export const domainOutbox = marketplace.table("domain_outbox", {
 }, (t) => [
   index("domain_outbox_pending_idx").on(t.availableAt, t.createdAt).where(sql.raw("dispatched_at IS NULL")),
   index("domain_outbox_aggregate_history_idx").on(t.aggregateType, t.aggregateId, t.aggregateVersion),
-  check("domain_outbox_event_type_check", sql.raw("event_type IN ('app.projection.upsert.v1','app.projection.delete.v1','review.projection.upsert.v1','review.projection.delete.v1','listing.submitted.v1')")),
+  check("domain_outbox_event_type_check", sql.raw("event_type IN ('app.projection.upsert.v1','app.projection.delete.v1','review.projection.upsert.v1','review.projection.delete.v1','listing.submitted.v1','listing_media.upload.quarantined.v1')")),
   check("domain_outbox_versions_check", sql.raw("schema_version = 1 AND aggregate_version > 0")),
   check("domain_outbox_attempt_count_check", sql.raw("attempt_count >= 0")),
   check("domain_outbox_tags_count_check", sql.raw("cardinality(invalidation_tags) BETWEEN 1 AND 50")),

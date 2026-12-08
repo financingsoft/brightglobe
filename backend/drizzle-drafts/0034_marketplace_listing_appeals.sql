@@ -44,37 +44,7 @@ $;
 
 -- Replace the legacy canonical-user reviewer guard. A staff principal is the
 -- authoritative reviewer identity; never overload a canonical end-user ID.
-CREATE OR REPLACE FUNCTION marketplace.guard_listing_submission_immutable()
-RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-  IF TG_OP = 'DELETE' THEN
-    RAISE EXCEPTION 'listing submission history cannot be deleted' USING ERRCODE = '23514';
-  END IF;
-  IF (to_jsonb(NEW) - ARRAY['status','reviewed_by_canonical_user_id','reviewed_by_staff_principal_id','reviewed_at','decision_code','decision_note','updated_at'])
-     IS DISTINCT FROM
-     (to_jsonb(OLD) - ARRAY['status','reviewed_by_canonical_user_id','reviewed_by_staff_principal_id','reviewed_at','decision_code','decision_note','updated_at']) THEN
-    RAISE EXCEPTION 'listing submission snapshot is immutable' USING ERRCODE = '23514';
-  END IF;
-  IF NEW.status IS DISTINCT FROM OLD.status AND NOT (
-    (OLD.status = 'submitted' AND NEW.status IN ('in_review','changes_requested','approved','rejected','withdrawn')) OR
-    (OLD.status = 'in_review' AND NEW.status IN ('changes_requested','approved','rejected','withdrawn')) OR
-    (OLD.status = 'rejected' AND NEW.status = 'changes_requested' AND EXISTS (
-      SELECT 1 FROM marketplace.app_listing_appeals a
-      WHERE a.submission_id = OLD.id
-        AND a.status = 'overturned'
-        AND a.decided_by_staff_principal_id = NEW.reviewed_by_staff_principal_id
-    ))
-  ) THEN
-    RAISE EXCEPTION 'invalid listing submission state transition' USING ERRCODE = '23514';
-  END IF;
-  IF NEW.status IN ('changes_requested','approved','rejected') AND
-     (NEW.reviewed_by_staff_principal_id IS NULL OR NEW.reviewed_at IS NULL OR
-      NEW.decision_code IS NULL OR btrim(NEW.decision_code) = '') THEN
-    RAISE EXCEPTION 'listing review decision requires a staff principal, timestamp and reason code' USING ERRCODE = '23514';
-  END IF;
-  RETURN NEW;
-END;
-$$;
+
 
 CREATE TABLE marketplace.app_listing_appeals (
   id uuid PRIMARY KEY,
@@ -106,6 +76,38 @@ CREATE TABLE marketplace.app_listing_appeals (
 );
 CREATE INDEX app_listing_appeals_status_created_idx ON marketplace.app_listing_appeals(status, created_at DESC);
 CREATE INDEX app_listing_appeals_developer_created_idx ON marketplace.app_listing_appeals(developer_id, created_at DESC);
+
+CREATE OR REPLACE FUNCTION marketplace.guard_listing_submission_immutable()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION 'listing submission history cannot be deleted' USING ERRCODE = '23514';
+  END IF;
+  IF (to_jsonb(NEW) - ARRAY['status','reviewed_by_canonical_user_id','reviewed_by_staff_principal_id','reviewed_at','decision_code','decision_note','updated_at'])
+     IS DISTINCT FROM
+     (to_jsonb(OLD) - ARRAY['status','reviewed_by_canonical_user_id','reviewed_by_staff_principal_id','reviewed_at','decision_code','decision_note','updated_at']) THEN
+    RAISE EXCEPTION 'listing submission snapshot is immutable' USING ERRCODE = '23514';
+  END IF;
+  IF NEW.status IS DISTINCT FROM OLD.status AND NOT (
+    (OLD.status = 'submitted' AND NEW.status IN ('in_review','changes_requested','approved','rejected','withdrawn')) OR
+    (OLD.status = 'in_review' AND NEW.status IN ('changes_requested','approved','rejected','withdrawn')) OR
+    (OLD.status = 'rejected' AND NEW.status = 'changes_requested' AND EXISTS (
+      SELECT 1 FROM marketplace.app_listing_appeals a
+      WHERE a.submission_id = OLD.id
+        AND a.status = 'overturned'
+        AND a.decided_by_staff_principal_id = NEW.reviewed_by_staff_principal_id
+    ))
+  ) THEN
+    RAISE EXCEPTION 'invalid listing submission state transition' USING ERRCODE = '23514';
+  END IF;
+  IF NEW.status IN ('changes_requested','approved','rejected') AND
+     (NEW.reviewed_by_staff_principal_id IS NULL OR NEW.reviewed_at IS NULL OR
+      NEW.decision_code IS NULL OR btrim(NEW.decision_code) = '') THEN
+    RAISE EXCEPTION 'listing review decision requires a staff principal, timestamp and reason code' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$$;
 
 CREATE OR REPLACE FUNCTION marketplace.guard_listing_appeal_intake()
 RETURNS trigger LANGUAGE plpgsql AS $$

@@ -18,7 +18,6 @@ import {
 import { createUuidV7 } from "../identity/ids.js";
 import { platformCompatibilitySchema, type CanonicalPlatformCompatibility } from "../marketplace/canonical-listing-schema.js";
 import { evaluateListingReadiness } from "../marketplace/listing-readiness.js";
-import { validatePlatformCompatibility } from "../marketplace/platform-compatibility-validation.js";
 
 export type MarketplaceAppRole = "owner" | "admin" | "release_manager" | "analyst" | "support_readonly";
 export type AppPlatform = "android" | "ios" | "web" | "windows" | "macos" | "linux";

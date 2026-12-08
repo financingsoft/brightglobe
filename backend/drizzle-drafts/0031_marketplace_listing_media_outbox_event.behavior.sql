@@ -15,9 +15,22 @@ BEGIN
     now()
   );
 
+  INSERT INTO marketplace.domain_outbox(
+    event_id, event_type, schema_version, aggregate_type, aggregate_id,
+    aggregate_version, payload, invalidation_tags, occurred_at
+  ) VALUES (
+    'b3100000-0000-4000-8000-000000000007', 'artifact.upload.quarantined.v1', 1,
+    'artifact_upload_session', 'b3100000-0000-4000-8000-000000000008',
+    1, '{}'::jsonb, ARRAY['developer:b3100000-0000-4000-8000-000000000004'], now()
+  );
+
   IF NOT EXISTS (
     SELECT 1 FROM marketplace.domain_outbox
     WHERE event_id = v_event_id AND event_type = 'listing_media.upload.quarantined.v1'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM marketplace.domain_outbox
+    WHERE event_type = 'artifact.upload.quarantined.v1'
+      AND aggregate_id = 'b3100000-0000-4000-8000-000000000008'
   ) THEN
     RAISE EXCEPTION 'Listing media quarantine event was not persisted';
   END IF;

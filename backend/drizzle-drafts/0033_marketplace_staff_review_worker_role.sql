@@ -56,8 +56,12 @@ GRANT INSERT ON TABLE marketplace.app_listing_review_assignments
   TO brightglobe_play_staff_review_app;
 GRANT INSERT ON TABLE marketplace.app_listing_review_events
   TO brightglobe_play_staff_review_app;
-GRANT UPDATE (status, updated_at) ON TABLE marketplace.app_listing_submissions
-  TO brightglobe_play_staff_review_app;
+GRANT UPDATE (status, reviewed_at, decision_code, decision_note, updated_at)
+  ON TABLE marketplace.app_listing_submissions TO brightglobe_play_staff_review_app;
+GRANT UPDATE (status, reviewed_at, decision_code, decision_note, updated_at)
+  ON TABLE marketplace.app_listing_revisions TO brightglobe_play_staff_review_app;
+GRANT UPDATE (status, completed_at)
+  ON TABLE marketplace.app_listing_review_assignments TO brightglobe_play_staff_review_app;
 GRANT INSERT (
   id, app_id, revision_number, content_locale, name, tagline, description,
   website_url, privacy_policy_url, support_url, content_rating,

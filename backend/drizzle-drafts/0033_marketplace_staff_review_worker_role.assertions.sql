@@ -39,7 +39,6 @@ BEGIN
 
   IF NOT has_table_privilege(v_role, 'marketplace.apps', 'SELECT')
      OR NOT has_table_privilege(v_role, 'marketplace.app_listing_review_assignments', 'SELECT')
-     OR has_table_privilege(v_role, 'marketplace.app_listing_review_events', 'SELECT')
      OR has_table_privilege(v_role, 'marketplace.apps', 'UPDATE')
      OR has_table_privilege(v_role, 'marketplace.app_listing_submissions', 'UPDATE')
      OR has_table_privilege(v_role, 'marketplace.app_listing_review_events', 'INSERT')

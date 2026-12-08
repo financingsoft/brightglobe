@@ -18,10 +18,12 @@ function privateJson(value: unknown, status = 200) {
 
 export function createMarketplaceReportRoutes(db: Database, auth: BetterAuthInstance) {
   const routes = new Hono<{ Variables: CanonicalAuthVariables }>();
-  routes.use("*", createRequireCanonicalAuth(db, auth));
-  routes.use("*", async (_context, next) => {
+  routes.use("*", async (context, next) => {
+    context.header("Cache-Control", "private, no-store, max-age=0");
+    context.header("Pragma", "no-cache");
     await next();
   });
+  routes.use("*", createRequireCanonicalAuth(db, auth));
 
   routes.post("/", async (context) => {
     const body = await context.req.json().catch(() => null) as {

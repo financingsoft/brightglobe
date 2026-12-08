@@ -371,7 +371,6 @@ export async function requestListingChanges(
         metadataChecksum: old.metadataChecksum,
         status: "draft",
         submittedByCanonicalUserId: null,
-        reviewedByCanonicalUserId: null,
         decisionCode: null,
         decisionNote: null,
         submittedAt: null,
@@ -413,7 +412,6 @@ export async function requestListingChanges(
     await tx.update(appListingSubmissions)
       .set({
         status: "changes_requested",
-        reviewedByCanonicalUserId: null,
         reviewedByStaffPrincipalId: input.staffPrincipalId,
         reviewedAt: now,
         decisionCode: reasonCode,
@@ -553,7 +551,6 @@ export async function decideListingReview(
 
     await tx.update(appListingSubmissions).set({
       status: input.decision,
-      reviewedByCanonicalUserId: null,
       reviewedByStaffPrincipalId: input.approverStaffPrincipalId,
       reviewedAt: now,
       decisionCode: reasonCode,
@@ -562,7 +559,6 @@ export async function decideListingReview(
     }).where(eq(appListingSubmissions.id, submission.id));
     await tx.update(appListingRevisions).set({
       status: input.decision,
-      reviewedByCanonicalUserId: null,
       reviewedByStaffPrincipalId: input.approverStaffPrincipalId,
       reviewedAt: now,
       decisionCode: reasonCode,

@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, gt, inArray } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import {
   appListingReportEvents,
@@ -164,6 +164,15 @@ export async function submitMarketplaceListingReport(
         stableJson(existing.copyrightNotice) === stableJson(copyrightNotice);
       if (!same) throw new MarketplaceReportError("IDEMPOTENCY_CONFLICT", "This idempotency key was already used for a different report.");
       return { reportId: existing.id, status: existing.status, replayed: true };
+    }
+
+    const recentReports = await tx.select({ id: appListingReports.id }).from(appListingReports)
+      .where(and(
+        eq(appListingReports.reporterCanonicalUserId, input.reporterCanonicalUserId),
+        gt(appListingReports.createdAt, new Date(now.getTime() - 24 * 60 * 60 * 1000))
+      )).limit(10);
+    if (recentReports.length >= 10) {
+      throw new MarketplaceReportError("FORBIDDEN", "The daily report submission limit has been reached.");
     }
 
     const [app] = await tx.select({ id: apps.id, status: apps.status })

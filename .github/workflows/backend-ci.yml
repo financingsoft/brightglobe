@@ -100,6 +100,20 @@ jobs:
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle-drafts/0024_marketplace_listing_submissions.sql
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle-drafts/0024_marketplace_listing_submissions.assertions.sql
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle-drafts/0024_marketplace_listing_submissions.behavior.sql
+          # Exercise the non-empty legacy-media path against an isolated clone.
+          # The primary CI database continues through the zero-row success path below.
+          ADMIN_DATABASE_URL="${LOCAL_DATABASE_URL%/*}/postgres"
+          psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE DATABASE brightglobe_legacy_media_ci TEMPLATE brightglobe_ci;"
+          LEGACY_DATABASE_URL="${LOCAL_DATABASE_URL%/*}/brightglobe_legacy_media_ci"
+          psql "$LEGACY_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle-drafts/0028_marketplace_listing_media_legacy_preflight.fixture.sql
+          if psql "$LEGACY_DATABASE_URL" -v ON_ERROR_STOP=1 -v VERBOSITY=verbose -f drizzle-drafts/0028_marketplace_listing_media_foundation.sql > /tmp/listing-media-legacy-preflight.log 2>&1; then
+            cat /tmp/listing-media-legacy-preflight.log
+            echo "Expected Listing media migration to fail closed for legacy rows."
+            exit 1
+          fi
+          grep -Fq "55000" /tmp/listing-media-legacy-preflight.log
+          grep -Fq "existing app_listing_revision_media row(s)" /tmp/listing-media-legacy-preflight.log
+          echo "Legacy Listing media migration preflight rejected non-empty historical rows as expected."
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle-drafts/0026_marketplace_artifact_upload_sessions.sql
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle-drafts/0028_marketplace_listing_media_foundation.sql
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle-drafts/0028_marketplace_listing_media_foundation.assertions.sql

@@ -76,6 +76,29 @@ CREATE TABLE marketplace.listing_media_upload_parts (
   CONSTRAINT listing_media_upload_parts_size_check CHECK(size_bytes BETWEEN 1 AND 8388608)
 );
 
+-- Fail closed if the pre-existing media table contains rows. The new
+-- object-version table is intentionally separate from APK storage, so legacy
+-- object_version_id values cannot be assumed to identify Listing media objects.
+-- A reviewed, auditable backfill must run before this foundation migration when
+-- legacy rows exist; never fabricate object versions or mark them clean here.
+DO $legacy_listing_media_preflight$
+DECLARE
+  v_existing_media_rows bigint;
+BEGIN
+  SELECT count(*) INTO v_existing_media_rows
+    FROM marketplace.app_listing_revision_media;
+  IF v_existing_media_rows > 0 THEN
+    RAISE EXCEPTION USING
+      ERRCODE = '55000',
+      MESSAGE = format(
+        'Listing media foundation blocked: %s existing app_listing_revision_media row(s) require an approved object-version reconciliation/backfill before adding the object-version foreign key',
+        v_existing_media_rows
+      ),
+      HINT = 'Inventory every legacy object_version_id and its authoritative source. Apply a reviewed backfill or data-repair plan, then rerun this draft migration on a disposable PostgreSQL clone.';
+  END IF;
+END;
+$legacy_listing_media_preflight$;
+
 -- Enforce that each Listing media row references a real immutable media object
 -- and that the referenced object belongs to the same developer organization.
 ALTER TABLE marketplace.app_listing_revision_media

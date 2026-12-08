@@ -538,6 +538,7 @@ export const reviewRevisions = marketplace.table("review_revisions", {
   createdByCanonicalUserId: uuid("created_by_canonical_user_id").notNull().references(() => canonicalUsers.id, { onDelete: "restrict" }),
   moderationStatus: varchar("moderation_status", { length: 16 }).notNull().default("pending"),
   reviewedByCanonicalUserId: uuid("reviewed_by_canonical_user_id").references(() => canonicalUsers.id, { onDelete: "restrict" }),
+  reviewedByStaffPrincipalId: uuid("reviewed_by_staff_principal_id").references(() => staffPrincipals.id, { onDelete: "restrict" }),
   decisionCode: varchar("decision_code", { length: 40 }),
   reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
@@ -674,6 +675,7 @@ export const appListingSubmissions = marketplace.table("app_listing_submissions"
   revisionCount: smallint("revision_count").notNull(),
   submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),
   reviewedByCanonicalUserId: uuid("reviewed_by_canonical_user_id").references(() => canonicalUsers.id, { onDelete: "restrict" }),
+  reviewedByStaffPrincipalId: uuid("reviewed_by_staff_principal_id").references(() => staffPrincipals.id, { onDelete: "restrict" }),
   reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
   decisionCode: varchar("decision_code", { length: 40 }),
   decisionNote: text("decision_note"),
@@ -690,6 +692,144 @@ export const appListingSubmissions = marketplace.table("app_listing_submissions"
   check("app_listing_submissions_revision_count_check", sql.raw("revision_count BETWEEN 1 AND 8")),
   check("app_listing_submissions_snapshot_shape_check", sql.raw("jsonb_typeof(snapshot) = 'object' AND snapshot ? 'revisions' AND jsonb_typeof(snapshot->'revisions') = 'array' AND jsonb_array_length(snapshot->'revisions') = revision_count")),
   check("app_listing_submissions_idempotency_check", sql.raw("length(btrim(idempotency_key)) BETWEEN 16 AND 128"))
+]);
+
+export const appListingAppeals = marketplace.table("app_listing_appeals", {
+  id: uuid("id").primaryKey(),
+  submissionId: uuid("submission_id").notNull().references(() => appListingSubmissions.id, { onDelete: "restrict" }),
+  appId: uuid("app_id").notNull().references(() => apps.id, { onDelete: "restrict" }),
+  developerId: uuid("developer_id").notNull().references(() => developers.id, { onDelete: "restrict" }),
+  appellantCanonicalUserId: uuid("appellant_canonical_user_id").notNull().references(() => canonicalUsers.id, { onDelete: "restrict" }),
+  reason: text("reason").notNull(),
+  evidence: jsonb("evidence").$type<Record<string, unknown>>().notNull().default({}),
+  status: varchar("status", { length: 16 }).notNull().default("open"),
+  decisionCode: varchar("decision_code", { length: 48 }),
+  decisionNote: text("decision_note"),
+  decidedByStaffPrincipalId: uuid("decided_by_staff_principal_id").references(() => staffPrincipals.id, { onDelete: "restrict" }),
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
+}, (t) => [
+  uniqueIndex("app_listing_appeals_submission_uidx").on(t.submissionId),
+  index("app_listing_appeals_status_created_idx").on(t.status, t.createdAt),
+  index("app_listing_appeals_developer_created_idx").on(t.developerId, t.createdAt),
+  check("app_listing_appeals_status_check", sql.raw("status IN ('open','upheld','overturned','withdrawn')")),
+  check("app_listing_appeals_reason_check", sql.raw("length(btrim(reason)) BETWEEN 8 AND 5000")),
+  check("app_listing_appeals_evidence_check", sql.raw("jsonb_typeof(evidence) = 'object'")),
+  check("app_listing_appeals_decision_check", sql.raw("((status IN ('open','withdrawn') AND decision_code IS NULL AND decision_note IS NULL AND decided_by_staff_principal_id IS NULL AND decided_at IS NULL) OR (status IN ('upheld','overturned') AND decision_code IS NOT NULL AND decision_note IS NOT NULL AND decided_by_staff_principal_id IS NOT NULL AND decided_at IS NOT NULL))"))
+]);
+
+export const appListingAppealEvents = marketplace.table("app_listing_appeal_events", {
+  id: uuid("id").primaryKey(),
+  appealId: uuid("appeal_id").notNull().references(() => appListingAppeals.id, { onDelete: "restrict" }),
+  actorType: varchar("actor_type", { length: 16 }).notNull(),
+  actorCanonicalUserId: uuid("actor_canonical_user_id").references(() => canonicalUsers.id, { onDelete: "restrict" }),
+  actorStaffPrincipalId: uuid("actor_staff_principal_id").references(() => staffPrincipals.id, { onDelete: "restrict" }),
+  eventType: varchar("event_type", { length: 24 }).notNull(),
+  reasonCode: varchar("reason_code", { length: 48 }),
+  note: text("note"),
+  evidence: jsonb("evidence").$type<Record<string, unknown>>().notNull().default({}),
+  idempotencyKey: varchar("idempotency_key", { length: 128 }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
+}, (t) => [
+  index("app_listing_appeal_events_appeal_created_idx").on(t.appealId, t.createdAt),
+  uniqueIndex("app_listing_appeal_events_idempotency_uidx").on(t.appealId, t.actorType, t.actorCanonicalUserId, t.actorStaffPrincipalId, t.idempotencyKey).where(sql.raw("idempotency_key IS NOT NULL")),
+  check("app_listing_appeal_events_actor_check", sql.raw("(actor_type = 'developer' AND actor_canonical_user_id IS NOT NULL AND actor_staff_principal_id IS NULL) OR (actor_type = 'staff' AND actor_canonical_user_id IS NULL AND actor_staff_principal_id IS NOT NULL)")),
+  check("app_listing_appeal_events_type_check", sql.raw("event_type IN ('opened','finding','decided','withdrawn')")),
+  check("app_listing_appeal_events_reason_check", sql.raw("reason_code IS NULL OR reason_code ~ '^[a-z][a-z0-9_.-]{1,47}
+  id: uuid("id").primaryKey(),
+  submissionId: uuid("submission_id").notNull().references(() => appListingSubmissions.id, { onDelete: "restrict" }),
+  reviewerStaffPrincipalId: uuid("reviewer_staff_principal_id").notNull().references(() => staffPrincipals.id, { onDelete: "restrict" }),
+  assignedByStaffPrincipalId: uuid("assigned_by_staff_principal_id").notNull().references(() => staffPrincipals.id, { onDelete: "restrict" }),
+  status: varchar("status", { length: 16 }).notNull().default("active"),
+  assignedAt: timestamp("assigned_at", { withTimezone: true }).notNull().defaultNow(),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+  reason: text("reason").notNull()
+}, (t) => [
+  uniqueIndex("app_listing_review_assignments_one_active_reviewer_uidx").on(t.submissionId, t.reviewerStaffPrincipalId).where(sql.raw("status = 'active'")),
+  index("app_listing_review_assignments_reviewer_status_idx").on(t.reviewerStaffPrincipalId, t.status, t.assignedAt),
+  check("app_listing_review_assignments_status_check", sql.raw("status IN ('active','completed','cancelled')")),
+  check("app_listing_review_assignments_completion_check", sql.raw("(status = 'active' AND completed_at IS NULL) OR (status <> 'active' AND completed_at IS NOT NULL)")),
+  check("app_listing_review_assignments_reason_check", sql.raw("length(btrim(reason)) BETWEEN 8 AND 1000")),
+  check("app_listing_review_assignments_self_claim_check", sql.raw("reviewer_staff_principal_id = assigned_by_staff_principal_id"))
+]);
+
+export const appListingReviewEvents = marketplace.table("app_listing_review_events", {
+  id: uuid("id").primaryKey(),
+  submissionId: uuid("submission_id").notNull().references(() => appListingSubmissions.id, { onDelete: "restrict" }),
+  actorStaffPrincipalId: uuid("actor_staff_principal_id").notNull().references(() => staffPrincipals.id, { onDelete: "restrict" }),
+  eventType: varchar("event_type", { length: 32 }).notNull(),
+  reasonCode: varchar("reason_code", { length: 48 }),
+  note: text("note"),
+  evidence: jsonb("evidence").$type<Record<string, unknown>>().notNull().default({}),
+  idempotencyKey: varchar("idempotency_key", { length: 128 }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
+}, (t) => [
+  index("app_listing_review_events_submission_created_idx").on(t.submissionId, t.createdAt),
+  uniqueIndex("app_listing_review_events_idempotency_uidx").on(t.submissionId, t.actorStaffPrincipalId, t.idempotencyKey).where(sql.raw("idempotency_key IS NOT NULL")),
+  check("app_listing_review_events_idempotency_check", sql.raw("idempotency_key IS NULL OR length(btrim(idempotency_key)) BETWEEN 16 AND 128")),
+  check("app_listing_review_events_type_check", sql.raw("event_type IN ('assigned','finding','changes_requested','approved','rejected','withdrawn','appeal_opened','appeal_decided')")),
+  check("app_listing_review_events_reason_check", sql.raw("reason_code IS NULL OR reason_code ~ '^[a-z][a-z0-9_.-]{1,47}$'")),
+  check("app_listing_review_events_note_check", sql.raw("note IS NULL OR length(note) <= 10000")),
+  check("app_listing_review_events_evidence_check", sql.raw("jsonb_typeof(evidence) = 'object'"))
+]);
+
+export const appListingSubmissionRevisions = marketplace.table("app_listing_submission_revisions", {
+  submissionId: uuid("submission_id").notNull().references(() => appListingSubmissions.id, { onDelete: "restrict" }),
+  revisionId: uuid("revision_id").notNull().references(() => appListingRevisions.id, { onDelete: "restrict" }),
+  contentLocale: varchar("content_locale", { length: 35 }).notNull(),
+  revisionNumber: integer("revision_number").notNull(),
+  metadataChecksum: varchar("metadata_checksum", { length: 64 }).notNull()
+}, (t) => [
+  primaryKey({ columns: [t.submissionId, t.revisionId], name: "app_listing_submission_revisions_pk" }),
+  uniqueIndex("app_listing_submission_revisions_locale_uidx").on(t.submissionId, t.contentLocale),
+  uniqueIndex("app_listing_submission_revisions_revision_uidx").on(t.revisionId),
+  check("app_listing_submission_revisions_number_check", sql.raw("revision_number > 0")),
+  check("app_listing_submission_revisions_checksum_check", sql.raw("metadata_checksum ~ '^[a-f0-9]{64}$'"))
+]);
+
+export const marketplaceSchema = {
+  developers,
+  developerMemberships,
+  developerInvitations,
+  categories,
+  categoryLocalizations,
+  apps,
+  appListingRevisions,
+  appListingSubmissions,
+  appListingReviewAssignments,
+  appListingReviewEvents,
+  appListingAppeals,
+  appListingAppealEvents,
+  appListingSubmissionRevisions,
+  appListingRevisionCategories,
+  appListingRevisionMedia,
+  listingMediaObjectVersions,
+  listingMediaUploadSessions,
+  listingMediaUploadParts,
+  listingMediaScanEvidence,
+  appListingPlatformTargets,
+  appVersions,
+  storageObjectVersions,
+  appArtifactUploadSessions,
+  appArtifactUploadParts,
+  appArtifactScanRuns,
+  appArtifacts,
+  distributionSources,
+  reviews,
+  reviewRevisions,
+  reviewVotes,
+  appRatingAggregates,
+  moderationCases,
+  auditEvents,
+  domainOutbox,
+  projectionEventReceipts,
+  projectionAggregateWatermarks
+};
+")),
+  check("app_listing_appeal_events_note_check", sql.raw("note IS NULL OR length(note) <= 10000")),
+  check("app_listing_appeal_events_evidence_check", sql.raw("jsonb_typeof(evidence) = 'object'")),
+  check("app_listing_appeal_events_idempotency_check", sql.raw("idempotency_key IS NULL OR length(btrim(idempotency_key)) BETWEEN 16 AND 128"))
 ]);
 
 export const appListingReviewAssignments = marketplace.table("app_listing_review_assignments", {

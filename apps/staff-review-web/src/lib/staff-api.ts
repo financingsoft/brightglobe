@@ -60,7 +60,13 @@ async function issueStepUp(operation: string, code: string): Promise<{ token: st
     headers: { Accept: "application/json", "Content-Type": "application/json" },
     body: JSON.stringify({ code, method: "totp", operation })
   });
-  const body = await response.json().catch(() => null) as { token?: unknown; error?: { code?: string; message?: string } } | null;
+  const body = await response.json().catch(() => null) as {
+    operation?: unknown;
+    token?: unknown;
+    singleUse?: unknown;
+    expiresAt?: unknown;
+    error?: { code?: string; message?: string };
+  } | null;
   if (!response.ok) {
     throw new StaffApiError(
       body?.error?.message ?? "The staff second-factor verification could not be completed.",
@@ -68,8 +74,9 @@ async function issueStepUp(operation: string, code: string): Promise<{ token: st
       body?.error?.code ?? "STAFF_STEP_UP_ERROR"
     );
   }
-  if (!body || typeof body.token !== "string") {
-    throw new StaffApiError("The Staff Review API returned an invalid step-up grant.", 502, "INVALID_STEP_UP_ENVELOPE");
+  const expiresAt = typeof body?.expiresAt === "string" ? Date.parse(body.expiresAt) : Number.NaN;
+  if (!body || body.operation !== operation || body.singleUse !== true || typeof body.token !== "string" || !Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
+    throw new StaffApiError("The Staff Review API returned an invalid or expired action-bound step-up grant.", 502, "INVALID_STEP_UP_ENVELOPE");
   }
   return { token: body.token };
 }

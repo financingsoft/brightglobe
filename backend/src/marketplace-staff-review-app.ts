@@ -379,6 +379,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
       evidence: appListingAppeals.evidence,
       status: appListingAppeals.status,
       assigned: sql`${appListingAppeals.assignedToStaffPrincipalId} IS NOT NULL`,
+      assignedToStaffPrincipalId: appListingAppeals.assignedToStaffPrincipalId,
       assignedAt: appListingAppeals.assignedAt,
       decisionCode: appListingAppeals.decisionCode,
       decisionNote: appListingAppeals.decisionNote,
@@ -398,9 +399,11 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
       .where(eq(appListingAppealEvents.appealId, appealId))
       .orderBy(desc(appListingAppealEvents.createdAt))
       .limit(100);
+    const { assignedToStaffPrincipalId, ...safeAppeal } = appeal;
     return privateJson({
       data: {
-        ...appeal,
+        ...safeAppeal,
+        assignedToCurrentStaff: assignedToStaffPrincipalId === context.get("staffAuth").staffPrincipalId,
         assignedAt: appeal.assignedAt?.toISOString() ?? null,
         createdAt: appeal.createdAt.toISOString(),
         updatedAt: appeal.updatedAt.toISOString(),

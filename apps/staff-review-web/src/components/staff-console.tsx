@@ -379,12 +379,12 @@ export function StaffConsole() {
                       {reportType === "copyright" ? (
                         <div className="detail-section">
                           <h3>Copyright notice</h3>
-                          {copyrightNotice ? <pre className="json">{pretty(copyrightNotice)}</pre> : <div className="restricted">Claimant contact fields and copyright declarations are restricted. This view requires globe.play.copyright.read.</div>}
+                          {copyrightNotice ? <pre className="json">{pretty(copyrightNotice)}</pre> : <div className="restricted">Claimant contact fields and copyright declarations are restricted. This requires globe.play.copyright.read and an active assignment to you.</div>}
                         </div>
                       ) : null}
                       <div className="detail-section">
                         <h3>Evidence metadata</h3>
-                        {restrictedEvidence ? <div className="restricted">Evidence metadata is restricted. This view requires globe.play.evidence.read.</div> : <pre className="json">{pretty(reportEvidence)}</pre>}
+                        {restrictedEvidence ? <div className="restricted">Evidence metadata is restricted. This requires globe.play.evidence.read and an active assignment to you.</div> : <pre className="json">{pretty(reportEvidence)}</pre>}
                       </div>
                       <div className="detail-section">
                         <h3>Trust & safety actions</h3>

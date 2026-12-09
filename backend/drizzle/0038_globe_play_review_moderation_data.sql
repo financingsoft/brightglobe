@@ -97,6 +97,9 @@ CREATE TABLE marketplace.review_moderation_events (
   evidence jsonb NOT NULL DEFAULT '{}'::jsonb,
   idempotency_key varchar(128),
   created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT review_moderation_events_review_revision_fk
+    FOREIGN KEY (review_id, revision_id)
+    REFERENCES marketplace.review_revisions(review_id, id) ON DELETE RESTRICT,
   CONSTRAINT review_moderation_events_type_check CHECK (event_type IN ('assigned','finding','approved','rejected','hidden','removed','restored')),
   CONSTRAINT review_moderation_events_reason_check CHECK (reason_code IS NULL OR reason_code ~ '^[a-z][a-z0-9_.-]{1,47}$'),
   CONSTRAINT review_moderation_events_note_check CHECK (note IS NULL OR length(note) <= 10000),
@@ -147,7 +150,7 @@ CREATE TABLE marketplace.review_appeals (
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX review_appeals_revision_uidx ON marketplace.review_appeals(revision_id);
-CREATE UNIQUE INDEX review_appeals_idempotency_uidx ON marketplace.review_appeals(appellant_canonical_user_id, idempotency_key);
+CREATE UNIQUE INDEX review_appeals_idempotency_uidx ON marketplace.review_appeals(review_id, appellant_canonical_user_id, idempotency_key);
 CREATE INDEX review_appeals_status_created_idx ON marketplace.review_appeals(status, created_at);
 CREATE INDEX review_appeals_assignee_status_idx ON marketplace.review_appeals(assigned_to_staff_principal_id, status, created_at);
 --> statement-breakpoint
@@ -197,3 +200,81 @@ FOR EACH ROW EXECUTE FUNCTION marketplace.reject_review_moderation_event_mutatio
 CREATE TRIGGER review_appeal_events_append_only
 BEFORE UPDATE OR DELETE ON marketplace.review_appeal_events
 FOR EACH ROW EXECUTE FUNCTION marketplace.reject_review_moderation_event_mutation();
+
+--> statement-breakpoint
+CREATE OR REPLACE FUNCTION marketplace.guard_review_revision_staff_decision()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.moderation_status IN ('approved','rejected')
+     AND (TG_OP = 'INSERT' OR NEW.moderation_status IS DISTINCT FROM OLD.moderation_status) THEN
+    IF NEW.reviewed_by_staff_principal_id IS NULL
+       OR NEW.reviewed_by_canonical_user_id IS NOT NULL
+       OR NEW.reviewed_at IS NULL
+       OR NEW.decision_code IS NULL
+       OR btrim(NEW.decision_code) = ''
+       OR NOT EXISTS (
+         SELECT 1 FROM public.staff_principals sp
+         WHERE sp.id = NEW.reviewed_by_staff_principal_id AND sp.status = 'active'
+       ) THEN
+      RAISE EXCEPTION 'review revision decision requires an active Staff Principal and no canonical-user reviewer identity'
+        USING ERRCODE = '23514';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+--> statement-breakpoint
+CREATE TRIGGER review_revision_staff_decision_guard
+BEFORE INSERT OR UPDATE ON marketplace.review_revisions
+FOR EACH ROW EXECUTE FUNCTION marketplace.guard_review_revision_staff_decision();
+--> statement-breakpoint
+CREATE OR REPLACE FUNCTION marketplace.guard_review_appeal_intake()
+RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  v_author_id uuid;
+  v_review_status varchar(20);
+  v_revision_status varchar(16);
+  v_revision_reviewer uuid;
+BEGIN
+  SELECT r.canonical_user_id, r.status, rr.moderation_status, rr.reviewed_by_staff_principal_id
+    INTO v_author_id, v_review_status, v_revision_status, v_revision_reviewer
+  FROM marketplace.reviews r
+  JOIN marketplace.review_revisions rr
+    ON rr.id = NEW.revision_id AND rr.review_id = r.id
+  WHERE r.id = NEW.review_id;
+  IF NOT FOUND OR v_author_id <> NEW.appellant_canonical_user_id THEN
+    RAISE EXCEPTION 'review appeal must be opened by the review author'
+      USING ERRCODE = '23514';
+  END IF;
+  IF NEW.status <> 'open' OR NEW.decision_code IS NOT NULL OR NEW.decision_note IS NOT NULL
+     OR NEW.decided_by_staff_principal_id IS NOT NULL OR NEW.decided_at IS NOT NULL THEN
+    RAISE EXCEPTION 'review appeal intake must start open without a staff decision'
+      USING ERRCODE = '23514';
+  END IF;
+  IF v_revision_status = 'rejected' THEN
+    IF v_revision_reviewer IS NULL OR NEW.original_decided_by_staff_principal_id <> v_revision_reviewer THEN
+      RAISE EXCEPTION 'review appeal original decision-maker must match the rejected revision Staff Principal'
+        USING ERRCODE = '23514';
+    END IF;
+  ELSIF v_review_status IN ('hidden','removed') THEN
+    IF NOT EXISTS (
+      SELECT 1 FROM marketplace.review_moderation_events e
+      WHERE e.review_id = NEW.review_id
+        AND e.revision_id = NEW.revision_id
+        AND e.actor_staff_principal_id = NEW.original_decided_by_staff_principal_id
+        AND e.event_type IN ('hidden','removed')
+    ) THEN
+      RAISE EXCEPTION 'review appeal original decision-maker must match the enforcement event'
+        USING ERRCODE = '23514';
+    END IF;
+  ELSE
+    RAISE EXCEPTION 'only rejected, hidden or removed review decisions may be appealed'
+      USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+--> statement-breakpoint
+CREATE TRIGGER review_appeals_intake_guard
+BEFORE INSERT ON marketplace.review_appeals
+FOR EACH ROW EXECUTE FUNCTION marketplace.guard_review_appeal_intake();

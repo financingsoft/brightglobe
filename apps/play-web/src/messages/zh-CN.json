@@ -103,7 +103,10 @@
     "saveApp": "收藏应用",
     "saving": "正在保存…",
     "saved": "已收藏",
-    "writeReview": "撰写评价"
+    "writeReview": "撰写评价",
+    "followPublisher": "关注开发者",
+    "following": "正在关注…",
+    "followed": "已关注"
   },
   "appReviews": {
     "breadcrumbs": "面包屑导航",

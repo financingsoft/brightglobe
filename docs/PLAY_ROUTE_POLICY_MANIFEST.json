@@ -717,7 +717,7 @@
       "locale": "none",
       "cacheKey": [],
       "invalidationTags": [],
-      "notes": "Dedicated Staff Review Worker lists open appeals with private developer evidence under listing read permission.",
+      "notes": "Dedicated Staff Review Worker lists open appeals with private developer evidence under listing read permission. Requires globe.play.appeal.read; isolated from listing-review read authority.",
       "implementationStatus": "implemented"
     },
     {
@@ -731,7 +731,7 @@
       "locale": "none",
       "cacheKey": [],
       "invalidationTags": [],
-      "notes": "Staff-only appeal details and append-only appeal event history; developer-facing status does not include internal staff notes.",
+      "notes": "Staff-only appeal details and append-only appeal event history; developer-facing status does not include internal staff notes. Requires globe.play.appeal.read; isolated from listing-review read authority.",
       "implementationStatus": "implemented"
     },
     {
@@ -745,7 +745,7 @@
       "locale": "none",
       "cacheKey": [],
       "invalidationTags": [],
-      "notes": "TOTP step-up protected appeal decision; reviewer must differ from every original listing finding author and decision-maker. Overturned appeals create fresh drafts without altering submitted snapshots.",
+      "notes": "globe.play.appeal.decide permission and action-bound TOTP step-up protected appeal decision; reviewer must differ from every original listing finding author and decision-maker. Overturned appeals create fresh drafts without altering submitted snapshots.",
       "implementationStatus": "implemented"
     },
     {

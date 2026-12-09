@@ -261,7 +261,18 @@ export function ReviewVoteControls({ reviewId, locale }: { reviewId: string; loc
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => { setVote(null); }, [session?.user?.id]);
+  useEffect(() => {
+    if (!session?.user?.id) {
+      setVote(null);
+      return;
+    }
+    let active = true;
+    setError("");
+    playUserApi<{ vote: "helpful" | "not_helpful" | null }>(`/reviews/${encodeURIComponent(reviewId)}/votes/me`)
+      .then((result) => { if (active) setVote(result.vote); })
+      .catch((caught) => { if (active) setError(errorMessage(caught)); });
+    return () => { active = false; };
+  }, [session?.user?.id, reviewId]);
 
   async function cast(nextVote: "helpful" | "not_helpful") {
     if (!session) return;

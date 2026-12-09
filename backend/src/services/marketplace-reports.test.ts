@@ -4,6 +4,7 @@ import type { Database } from "../db/client.js";
 import { createUuidV7 } from "../identity/ids.js";
 import {
   MarketplaceReportError,
+  listMarketplaceListingReports,
   submitMarketplaceListingReport
 } from "./marketplace-reports.js";
 
@@ -78,4 +79,29 @@ test("report evidence is bounded before database access", async () => {
     }),
     (error: unknown) => error instanceof MarketplaceReportError && error.code === "INVALID_INPUT"
   );
+});
+
+test("report queues validate their selector before database access", async () => {
+  await assert.rejects(
+    () => listMarketplaceListingReports(unusedDatabase(), 50, "unknown" as never),
+    (error: unknown) => error instanceof MarketplaceReportError && error.code === "INVALID_INPUT"
+  );
+});
+
+test("report queue filters build bounded queries for user reports, copyright notices and takedowns", async () => {
+  const conditions: unknown[] = [];
+  const query = {
+    where(condition: unknown) { conditions.push(condition); return this; },
+    orderBy() { return this; },
+    limit: async () => []
+  };
+  const db = {
+    select: () => ({ from: () => query })
+  } as unknown as Database;
+
+  assert.deepEqual(await listMarketplaceListingReports(db, 100, "reports"), []);
+  assert.deepEqual(await listMarketplaceListingReports(db, 100, "copyright"), []);
+  assert.deepEqual(await listMarketplaceListingReports(db, 100, "takedowns"), []);
+  assert.equal(conditions.length, 3);
+  assert.ok(conditions.every(Boolean));
 });

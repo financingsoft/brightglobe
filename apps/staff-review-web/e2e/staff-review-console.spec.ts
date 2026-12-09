@@ -45,6 +45,7 @@ async function installStaffApi(page: Page) {
   let appealAssigned = false;
   let appealHasFinding = false;
   let reportAssigned = false;
+  let activeReportQueue = "reports";
   await page.route(apiRoot + "/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -111,8 +112,16 @@ async function installStaffApi(page: Page) {
       await json(route, { data: { appealId, eventId: "appeal-finding-1", replayed: false } }, 201);
       return;
     }
-    if (path === "/api/v1/staff/play-reports/" || path === "/api/v1/staff/play-reports") {
-      await json(route, { data: [{ id: reportId, reportType: "copyright", reasonCode: "copyright.infringement", status: "open", createdAt: "2026-12-03T12:00:00.000Z" }] });
+    if ((path === "/api/v1/staff/play-reports/" || path === "/api/v1/staff/play-reports") && method === "GET") {
+      activeReportQueue = url.searchParams.get("queue") ?? "reports";
+      expect(["reports", "copyright", "takedowns"]).toContain(activeReportQueue);
+      if (activeReportQueue === "takedowns") {
+        await json(route, { data: [{ id: reportId, appId: "app-001", reportType: "copyright", reasonCode: "copyright.infringement", status: "actioned", takedownAt: "2026-12-04T12:00:00.000Z", createdAt: "2026-12-03T12:00:00.000Z" }] });
+      } else if (activeReportQueue === "copyright") {
+        await json(route, { data: [{ id: reportId, reportType: "copyright", reasonCode: "copyright.infringement", status: "open", createdAt: "2026-12-03T12:00:00.000Z" }] });
+      } else {
+        await json(route, { data: [{ id: reportId, reportType: "privacy", reasonCode: "privacy.concern", status: "open", createdAt: "2026-12-03T12:00:00.000Z" }] });
+      }
       return;
     }
     if (path === "/api/v1/staff/play-reports/" + reportId + "/claim" && method === "POST") {
@@ -126,12 +135,16 @@ async function installStaffApi(page: Page) {
       await json(route, { data: { reportId, status: "takedown", replayed: false } }, 201);
       return;
     }
-    if (path === "/api/v1/staff/play-reports/" + reportId) {
-      await json(route, { data: {
-        id: reportId, reportType: "copyright", status: "in_review",
-        assigned: reportAssigned, assignedToCurrentStaff: reportAssigned,
+    if (path === "/api/v1/staff/play-reports/" + reportId && method === "GET") {
+      await json(route, { data: activeReportQueue === "takedowns" ? {
+        id: reportId, appId: "app-001", reportType: "copyright", status: "actioned",
+        takedownAt: "2026-12-04T12:00:00.000Z", restoredAt: null,
+        details: "A rights holder reported an infringing listing.", events: []
+      } : {
+        id: reportId, reportType: activeReportQueue === "copyright" ? "copyright" : "privacy",
+        status: "in_review", assigned: reportAssigned, assignedToCurrentStaff: reportAssigned,
         details: "A rights holder reported an infringing listing.",
-        ...(reportAssigned ? {
+        ...(activeReportQueue === "copyright" && reportAssigned ? {
           copyrightNotice: { claimantName: "Rights Holder", claimantEmail: "rights@example.invalid" },
           evidence: { objectVersionId: "private-object-version" }
         } : {}),
@@ -191,8 +204,8 @@ test("appeal and report queues are separate staff work surfaces", async ({ page 
   await page.getByLabel("Finding / decision note").fill("A separate staff approver must decide this appeal.");
   await expect(page.getByRole("button", { name: "Uphold rejection" })).toBeDisabled();
 
-  await page.getByRole("button", { name: "Reports & copyright" }).click();
-  await expect(page.getByRole("heading", { name: "Reports & copyright" })).toBeVisible();
+  await page.getByRole("button", { name: "Copyright / IP" }).click();
+  await expect(page.getByRole("heading", { name: "Copyright / IP" })).toBeVisible();
   await page.getByRole("button", { name: "copyright · copyright.infringement" }).click();
   await expect(page.getByText("Copyright notice")).toBeVisible();
   await expect(page.getByText("Claimant contact fields and copyright declarations are restricted.")).toBeVisible();
@@ -203,4 +216,15 @@ test("appeal and report queues are separate staff work surfaces", async ({ page 
   await expect(page.getByText(/private-object-version/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Execute listing takedown" })).toBeDisabled();
   await expect(page.getByText(/independent staff approver must handle takedown/)).toBeVisible();
+
+  await page.getByRole("button", { name: "User reports" }).click();
+  await expect(page.getByRole("heading", { name: "User reports" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "privacy · privacy.concern" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Takedown history" }).click();
+  await expect(page.getByRole("heading", { name: "Takedown history" })).toBeVisible();
+  await page.getByRole("button", { name: /Takedown ·/ }).click();
+  await expect(page.getByText("Enforcement record · Read only")).toBeVisible();
+  await expect(page.getByText("Not restored")).toBeVisible();
+  await expect(page.getByRole("button", { name: /restore/i })).toHaveCount(0);
 });

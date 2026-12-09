@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, inArray } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull, ne } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import {
   appListingReportEvents,
@@ -500,17 +500,34 @@ export async function executeMarketplaceListingTakedown(
   });
 }
 
-export async function listMarketplaceListingReports(db: Database, limit = 50) {
+export type MarketplaceListingReportQueue = "reports" | "copyright" | "takedowns";
+
+export async function listMarketplaceListingReports(
+  db: Database,
+  limit = 50,
+  queue: MarketplaceListingReportQueue = "reports"
+) {
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
     throw new MarketplaceReportError("INVALID_INPUT", "Limit must be an integer between 1 and 100.");
   }
+  if (!["reports", "copyright", "takedowns"].includes(queue)) {
+    throw new MarketplaceReportError("INVALID_INPUT", "The report queue is invalid.");
+  }
+  const queueCondition = queue === "takedowns"
+    ? and(eq(appListingReports.status, "actioned"), isNotNull(appListingReports.takedownAt))
+    : and(
+        inArray(appListingReports.status, ["open", "in_review"]),
+        queue === "copyright"
+          ? eq(appListingReports.reportType, "copyright")
+          : ne(appListingReports.reportType, "copyright")
+      );
   const rows = await db.select({
     id: appListingReports.id, appId: appListingReports.appId, revisionId: appListingReports.revisionId,
     reportType: appListingReports.reportType, reasonCode: appListingReports.reasonCode,
     status: appListingReports.status, assignedToStaffPrincipalId: appListingReports.assignedToStaffPrincipalId,
-    createdAt: appListingReports.createdAt
+    createdAt: appListingReports.createdAt, takedownAt: appListingReports.takedownAt
   }).from(appListingReports)
-    .where(inArray(appListingReports.status, ["open", "in_review"]))
+    .where(queueCondition)
     .orderBy(desc(appListingReports.createdAt), desc(appListingReports.id)).limit(limit);
   return rows.map(({ assignedToStaffPrincipalId, ...report }) => ({
     ...report,

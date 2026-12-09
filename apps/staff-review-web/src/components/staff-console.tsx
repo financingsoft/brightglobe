@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { authClient } from "@/lib/auth-client";
-import { newIdempotencyKey, staffAction, staffApi, StaffApiError } from "@/lib/staff-api";
+import { newIdempotencyKey, staffAction, staffApi } from "@/lib/staff-api";
 
 type QueueName = "listings" | "appeals" | "reports";
 type JsonRecord = Record<string, unknown>;
@@ -112,17 +112,13 @@ export function StaffConsole() {
     try {
       const rows = await staffApi<QueueItem[]>(queueConfig[name].path);
       setItems(rows);
-      setSelected((current) => current && rows.some((row) => row.id === current.id) ? current : null);
-      setDetail((current) => current && rows.some((row) => row.id === selectedId) ? current : null);
     } catch (caught) {
       setItems([]);
-      setSelected(null);
-      setDetail(null);
       setError(caught instanceof Error ? caught.message : "The queue could not be loaded.");
     } finally {
       setQueueBusy(false);
     }
-  }, [selectedId]);
+  }, []);
 
   const loadDetail = useCallback(async (item: QueueItem, name: QueueName) => {
     setSelected(item);

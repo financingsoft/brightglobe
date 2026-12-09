@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
 import { authClient } from "@/lib/auth-client";
-import { playUserApi } from "@/lib/user-api";
+import { playUserApi, PlayUserApiError } from "@/lib/user-api";
 
 type LibraryData = {
   bookmarks: Array<{ appId: string; slug: string; createdAt: string }>;
@@ -130,6 +130,97 @@ export function LoginForm({ locale }: { locale: string }) {
   );
 }
 
+export function ReviewSubmissionForm({ appId, locale }: { appId: string; locale: string }) {
+  const t = useTranslations("reviewForm");
+  const authT = useTranslations("account");
+  const { data: session, isPending } = authClient.useSession();
+  const [rating, setRating] = useState(5);
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const [error, setError] = useState("");
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!session) return;
+    setBusy(true);
+    setError("");
+    try {
+      await playUserApi(`/apps/${encodeURIComponent(appId)}/reviews`, {
+        method: "POST",
+        body: JSON.stringify({ rating, title: title.trim() || null, body: body.trim() })
+      });
+      setSubmitted(true);
+      setTitle("");
+      setBody("");
+    } catch (caught) {
+      if (caught instanceof PlayUserApiError && caught.code === "CONFLICT") setError(t("alreadySubmitted"));
+      else setError(errorMessage(caught));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (isPending) return <p className="muted-copy">{t("checking")}</p>;
+  if (!session) return <div className="review-submit-prompt"><p>{t("signInPrompt")}</p><Link className="primary-link" href={`/${locale}/login`}>{authT("signIn")}</Link></div>;
+  if (submitted) return <p className="interaction-success" role="status">{t("pendingNotice")}</p>;
+
+  return (
+    <form className="account-form review-submit-form" onSubmit={submit}>
+      <label htmlFor="play-review-rating">{t("rating")}</label>
+      <select id="play-review-rating" value={rating} onChange={(event) => setRating(Number(event.target.value))}>
+        {[5, 4, 3, 2, 1].map((value) => <option value={value} key={value}>{value} / 5</option>)}
+      </select>
+      <label htmlFor="play-review-title">{t("title")}</label>
+      <input id="play-review-title" value={title} maxLength={160} onChange={(event) => setTitle(event.target.value)} />
+      <label htmlFor="play-review-body">{t("body")}</label>
+      <textarea id="play-review-body" value={body} required minLength={1} maxLength={5000} rows={5} onChange={(event) => setBody(event.target.value)} />
+      {error ? <p className="interaction-error" role="alert">{error}</p> : null}
+      <button className="primary-link" type="submit" disabled={busy || body.trim().length === 0}>{busy ? t("submitting") : t("submit")}</button>
+      <p className="muted-copy">{t("moderationDisclosure")}</p>
+    </form>
+  );
+}
+
+export function ReviewVoteControls({ reviewId, locale }: { reviewId: string; locale: string }) {
+  const t = useTranslations("appReviews");
+  const { data: session, isPending } = authClient.useSession();
+  const [vote, setVote] = useState<"helpful" | "not_helpful" | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => { setVote(null); }, [session?.user?.id]);
+
+  async function cast(nextVote: "helpful" | "not_helpful") {
+    if (!session) return;
+    setBusy(true);
+    setError("");
+    try {
+      await playUserApi(`/reviews/${encodeURIComponent(reviewId)}/votes`, {
+        method: "POST",
+        body: JSON.stringify({ vote: nextVote })
+      });
+      setVote(nextVote);
+    } catch (caught) {
+      setError(errorMessage(caught));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (isPending) return null;
+  if (!session) return <Link className="text-link" href={`/${locale}/login`}>{t("signInToVote")}</Link>;
+  if (vote) return <span className="interaction-success" role="status">{t("voteThanks")}</span>;
+  return (
+    <div className="review-vote-controls">
+      <button type="button" className="text-button" disabled={busy} onClick={() => void cast("helpful")}>{t("helpful")}</button>
+      <button type="button" className="text-button" disabled={busy} onClick={() => void cast("not_helpful")}>{t("notHelpful")}</button>
+      {error ? <span className="interaction-error" role="alert">{error}</span> : null}
+    </div>
+  );
+}
+
 export function PrivateLibrary({ locale }: { locale: string }) {
   const t = useTranslations("library");
   const authT = useTranslations("account");
@@ -138,21 +229,28 @@ export function PrivateLibrary({ locale }: { locale: string }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  async function load() {
+  async function load(signal?: AbortSignal) {
     setLoading(true);
     setError("");
     try {
-      setData(await playUserApi<LibraryData>("/me/library?limit=50"));
+      const result = await playUserApi<LibraryData>("/me/library?limit=50", signal ? { signal } : {});
+      if (!signal?.aborted) setData(result);
     } catch (caught) {
-      setError(errorMessage(caught));
+      if (!signal?.aborted) setError(errorMessage(caught));
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }
 
   useEffect(() => {
-    if (session?.user?.id) void load();
-    else setData(null);
+    if (!session?.user?.id) {
+      setData(null);
+      setError("");
+      return;
+    }
+    const controller = new AbortController();
+    void load(controller.signal);
+    return () => controller.abort();
   }, [session?.user?.id]);
 
   async function removeBookmark(appId: string) {
@@ -216,7 +314,7 @@ export function PrivateReviewHistory({ locale }: { locale: string }) {
   }, [session?.user?.id]);
 
   if (isPending) return <div className="empty-state">{t("checking")}</div>;
-  if (!session) return <div className="empty-state"><p>{authT("privatePrompt")}</p><Link className="primary-link" href="/login">{authT("signIn")}</Link></div>;
+  if (!session) return <div className="empty-state"><p>{authT("privatePrompt")}</p><Link className="primary-link" href={`/${locale}/login`}>{authT("signIn")}</Link></div>;
 
   return (
     <section className="account-content">

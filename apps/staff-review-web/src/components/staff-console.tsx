@@ -45,6 +45,8 @@ function titleFor(item: QueueItem, queue: QueueName) {
 function StaffLogin() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [twoFactorRequired, setTwoFactorRequired] = useState(false);
+  const [loginTotp, setLoginTotp] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -53,8 +55,14 @@ function StaffLogin() {
     setBusy(true);
     setError("");
     try {
-      const result = await authClient.signIn.email({ email: email.trim(), password });
-      if (result.error) throw new Error(result.error.message ?? "Sign-in failed.");
+      if (twoFactorRequired) {
+        const result = await authClient.twoFactor.verifyTotp({ code: loginTotp.trim() });
+        if (result.error) throw new Error(result.error.message ?? "Authenticator verification failed.");
+      } else {
+        const result = await authClient.signIn.email({ email: email.trim(), password });
+        if (result.error) throw new Error(result.error.message ?? "Sign-in failed.");
+        if (result.data?.twoFactorRedirect) setTwoFactorRequired(true);
+      }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Sign-in failed.");
     } finally {
@@ -73,12 +81,19 @@ function StaffLogin() {
             <label htmlFor="staff-email">Staff email</label>
             <input id="staff-email" type="email" autoComplete="username" required maxLength={320} value={email} onChange={(event) => setEmail(event.target.value)} />
           </div>
-          <div className="field">
-            <label htmlFor="staff-password">Password</label>
-            <input id="staff-password" type="password" autoComplete="current-password" required maxLength={128} value={password} onChange={(event) => setPassword(event.target.value)} />
-          </div>
+          {!twoFactorRequired ? (
+            <div className="field">
+              <label htmlFor="staff-password">Password</label>
+              <input id="staff-password" type="password" autoComplete="current-password" required maxLength={128} value={password} onChange={(event) => setPassword(event.target.value)} />
+            </div>
+          ) : (
+            <div className="field">
+              <label htmlFor="login-totp">Authenticator code</label>
+              <input id="login-totp" inputMode="numeric" autoComplete="one-time-code" required maxLength={6} value={loginTotp} onChange={(event) => setLoginTotp(event.target.value.replace(/\D/g, "").slice(0, 6))} />
+            </div>
+          )}
           {error ? <div className="error" role="alert">{error}</div> : null}
-          <button className="btn" type="submit" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
+          <button className="btn" type="submit" disabled={busy || (twoFactorRequired && loginTotp.length !== 6)}>{busy ? "Signing in…" : twoFactorRequired ? "Verify and sign in" : "Sign in"}</button>
         </form>
         <p className="subheading" style={{ marginTop: 18 }}>Staff permissions and TOTP are verified by the Staff Review Worker on every protected request.</p>
       </section>

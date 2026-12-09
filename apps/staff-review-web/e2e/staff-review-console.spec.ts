@@ -83,6 +83,13 @@ async function installStaffApi(page: Page) {
       } });
       return;
     }
+    if (path === "/api/v1/staff/play/submissions/" + listingId + "/assignment-history" && method === "GET") {
+      await json(route, { data: {
+        assignments: [{ status: "completed", assignedAt: "2026-12-05T09:00:00.000Z", completedAt: "2026-12-05T10:00:00.000Z", reason: "Claimed for independent review." }],
+        events: [{ eventType: "assigned", reasonCode: "reviewer_claimed", createdAt: "2026-12-05T09:00:00.000Z" }]
+      } });
+      return;
+    }
     if (path === "/api/v1/staff/play/submissions/" + listingId + "/claim" && method === "POST") {
       await json(route, { data: { assignmentId: "assignment-1" } }, 201);
       return;
@@ -188,6 +195,10 @@ test("listing queue supports detail, findings and action-bound TOTP approval", a
   await page.getByRole("button", { name: /example-app/ }).click();
   await expect(page.getByText("Immutable submitted snapshot")).toBeVisible();
   await expect(page.locator("pre.json")).toContainText("Example App");
+  await expect(page.getByRole("heading", { name: "Assignment history" })).toBeVisible();
+  await expect(page.getByText("Claimed for independent review.")).toBeVisible();
+  await expect(page.getByText("reviewer_claimed")).toBeVisible();
+  await expect(page.getByText("staffPrincipalId")).toHaveCount(0);
 
   await page.getByLabel("Finding / decision note").fill("The privacy declaration requires clarification.");
   await page.getByRole("button", { name: "Record finding" }).click();

@@ -115,6 +115,7 @@ export function StaffConsole() {
   const [items, setItems] = useState<QueueItem[]>([]);
   const [selected, setSelected] = useState<QueueItem | null>(null);
   const [detail, setDetail] = useState<JsonRecord | null>(null);
+  const [assignmentHistory, setAssignmentHistory] = useState<JsonRecord | null>(null);
   const [queueBusy, setQueueBusy] = useState(false);
   const [detailBusy, setDetailBusy] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
@@ -154,6 +155,7 @@ export function StaffConsole() {
   const loadDetail = useCallback(async (item: QueueItem, name: QueueName) => {
     setSelected(item);
     setDetail(null);
+    setAssignmentHistory(null);
     setDetailBusy(true);
     setError("");
     try {
@@ -162,8 +164,18 @@ export function StaffConsole() {
         : name === "appeals"
           ? "/api/v1/staff/play/appeals/" + encodeURIComponent(item.id)
           : "/api/v1/staff/play-reports/" + encodeURIComponent(item.id);
-      const data = await staffApi<JsonRecord>(path);
-      setDetail(data);
+      if (name === "listings") {
+        const [data, history] = await Promise.all([
+          staffApi<JsonRecord>(path),
+          staffApi<JsonRecord>("/api/v1/staff/play/submissions/" + encodeURIComponent(item.id) + "/assignment-history")
+        ]);
+        setDetail(data);
+        setAssignmentHistory(history);
+      } else {
+        const data = await staffApi<JsonRecord>(path);
+        setDetail(data);
+        setAssignmentHistory(null);
+      }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "The case details could not be loaded.");
     } finally {
@@ -181,6 +193,8 @@ export function StaffConsole() {
   }, [session, queue, loadQueue]);
 
   const selectedEvents = useMemo(() => list(detail?.events), [detail]);
+  const assignmentRows = useMemo(() => list(assignmentHistory?.assignments), [assignmentHistory]);
+  const assignmentEvents = useMemo(() => list(assignmentHistory?.events), [assignmentHistory]);
   const hasAppealFinding = useMemo(() => selectedEvents.some((event) => event.eventType === "finding"), [selectedEvents]);
   const statusOptions = useMemo(() => Array.from(new Set(items.map((item) => value(item.status, "unknown")))).sort(), [items]);
   const filteredItems = useMemo(() => {
@@ -344,6 +358,24 @@ export function StaffConsole() {
                   {queue === "listings" ? (
                     <>
                       <div className="detail-section"><h3>Immutable submitted snapshot</h3><pre className="json">{pretty(snapshot)}</pre></div>
+                      {(assignmentRows.length > 0 || assignmentEvents.length > 0) ? (
+                        <div className="detail-section">
+                          <h3>Assignment history</h3>
+                          {assignmentRows.map((assignment, index) => (
+                            <div className="event" key={"assignment-" + index}>
+                              <div className="event-title">{value(assignment.status, "Assignment")}</div>
+                              <div className="event-meta">Assigned · {dateLabel(assignment.assignedAt)} · Completed · {dateLabel(assignment.completedAt)}</div>
+                              {typeof assignment.reason === "string" ? <div className="detail-value">{assignment.reason}</div> : null}
+                            </div>
+                          ))}
+                          {assignmentEvents.map((event, index) => (
+                            <div className="event" key={"assignment-event-" + index}>
+                              <div className="event-title">{value(event.eventType, "Assignment event")}</div>
+                              <div className="event-meta">{dateLabel(event.createdAt)} · {value(event.reasonCode, "No reason code")}</div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : null}
                       <div className="detail-section">
                         <h3>Reviewer actions</h3>
                         <div className="field"><label htmlFor="claim-reason">Claim reason</label><input id="claim-reason" value={claimReason} onChange={(event) => setClaimReason(event.target.value)} /></div>

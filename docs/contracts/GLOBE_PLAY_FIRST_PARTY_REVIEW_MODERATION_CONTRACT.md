@@ -1,0 +1,254 @@
+# Globe Play — First-Party Review Moderation & Rating Projection Contract
+
+**Status:** Proposed — Product, Trust & Safety, Security and Data approval required  
+**Delivery scope:** Marketplace Implementation Plan, Round 8 — User Interactions  
+**Authority:** Subordinate to `docs/PLAY_MARKETPLACE_MASTER_CONTRACT.md`; complements `docs/contracts/GLOBE_PLAY_STAFF_REVIEW_RBAC_CONTRACT.md`, `docs/PLAY_PROJECTION_PIPELINE_CONTRACT.md` and the existing user-interaction implementation.  
+**Change boundary:** Defines the missing moderation and rating-projection contract. It does not authorize shared-database migration, staff-role provisioning, Staging/Production deployment or production operation.
+
+## 1. Purpose and scope
+
+Define the trusted lifecycle for Globe Play first-party experience reports (reviews), rating revisions, moderation, publisher responses, abuse reports and public rating projections.
+
+This contract applies to the existing `reviews`, `review_revisions`, `review_votes`, `moderation_cases` and `app_rating_aggregates` model and the already merged authenticated review submission/edit/vote APIs.
+
+It does not authorize:
+- external Google Play / Apple App Store review import or reward incentives;
+- public comments or arbitrary threaded discussion before a separate comment policy is approved;
+- monetary, BD/BG or positive-sentiment incentives;
+- a second staff identity, RBAC, audit or moderation system;
+- exposing pending revisions, moderation evidence, reporter identity or internal notes;
+- shared Neon migration, role provisioning or deployment.
+
+## 2. Current implementation baseline and identified contract gap
+
+The current source baseline provides:
+- user-owned review submission, editing and helpfulness voting;
+- immutable review revision rows and a published-revision pointer;
+- moderation case creation with target type `review`;
+- publisher-affiliation disclosure on the review;
+- app rating aggregate storage;
+- transactional outbox, projection receipts and aggregate watermarks;
+- existing Staff Review Worker, Better Auth staff identity, permission middleware, TOTP step-up and audit foundations.
+
+The existing Staff Review RBAC catalog has listing, appeal, report, copyright, evidence, takedown and release permissions, but no dedicated first-party review moderation permissions. The generic `moderation_cases.assigned_to_canonical_user_id` is not a substitute for a Staff Principal assignment. `review_revisions.reviewed_by_canonical_user_id` is a user-domain identity field and must not be populated with a staff principal.
+
+The Round 7 Staff Review Workflow Contract explicitly excludes Round 8 user-review moderation. Therefore no review decision route may be implemented by borrowing `globe.play.listing.review` or `globe.play.report.review`.
+
+## 3. Identity, authorization and separation of duties
+
+### 3.1 Identity source
+
+- Reuse the existing BrightGlobe Staff Principal, active staff membership, server-side RBAC, Better Auth session and access-governance system.
+- Resolve the staff principal from the authenticated server-side session and current grants. Never trust a staff ID, role or permission from request body, headers or query parameters.
+- Keep user canonical identity and Staff Principal identity separate in schema, API, audit and UI.
+- Keep staff moderation routes in the dedicated Staff Review Worker; never mount them in the developer/private user Worker.
+- Fail closed if session, grant, assignment, audit persistence or required step-up cannot be verified.
+
+### 3.2 Proposed permission additions — approval required
+
+The following are proposed additive permission names, not currently granted capabilities:
+
+| Permission | Scope | Step-up |
+|---|---|---|
+| `globe.play.review.read` | Read first-party review moderation queue and permitted review metadata | No |
+| `globe.play.review.moderate` | Claim assigned review work, append findings, approve/reject a pending revision | No |
+| `globe.play.review.enforce` | Hide/remove/restore an already published review after a report or policy finding | Yes; action-bound |
+
+Proposed role definitions:
+- `globe_play_review_moderator`: review.read + review.moderate.
+- `globe_play_review_enforcement_approver`: review.read + review.enforce.
+
+Role definitions do not provision real staff principals. Existing dual-control access governance remains the only grant/revocation path. No role is automatically inherited from listing, report, release, developer-support or Payload permissions.
+
+**Required approval:** Product and Security must confirm whether publishing a new review revision can be decided by one assigned moderator, whether enforcement against already-published reviews requires a distinct second approver, and whether any high-risk review class requires TOTP. Until confirmed, do not create role grants or enable enforcement actions.
+
+### 3.3 Conflict-of-interest rules
+
+- A review author cannot moderate, approve, reject, hide, remove or restore their own review.
+- An active developer member of the app's publisher organization cannot moderate reviews for that app.
+- A moderator cannot approve a revision they authored or a finding they recorded.
+- For any action requiring four-eyes approval, the preparer/reviewer and final approver must be distinct Staff Principals; enforce inside the database transaction.
+- Publisher response permission is derived from an active developer membership with an approved response-capable role, scoped to the review's app/developer. The review author and publisher response must remain visibly distinct.
+- UI visibility is not authorization; every service mutation rechecks the relevant identity and relationship.
+
+## 4. Review revision state machine
+
+The immutable revision is the content unit under moderation. The review row is the stable user/app relationship and publication pointer.
+
+### 4.1 Submission and editing
+
+- A newly submitted review starts with `status=pending`, `pending_revision_id` pointing to its immutable revision and revision moderation status `pending`.
+- Editing creates a new immutable revision; it never overwrites the prior revision.
+- If a previously published review is edited, the existing `published_revision_id` remains the public version until the new revision is approved.
+- Public APIs and projections must resolve content only through the current `published_revision_id`, never through the newest revision or `pending_revision_id`.
+- A rejected edit must not erase a prior approved published revision.
+- One active review per canonical user/app remains the baseline unless Product approves a version-specific policy change. Repost/review replacement rules must be explicit and abuse-tested.
+
+### 4.2 Proposed revision decisions
+
+| Decision | Required effect |
+|---|---|
+| Approve pending first revision | Set revision moderation status approved; set published pointer; set review status published; clear pending pointer |
+| Approve pending edit | Switch published pointer to the approved revision; clear pending pointer; keep prior revision immutable |
+| Reject pending first revision | Mark revision rejected; review status rejected; clear pending pointer |
+| Reject pending edit | Mark only the pending revision rejected; preserve prior published pointer and published review status |
+| Hide/remove published review | Change public eligibility and emit projection deletion; preserve revision and audit history |
+| Restore published review | Require approved restoration policy and audit; re-evaluate eligibility and emit a versioned projection upsert |
+
+These are proposed state transitions. Product, Trust & Safety and Security must approve exact status names, reason-code taxonomy, appeal rights, and whether hide/remove/restore are distinct actions before implementation.
+
+### 4.3 Transactional invariants
+
+Every decision must atomically:
+1. lock the review and target revision;
+2. verify the expected review aggregate version and that the revision is the current pending revision;
+3. verify staff identity, permission, active assignment and conflict-of-interest rules;
+4. update revision moderation fields and review pointers/status;
+5. append an immutable Staff Principal moderation event and staff audit event;
+6. update rating aggregate state if and only if the public eligible rating changed;
+7. write the sanitized public projection outbox event (upsert or delete) with the new monotonic aggregate version;
+8. commit all changes together.
+
+Idempotency keys must replay the same result and reject a conflicting payload. Concurrent or stale decisions must fail with a stable conflict response. A failed audit or outbox write must roll back the business decision.
+
+## 5. Staff queue, assignment and audit
+
+- Review moderation uses a dedicated queue in the existing Staff Review Console and the existing Staff Review Worker/RBAC foundation.
+- Queue filters: pending age, app, publisher, locale, rating presence, publisher-affiliation disclosure, assigned/unassigned and reason category. Priority/SLA filters remain unavailable until separately approved and configured.
+- Assignment and reassignment must use Staff Principal IDs, atomic ownership, append-only history and a reason. Do not repurpose the generic canonical-user assignee field.
+- Detail views show the published revision and pending revision separately, with explicit labels. Never reveal another user's private data or internal evidence beyond the assigned case's authorized scope.
+- Staff events record action, Staff Principal, target review/revision, reason code, expected/new aggregate version, timestamp, correlation ID and idempotency identity. Never log raw private content, credentials or TOTP tokens.
+- Review moderation history is append-only. Corrections are new events; no destructive update/delete of audit evidence.
+- All queue/detail/decision routes are private, no-store, origin protected, rate limited, bounded and registered in OpenAPI and `docs/PLAY_ROUTE_POLICY_MANIFEST.json`.
+
+The exact assignment lease model, queue priority and SLA targets are policy decisions. Do not invent numeric service promises.
+
+## 6. Publisher response
+
+The Master Contract requires developer responses. Implement only after Product confirms response scope and policy.
+
+Proposed baseline:
+- one publisher response per published review, with edit history;
+- active app-scoped developer membership required;
+- response is separately moderated or checked under an explicitly approved policy;
+- clearly label it as a publisher response, not a user review;
+- response cannot change review rating, helpfulness vote or review publication state;
+- public response content is projected only after approval;
+- publisher response routes and data are isolated from user review ownership and staff decision fields.
+
+Whether publisher responses are editable, reportable, translated, or subject to the same moderation queue requires Product/Trust & Safety approval.
+
+## 7. Rating aggregate and public projection
+
+### 7.1 Eligibility policy
+
+Proposed safe invariant:
+- only a review with `reviews.status='published'` and a valid `published_revision_id` contributes;
+- rating is read from the exact published revision pointer;
+- pending edits never affect the visible rating or aggregate;
+- rejected pending revisions never affect the aggregate;
+- hidden/removed reviews do not contribute while hidden/removed;
+- publisher affiliation is disclosed in public review presentation.
+
+**Required Product decision:** whether disclosed employee/contractor/other publisher-affiliated reviews count in the numeric aggregate. The current schema stores affiliation but does not encode the approved aggregation policy. Do not silently exclude or include a class of review without approval.
+
+The rating summary must be mathematically consistent with visible eligible reviews: `rating_count`, `rating_sum`, and a derived average; no fabricated values or third-party store ratings. Structured data is omitted when eligibility/visibility thresholds or policy do not permit it.
+
+### 7.2 Write and projection path
+
+- Maintain `app_rating_aggregates` transactionally with the review publication/visibility decision; do not run COUNT/AVG over the reviews table on public page requests.
+- A review mutation updates only the affected app aggregate and emits the existing supported `review.projection.upsert.v1` or `review.projection.delete.v1` outbox event in the same transaction.
+- Use the existing `domain_outbox`, `projection_event_receipts` and `projection_aggregate_watermarks` pipeline. Do not add a second queue, relay, receipt table or cache subsystem.
+- Projection payloads are strict allowlists: public review ID, app ID/slug as required by the public read contract, approved published content, rating, disclosed affiliation label, publisher response if approved, aggregate count/sum/average, locale and public timestamps. Exclude canonical user IDs, emails, private experience context, pending revisions, internal notes, report data, staff identities and evidence.
+- Apply aggregate-version checks and tombstones so stale events cannot resurrect removed reviews or overwrite newer rating summaries.
+- Invalidate only affected app detail, review list, rating, locale and any approved structured-data tags. Coalesce tag purges using the existing projection contract; never purge the entire zone.
+- Public reads are served from the projection/cache. Neon is not queried per visitor for review list or rating aggregate.
+- Authenticated user-specific vote state is private and must not be included in a shared public review projection.
+
+### 7.3 Vote counts
+
+Helpfulness voting remains a separate interaction signal. The public review projection may show helpfulness totals only if a bounded, privacy-safe aggregate update path is defined. Never expose individual voter identities or query the entire vote table per public page view. Until that event/aggregate path is approved and implemented, omit public helpful/not-helpful counts rather than calculate them on demand.
+
+## 8. Abuse prevention and user reports
+
+- Reuse the existing first-party report intake and Round 7 moderation case system; do not create a parallel report inbox.
+- Review reports reference a review/revision and approved reason taxonomy. Intake does not automatically hide or remove content.
+- Apply authenticated identity, rate limits, idempotency, duplicate-report controls and abuse signals.
+- Prevent duplicate reviews through the existing unique user/app policy; enforce self-vote denial and one vote per user/review.
+- Add tests for vote toggling, duplicate submissions, concurrent writes, publisher-member conflicts, coordinated abuse signals and review report privacy.
+- Do not introduce shadow bans, device fingerprinting, automatic rating suppression or opaque ranking penalties without a separate approved policy and privacy review.
+- No review incentives tied to positive sentiment, five-star ratings, helpful votes, clicks, downloads or installs.
+
+## 9. API, privacy, SEO and localization
+
+- User write APIs continue to resolve canonical identity server-side and return private no-store responses.
+- Staff APIs use the separate Staff Review Worker and Staff Principal auth context.
+- Public review APIs return only approved published projections with deterministic bounded cursor pagination.
+- Review and publisher response text is untrusted UGC: sanitize/render safely and test XSS, HTML injection, Unicode edge cases and abusive payload sizes.
+- Public review pages must match visible text and rating aggregates; no pending/unapproved content in HTML, JSON-LD, sitemap, cache or search index.
+- Localized UI copy uses the approved locale catalogs; user-generated text is not machine-translated or rewritten without explicit user action.
+- Public review routes follow the Master Contract's SEO/indexing and cache policy; thin, low-quality or insufficient-content pages may be noindex according to an approved quality policy.
+- Data export/deletion, pseudonymization and retention behavior must preserve legal/audit requirements and be defined by the privacy contract before launch.
+
+## 10. Database and migration design boundary
+
+Likely additive model changes, subject to Data Architecture and Security review:
+- staff-principal review assignments and append-only moderation events, or an explicitly reviewed adaptation of existing staff case assignment/event structures;
+- staff reviewer/decision identity columns on review revision moderation records, separate from canonical user identity;
+- explicit review aggregate policy/version tracking if the current aggregate version is insufficient;
+- publisher response records and revision history only after Product approves response scope.
+
+Do not implement these as ad hoc schema changes. Before migration:
+1. reconcile all foreign keys against the actual canonical Staff Principal schema;
+2. verify the dedicated Staff Review Worker DB role can access only required rows/columns;
+3. prove append-only events and no staff identity leakage;
+4. rehearse migration and rollback on isolated PostgreSQL;
+5. update Drizzle schema, draft SQL migration, OpenAPI, route manifest and tests in the same PR;
+6. do not apply to shared Neon or Staging without separate approval.
+
+## 11. Required verification
+
+Automated acceptance:
+- strict TypeScript, formatting/lint, unit and PostgreSQL integration tests;
+- all state transitions, transaction rollback, expected-version conflict and idempotent replay;
+- first publication, approved edit, rejected edit preserving prior published revision, hide/remove/restore;
+- author self-moderation denial and publisher-member conflict denial;
+- Staff Principal authorization, role separation, assignment scope and revoked-grant denial;
+- four-eyes/step-up tests for any approved high-risk enforcement path;
+- report-to-review linkage and reporter privacy negative assertions;
+- aggregate correctness for first publication, edit, rejection, hide/remove and restoration;
+- outbox atomicity, sanitized payload, duplicate delivery, stale event, tombstone and cache invalidation retry;
+- public projection/cache isolation and proof that public reads do not aggregate transactional Neon tables;
+- XSS, rate-limit, cursor pagination, localization and SEO structured-data parity;
+- OpenAPI, route manifest and Contract Guard.
+
+Staging verification requires separate approval and must include actual staff permission grants, least-privilege DB access, Queue relay, cache tags/purge, cold/warm cache and Neon query-count evidence. CI success does not prove runtime projection or CDN behavior.
+
+## 12. Decisions required before implementation
+
+The following are explicit blockers, not developer defaults:
+
+| Decision owner | Decision |
+|---|---|
+| Product | Final review states, one-active-review policy scope (app vs app/version), appeal rights and whether publisher responses are V1 |
+| Product + Trust & Safety | Approved reason-code taxonomy; whether comments/threaded replies are included or deferred |
+| Security | Permission names/role matrix, reviewer assignment model, enforcement four-eyes and TOTP requirements |
+| Data Architecture | Staff Principal FK strategy, assignment/event storage, aggregate version semantics and migration ownership |
+| Product + Trust & Safety | Whether publisher-affiliated reviews count toward the public rating aggregate |
+| Privacy + Legal | Retention, deletion/export, legal hold and jurisdiction-specific handling |
+| Platform/Operations | Projection relay deployment, cache purge credentials, retry/DLQ alerting and Staging acceptance |
+
+Until these decisions are approved, the already merged user submission/edit/vote endpoints may remain as implemented, but no staff review decision endpoint, publisher response endpoint, comment system, rating-policy change or new schema migration is authorized.
+
+## 13. Exit criteria
+
+Round 8 may be marked **CLOSED** only when:
+1. this contract and its decision table are approved by the named owners;
+2. all approved moderation, review response, aggregate and abuse flows are implemented;
+3. public projection and cache invalidation are verified against the existing pipeline;
+4. private user/staff identity and evidence boundaries pass negative tests;
+5. automated checks pass on the exact merge commit;
+6. Staging end-to-end, cache and Neon cost evidence are accepted under separate approval;
+7. comments and download history/update subscriptions are either implemented under approved contracts or explicitly deferred from V1 by Product.
+
+Until then, Round 8 remains **IN_PROGRESS** or **BLOCKED**, not complete based on a green CI subset or the presence of write APIs.

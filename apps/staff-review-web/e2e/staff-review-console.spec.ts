@@ -95,7 +95,15 @@ async function installStaffApi(page: Page) {
       return;
     }
     if (path === "/api/v1/staff/play/appeals/" + appealId) {
-      await json(route, { data: { id: appealId, submissionId: listingId, status: "open", reason: "We have corrected the policy issue.", evidence: { references: ["evidence-1"] }, events: [] } });
+      await json(route, { data: { id: appealId, submissionId: listingId, status: "open", assigned: true, reason: "We have corrected the policy issue.", evidence: { references: ["evidence-1"] }, events: [] } });
+      return;
+    }
+    if (path === "/api/v1/staff/play/appeals/" + appealId + "/claim" && method === "POST") {
+      await json(route, { data: { appealId, assignedToStaffPrincipalId: "staff-reviewer", replayed: false } }, 201);
+      return;
+    }
+    if (path === "/api/v1/staff/play/appeals/" + appealId + "/findings" && method === "POST") {
+      await json(route, { data: { appealId, eventId: "appeal-finding-1", replayed: false } }, 201);
       return;
     }
     if (path === "/api/v1/staff/play-reports/" || path === "/api/v1/staff/play-reports") {
@@ -150,6 +158,11 @@ test("appeal and report queues are separate staff work surfaces", async ({ page 
   await expect(page.getByRole("heading", { name: "Appeals" })).toBeVisible();
   await page.getByRole("button", { name: /Appeal ·/ }).click();
   await expect(page.getByText("Appeal statement")).toBeVisible();
+  await page.getByRole("button", { name: "Claim appeal" }).click();
+  await expect(page.getByRole("status")).toContainText("Action recorded successfully");
+  await page.getByLabel("Finding / decision note").fill("The appeal evidence addresses the original decision.");
+  await page.getByRole("button", { name: "Record appeal finding" }).click();
+  await expect(page.getByRole("status")).toContainText("Action recorded successfully");
 
   await page.getByRole("button", { name: "Reports & copyright" }).click();
   await expect(page.getByRole("heading", { name: "Reports & copyright" })).toBeVisible();

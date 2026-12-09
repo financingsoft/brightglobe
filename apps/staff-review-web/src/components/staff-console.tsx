@@ -4,14 +4,16 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { authClient } from "@/lib/auth-client";
 import { newIdempotencyKey, staffAction, staffApi, StaffApiError } from "@/lib/staff-api";
 
-type QueueName = "listings" | "appeals" | "reports";
+type QueueName = "listings" | "appeals" | "reports" | "copyright" | "takedowns";
 type JsonRecord = Record<string, unknown>;
 type QueueItem = JsonRecord & { id: string; status?: string; createdAt?: string; submittedAt?: string };
 
 const queueConfig: Record<QueueName, { label: string; path: string; singular: string }> = {
   listings: { label: "Listing review", path: "/api/v1/staff/play/submissions?limit=100", singular: "submission" },
   appeals: { label: "Appeals", path: "/api/v1/staff/play/appeals?limit=100", singular: "appeal" },
-  reports: { label: "Reports & copyright", path: "/api/v1/staff/play-reports/?limit=100", singular: "report" }
+  reports: { label: "User reports", path: "/api/v1/staff/play-reports/?queue=reports&limit=100", singular: "report" },
+  copyright: { label: "Copyright / IP", path: "/api/v1/staff/play-reports/?queue=copyright&limit=100", singular: "notice" },
+  takedowns: { label: "Takedown history", path: "/api/v1/staff/play-reports/?queue=takedowns&limit=100", singular: "takedown" }
 };
 
 function record(value: unknown): JsonRecord | null {
@@ -39,6 +41,7 @@ function dateLabel(value: unknown) {
 function titleFor(item: QueueItem, queue: QueueName) {
   if (queue === "listings") return value(item.appSlug, value(item.appId, "Listing submission"));
   if (queue === "appeals") return "Appeal · " + value(item.submissionId, item.id).slice(0, 18);
+  if (queue === "takedowns") return "Takedown · " + value(item.appId, item.id).slice(0, 18);
   return value(item.reportType, "Report") + " · " + value(item.reasonCode, item.id);
 }
 
@@ -279,7 +282,7 @@ export function StaffConsole() {
       <div className="shell">
         <aside className="sidebar" aria-label="Review queues">
           <div className="sidebar-label">Work queues</div>
-          {(["listings", "appeals", "reports"] as QueueName[]).map((name) => (
+          {(["listings", "appeals", "reports", "copyright", "takedowns"] as QueueName[]).map((name) => (
             <button key={name} type="button" className={"nav-button" + (queue === name ? " active" : "")} onClick={() => { setQueue(name); setSelected(null); setDetail(null); setSearchText(""); setStatusFilter("all"); setNote(""); setTotpCode(""); setClaimReason("Claimed for review from the Staff Review Console."); setError(""); setNotice(""); }}>
               <span>{queueConfig[name].label}</span>
               {queue === name ? <span className="nav-count">{items.length}</span> : null}
@@ -373,7 +376,7 @@ export function StaffConsole() {
                     </div>
                   ) : null}
 
-                  {queue === "reports" ? (
+                  {queue === "reports" || queue === "copyright" ? (
                     <>
                       <div className="detail-section"><h3>Report details</h3><p className="detail-value">{value(detail.details, "No additional report details.")}</p></div>
                       {reportType === "copyright" ? (
@@ -400,6 +403,19 @@ export function StaffConsole() {
                         <button className="btn danger" disabled={actionBusy || !note.trim() || detail.assigned !== true || detail.assignedToCurrentStaff === true} onClick={() => void runAction("report-takedown", "/api/v1/staff/play-reports/" + selected.id + "/takedown", { reasonCode, note }, "globe.play.listing.takedown")}>Execute listing takedown</button>
                       </div>
                     </>
+                  ) : null}
+
+                  {queue === "takedowns" ? (
+                    <div className="detail-section">
+                      <h3>Enforcement record · Read only</h3>
+                      <p className="detail-value">This queue records completed takedown decisions. Restoration is intentionally unavailable until the approved counter-notice, legal review, two-person approval and download-authorization recovery path are implemented and verified.</p>
+                      <div className="detail-grid">
+                        <div className="detail-cell"><div className="detail-label">Takedown committed</div><div className="detail-value">{dateLabel(detail.takedownAt)}</div></div>
+                        <div className="detail-cell"><div className="detail-label">Restoration timestamp</div><div className="detail-value">{detail.restoredAt ? dateLabel(detail.restoredAt) : "Not restored"}</div></div>
+                      </div>
+                      <div className="detail-label" style={{ marginTop: 12 }}>Original report details</div>
+                      <p className="detail-value">{value(detail.details, "No additional report details.")}</p>
+                    </div>
                   ) : null}
 
                   {selectedEvents.length > 0 ? (

@@ -43,6 +43,7 @@ async function installSession(page: Page) {
 
 async function installStaffApi(page: Page) {
   let appealAssigned = false;
+  let appealHasFinding = false;
   await page.route(apiRoot + "/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -96,7 +97,7 @@ async function installStaffApi(page: Page) {
       return;
     }
     if (path === "/api/v1/staff/play/appeals/" + appealId) {
-      await json(route, { data: { id: appealId, submissionId: listingId, status: "open", assigned: appealAssigned, assignedToCurrentStaff: appealAssigned, reason: "We have corrected the policy issue.", evidence: { references: ["evidence-1"] }, events: [] } });
+      await json(route, { data: { id: appealId, submissionId: listingId, status: "open", assigned: appealAssigned, assignedToCurrentStaff: appealAssigned, reason: "We have corrected the policy issue.", evidence: { references: ["evidence-1"] }, events: appealHasFinding ? [{ id: "appeal-finding-1", eventType: "finding", note: "Evidence reviewed.", createdAt: "2026-12-03T12:00:00.000Z" }] : [] } });
       return;
     }
     if (path === "/api/v1/staff/play/appeals/" + appealId + "/claim" && method === "POST") {
@@ -105,6 +106,7 @@ async function installStaffApi(page: Page) {
       return;
     }
     if (path === "/api/v1/staff/play/appeals/" + appealId + "/findings" && method === "POST") {
+      appealHasFinding = true;
       await json(route, { data: { appealId, eventId: "appeal-finding-1", replayed: false } }, 201);
       return;
     }

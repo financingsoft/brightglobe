@@ -130,7 +130,7 @@ export function LoginForm({ locale }: { locale: string }) {
   );
 }
 
-export function PrivateLibrary() {
+export function PrivateLibrary({ locale }: { locale: string }) {
   const t = useTranslations("library");
   const authT = useTranslations("account");
   const { data: session, isPending } = authClient.useSession();
@@ -165,7 +165,7 @@ export function PrivateLibrary() {
   }
 
   if (isPending) return <div className="empty-state">{t("checking")}</div>;
-  if (!session) return <div className="empty-state"><p>{authT("privatePrompt")}</p><Link className="primary-link" href="/login">{authT("signIn")}</Link></div>;
+  if (!session) return <div className="empty-state"><p>{authT("privatePrompt")}</p><Link className="primary-link" href={`/${locale}/login`}>{authT("signIn")}</Link></div>;
 
   return (
     <div className="account-content">
@@ -173,7 +173,7 @@ export function PrivateLibrary() {
       <section className="detail-panel">
         <div className="account-panel-heading"><h2>{t("savedApps")}</h2><button className="secondary-action" type="button" onClick={() => void load()} disabled={loading}>{t("refresh")}</button></div>
         {loading && !data ? <p className="muted-copy">{t("loading")}</p> : data?.bookmarks.length ? (
-          <ul className="account-list">{data.bookmarks.map((item) => <li key={item.appId}><div><Link href={`/apps/${item.slug}`} className="text-link">{item.slug}</Link><time>{new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(item.createdAt))}</time></div><button className="text-button" type="button" onClick={() => void removeBookmark(item.appId)}>{t("remove")}</button></li>)}</ul>
+          <ul className="account-list">{data.bookmarks.map((item) => <li key={item.appId}><div><Link href={`/${locale}/apps/${item.slug}`} className="text-link">{item.slug}</Link><time>{new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(item.createdAt))}</time></div><button className="text-button" type="button" onClick={() => void removeBookmark(item.appId)}>{t("remove")}</button></li>)}</ul>
         ) : <p className="muted-copy">{t("noSavedApps")}</p>}
       </section>
       <section className="detail-panel">
@@ -184,7 +184,7 @@ export function PrivateLibrary() {
   );
 }
 
-export function PrivateReviewHistory() {
+export function PrivateReviewHistory({ locale }: { locale: string }) {
   const t = useTranslations("myReviews");
   const authT = useTranslations("account");
   const { data: session, isPending } = authClient.useSession();
@@ -216,7 +216,7 @@ export function PrivateReviewHistory() {
         const visible = review.publishedRevision ?? review.pendingRevision;
         return (
           <article className="review-card" key={review.id}>
-            <div className="review-card-head"><strong>{t("reviewForApp")}</strong><span className="pill gray">{t(`status.${review.status}` as never)}</span></div>
+            <div className="review-card-head"><strong>{t("reviewForApp")}</strong><span className="pill gray">{review.status === "pending" ? t("status.pending") : review.status === "published" ? t("status.published") : review.status === "rejected" ? t("status.rejected") : t("status.other")}</span></div>
             <p className="muted-copy">{t("appReference")}: {review.appId}</p>
             {review.publishedRevision ? <div className="revision-block"><strong>{t("publishedVersion")}</strong><p>★ {review.publishedRevision.rating} {review.publishedRevision.title}</p><p>{review.publishedRevision.body}</p></div> : null}
             {review.pendingRevision ? <div className="revision-block pending"><strong>{t("pendingVersion")}</strong><p>★ {review.pendingRevision.rating} {review.pendingRevision.title}</p><p>{review.pendingRevision.body}</p></div> : null}

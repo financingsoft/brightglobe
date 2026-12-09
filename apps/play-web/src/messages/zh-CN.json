@@ -102,7 +102,8 @@
     "shareUnavailable": "当前浏览器暂不支持分享或复制链接。",
     "saveApp": "收藏应用",
     "saving": "正在保存…",
-    "saved": "已收藏"
+    "saved": "已收藏",
+    "writeReview": "撰写评价"
   },
   "appReviews": {
     "breadcrumbs": "面包屑导航",
@@ -119,7 +120,11 @@
     "loadMore": "加载更多评价",
     "share": "分享应用",
     "shareCopied": "链接已复制",
-    "shareUnavailable": "当前浏览器暂不支持分享或复制链接。"
+    "shareUnavailable": "当前浏览器暂不支持分享或复制链接。",
+    "helpful": "有帮助",
+    "notHelpful": "没有帮助",
+    "voteThanks": "感谢你的反馈。",
+    "signInToVote": "登录后投票"
   },
   "account": {
     "library": "我的收藏库",
@@ -162,5 +167,17 @@
       "rejected": "已拒绝",
       "other": "当前未公开"
     }
+  },
+  "reviewForm": {
+    "checking": "正在验证 BrightGlobe 登录状态…",
+    "signInPrompt": "登录后分享你的使用体验。",
+    "rating": "评分",
+    "title": "评价标题（选填）",
+    "body": "使用体验",
+    "submit": "提交评价",
+    "submitting": "正在提交…",
+    "pendingNotice": "评价已提交，正在等待审核。",
+    "moderationDisclosure": "评价审核通过后才会公开展示。",
+    "alreadySubmitted": "你已经提交过此应用的评价。"
   }
 }

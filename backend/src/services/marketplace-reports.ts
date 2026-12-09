@@ -464,7 +464,7 @@ export async function executeMarketplaceListingTakedown(
       "app:" + app.slug,
       "app:" + app.slug + ":reviews",
       "app:" + app.slug + ":rating",
-      ...publishedRevisions.map((revision) => "locale:" + revision.contentLocale),
+      ...publishedRevisions.map((revision) => "locale:" + revision.contentLocale.toLowerCase()),
       "developer:" + publisher.slug,
       ...categoryRows.map((category) => "category:" + category.slug)
     ])];

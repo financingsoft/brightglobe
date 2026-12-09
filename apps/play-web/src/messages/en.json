@@ -96,7 +96,10 @@
     "privacySupport": "Privacy & support",
     "privacyPolicy": "Privacy policy",
     "support": "Support",
-    "website": "Website"
+    "website": "Website",
+    "share": "Share app",
+    "shareCopied": "Link copied",
+    "shareUnavailable": "Sharing is unavailable in this browser."
   },
   "appReviews": {
     "breadcrumbs": "Breadcrumbs",
@@ -110,6 +113,9 @@
     "affiliationDisclosed": "Publisher affiliation disclosed",
     "empty": "No published reviews yet.",
     "pagination": "Review pagination",
-    "loadMore": "Load more reviews"
+    "loadMore": "Load more reviews",
+    "share": "Share app",
+    "shareCopied": "Link copied",
+    "shareUnavailable": "Sharing is unavailable in this browser."
   }
 }

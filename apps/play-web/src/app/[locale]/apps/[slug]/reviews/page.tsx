@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
 import { getPublicReviews, type PublicLocale } from "@/lib/public-api";
+import { ShareAppButton } from "@/components/share-app-button";
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string; slug: string }> }): Promise<Metadata> {
   const { locale, slug } = await params;
@@ -43,7 +44,7 @@ export default async function AppReviewsPage({
       </header>
       <div className="container app-detail">
         <nav className="breadcrumbs" aria-label={t("breadcrumbs")}><Link href={`/apps/${slug}`}>{reviews.app.name}</Link><span aria-hidden="true">/</span><span aria-current="page">{t("title")}</span></nav>
-        <section className="page-heading review-heading"><div className="eyebrow"><span className="eyebrow-dot" />{t("eyebrow")}</div><h1>{reviews.app.name} — {t("title")}</h1><p className="section-copy">{t("description")}</p>
+        <section className="page-heading review-heading"><div className="eyebrow"><span className="eyebrow-dot" />{t("eyebrow")}</div><h1>{reviews.app.name} — {t("title")}</h1><p className="section-copy">{t("description")}</p><ShareAppButton title={`${reviews.app.name} — ${t("title")}`} label={t("share")} copiedLabel={t("shareCopied")} unavailableLabel={t("shareUnavailable")} />
           {reviews.rating ? <p className="review-rating">★ {reviews.rating.average.toFixed(1)} <span>{t("basedOn", { count: reviews.rating.count.toLocaleString(locale) })}</span></p> : null}
         </section>
         <section className="review-list" aria-label={t("title")}>

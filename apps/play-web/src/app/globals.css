@@ -113,3 +113,36 @@ button, input { font: inherit; }
   .developer-panel .primary-link { margin-top:24px; }
   .footer-inner { align-items:flex-start; flex-direction:column; }
 }
+
+
+.share-control {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.secondary-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0.65rem 1rem;
+  border: 1px solid var(--border, #d9dee7);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.secondary-button:focus-visible {
+  outline: 3px solid var(--focus, #64748b);
+  outline-offset: 3px;
+}
+
+.share-feedback {
+  font-size: 0.875rem;
+  color: var(--muted, #64748b);
+}

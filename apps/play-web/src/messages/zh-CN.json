@@ -96,7 +96,10 @@
     "privacySupport": "隐私与支持",
     "privacyPolicy": "隐私政策",
     "support": "技术支持",
-    "website": "官方网站"
+    "website": "官方网站",
+    "share": "分享应用",
+    "shareCopied": "链接已复制",
+    "shareUnavailable": "当前浏览器暂不支持分享或复制链接。"
   },
   "appReviews": {
     "breadcrumbs": "面包屑导航",
@@ -110,6 +113,9 @@
     "affiliationDisclosed": "已披露开发者关联关系",
     "empty": "暂时还没有已发布的评价。",
     "pagination": "评价分页",
-    "loadMore": "加载更多评价"
+    "loadMore": "加载更多评价",
+    "share": "分享应用",
+    "shareCopied": "链接已复制",
+    "shareUnavailable": "当前浏览器暂不支持分享或复制链接。"
   }
 }

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
 import { getPublicApp, type PublicLocale } from "@/lib/public-api";
+import { ShareAppButton } from "@/components/share-app-button";
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://play.globeapps.com";
 
@@ -80,6 +81,7 @@ export default async function AppDetailPage({ params }: { params: Promise<{ loca
             </div>
           </div>
           <div className="app-actions">
+            <ShareAppButton title={app.name} label={t("share")} copiedLabel={t("shareCopied")} unavailableLabel={t("shareUnavailable")} />
             {app.latestVersions.flatMap((version) => version.distribution).filter((link) => link.type === "official_store_link" || link.type === "developer_download").slice(0,1).map((link) => <a className="primary-link" key={link.url} href={link.url} rel="nofollow noopener noreferrer" target="_blank">{link.label}</a>)}
           </div>
         </section>

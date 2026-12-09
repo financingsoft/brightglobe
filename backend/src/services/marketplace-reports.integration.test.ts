@@ -157,7 +157,7 @@ test("listing reports enforce copyright notice evidence, reporter privacy and fo
     assert.deepEqual(deleteEvent?.payload, { slug: "report-app-" + appId.slice(-8), locale: "en-US" });
     assert.ok(deleteEvent?.invalidationTags.includes("app:report-app-" + appId.slice(-8) + ":reviews"));
     assert.ok(deleteEvent?.invalidationTags.includes("app:report-app-" + appId.slice(-8) + ":rating"));
-    assert.ok(deleteEvent?.invalidationTags.includes("locale:en-US"));
+    assert.ok(deleteEvent?.invalidationTags.includes("locale:en-us"));
     assert.ok(deleteEvent?.invalidationTags.includes("developer:" + "report-publisher-" + reporterId.slice(-8)));
 
     const events = await db.select().from(appListingReportEvents).where(eq(appListingReportEvents.reportId, opened.reportId));

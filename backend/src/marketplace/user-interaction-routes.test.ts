@@ -40,7 +40,7 @@ test("library route passes only authenticated user and bounded limit to service"
   const app = createMarketplaceUserInteractionRoutes({
     resolveIdentity: async () => ({ canonicalUserId: "018f0000-0000-7000-8000-000000000001" }),
     interactions: {
-      bookmark: async () => ({}), unbookmark: async () => ({}), follow: async () => ({}),
+      bookmark: async () => ({}), bookmarkStatus: async () => ({ bookmarked: false }), unbookmark: async () => ({}), follow: async () => ({}),
       unfollow: async () => ({}), followBySlug: async () => ({}), followStatus: async () => ({ following: false }), unfollowBySlug: async () => ({}),
       library: async (input) => { received = input; return { bookmarks: [], follows: [] }; }
     },
@@ -55,7 +55,7 @@ test("library route rejects unbounded pagination", async () => {
   const app = createMarketplaceUserInteractionRoutes({
     resolveIdentity: async () => ({ canonicalUserId: "018f0000-0000-7000-8000-000000000001" }),
     interactions: {
-      bookmark: async () => ({}), unbookmark: async () => ({}), follow: async () => ({}),
+      bookmark: async () => ({}), bookmarkStatus: async () => ({ bookmarked: false }), unbookmark: async () => ({}), follow: async () => ({}),
       unfollow: async () => ({}), followBySlug: async () => ({}), followStatus: async () => ({ following: false }), unfollowBySlug: async () => ({}), library: async () => ({})
     },
     rateLimit: async () => true
@@ -69,7 +69,7 @@ test("publisher follow by public slug is authenticated and server-identity scope
   const app = createMarketplaceUserInteractionRoutes({
     resolveIdentity: async () => ({ canonicalUserId: "018f0000-0000-7000-8000-000000000001" }),
     interactions: {
-      bookmark: async () => ({}), unbookmark: async () => ({}), follow: async () => ({}),
+      bookmark: async () => ({}), bookmarkStatus: async () => ({ bookmarked: false }), unbookmark: async () => ({}), follow: async () => ({}),
       unfollow: async () => ({}), library: async () => ({}),
       followBySlug: async (input) => { received = input; return { following: true, changed: true }; },
       followStatus: async (input) => { received = input; return { following: true }; },
@@ -87,7 +87,7 @@ test("publisher follow status is authenticated, canonical-user scoped and privat
   const app = createMarketplaceUserInteractionRoutes({
     resolveIdentity: async () => ({ canonicalUserId: "018f0000-0000-7000-8000-000000000001" }),
     interactions: {
-      bookmark: async () => ({}), unbookmark: async () => ({}), follow: async () => ({}),
+      bookmark: async () => ({}), bookmarkStatus: async () => ({ bookmarked: false }), unbookmark: async () => ({}), follow: async () => ({}),
       unfollow: async () => ({}), followBySlug: async () => ({}),
       followStatus: async (input) => { received = input; return { following: true }; },
       unfollowBySlug: async () => ({}), library: async () => ({})
@@ -104,7 +104,7 @@ test("publisher follow by slug rejects malformed slugs", async () => {
   const app = createMarketplaceUserInteractionRoutes({
     resolveIdentity: async () => ({ canonicalUserId: "018f0000-0000-7000-8000-000000000001" }),
     interactions: {
-      bookmark: async () => ({}), unbookmark: async () => ({}), follow: async () => ({}),
+      bookmark: async () => ({}), bookmarkStatus: async () => ({ bookmarked: false }), unbookmark: async () => ({}), follow: async () => ({}),
       unfollow: async () => ({}), followBySlug: async () => ({}), followStatus: async () => ({ following: false }), unfollowBySlug: async () => ({}), library: async () => ({})
     },
     rateLimit: async () => true

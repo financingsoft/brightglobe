@@ -211,7 +211,8 @@
       "locale": "path",
       "cacheKey": [],
       "invalidationTags": [],
-      "notes": "Bookmarks, follows and download history are private."
+      "notes": "Authenticated consumer library for saved apps and active developer follows; private no-store and canonical identity scoped.",
+      "implementationStatus": "implemented"
     },
     {
       "id": "developer-console",
@@ -1074,6 +1075,34 @@
       "cacheKey": [],
       "invalidationTags": [],
       "notes": "Authenticated user's own review history, including separately identified published and pending revisions; canonical identity is server-resolved.",
+      "implementationStatus": "implemented"
+    },
+    {
+      "id": "my-reviews",
+      "pattern": "/{locale}/my-reviews",
+      "surface": "play-web",
+      "access": "authenticated",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "path",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "notes": "Authenticated consumer review history; shows published and pending revisions separately; private no-store.",
+      "implementationStatus": "implemented"
+    },
+    {
+      "id": "consumer-login",
+      "pattern": "/{locale}/login",
+      "surface": "play-web",
+      "access": "public",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "path",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "notes": "Sign-in entry for the existing BrightGlobe Better Auth account; does not create a parallel identity.",
       "implementationStatus": "implemented"
     }
   ]

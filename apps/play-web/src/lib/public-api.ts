@@ -57,7 +57,6 @@ export type PublicReviewPage = {
     author: { displayName: string; publisherAffiliation: "none" | "developer" | "employee" | "other" };
     appVersion: string | null;
     createdAt: string;
-    helpfulCount: number;
   }>;
   pageInfo: { nextCursor: string | null; hasNextPage: boolean };
 };

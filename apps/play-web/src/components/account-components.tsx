@@ -1,0 +1,337 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, type FormEvent } from "react";
+import { useTranslations } from "next-intl";
+import { authClient } from "@/lib/auth-client";
+import { playUserApi, PlayUserApiError } from "@/lib/user-api";
+
+type LibraryData = {
+  bookmarks: Array<{ appId: string; slug: string; createdAt: string }>;
+  follows: Array<{ developerId: string; slug: string; displayName: string; createdAt: string }>;
+};
+
+type ReviewRevision = {
+  rating: number;
+  title: string | null;
+  body: string;
+  moderationStatus: string;
+  createdAt: string;
+};
+
+type UserReview = {
+  id: string;
+  appId: string;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+  publishedAt: string | null;
+  publishedRevision: ReviewRevision | null;
+  pendingRevision: ReviewRevision | null;
+};
+
+function errorMessage(error: unknown) {
+  return error instanceof Error ? error.message : "The request could not be completed.";
+}
+
+export function AccountNav({ locale }: { locale: string }) {
+  const t = useTranslations("account");
+  const router = useRouter();
+  const { data: session, isPending } = authClient.useSession();
+  return (
+    <div className="nav-right">
+      {session ? (
+        <>
+          <Link className="locale-link" href={`/${locale}/library`}>{t("library")}</Link>
+          <Link className="locale-link" href={`/${locale}/my-reviews`}>{t("myReviews")}</Link>
+          <button className="account-signout" type="button" onClick={async () => { await authClient.signOut(); router.refresh(); }}>{t("signOut")}</button>
+        </>
+      ) : !isPending ? (
+        <Link className="locale-link" href={`/${locale}/login`}>{t("signIn")}</Link>
+      ) : null}
+    </div>
+  );
+}
+
+export function BookmarkAppButton({ appId, locale }: { appId: string; locale: string }) {
+  const t = useTranslations("appDetail");
+  const router = useRouter();
+  const { data: session, isPending } = authClient.useSession();
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function save() {
+    if (!session) {
+      router.push(`/${locale}/login`);
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await playUserApi(`/apps/${encodeURIComponent(appId)}/bookmark`, { method: "POST" });
+      setSaved(true);
+    } catch (caught) {
+      setError(errorMessage(caught));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="interaction-action">
+      <button className="secondary-action" type="button" onClick={() => void save()} disabled={busy || isPending || saved}>
+        {busy ? t("saving") : saved ? t("saved") : t("saveApp")}
+      </button>
+      {error ? <span className="interaction-error" role="alert">{error}</span> : null}
+    </div>
+  );
+}
+
+export function LoginForm({ locale }: { locale: string }) {
+  const t = useTranslations("login");
+  const router = useRouter();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    if (!process.env.NEXT_PUBLIC_AUTH_URL) {
+      setError(t("notConfigured"));
+      setBusy(false);
+      return;
+    }
+    try {
+      const result = await authClient.signIn.email({ email: email.trim(), password });
+      if (result.error) throw new Error(result.error.message ?? t("failed"));
+      router.replace(`/${locale}/library`);
+      router.refresh();
+    } catch (caught) {
+      setError(errorMessage(caught));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="account-form" onSubmit={submit}>
+      <label htmlFor="play-login-email">{t("email")}</label>
+      <input id="play-login-email" type="email" autoComplete="email" required maxLength={320} value={email} onChange={(event) => setEmail(event.target.value)} />
+      <label htmlFor="play-login-password">{t("password")}</label>
+      <input id="play-login-password" type="password" autoComplete="current-password" required minLength={12} maxLength={128} value={password} onChange={(event) => setPassword(event.target.value)} />
+      {error ? <p className="interaction-error" role="alert">{error}</p> : null}
+      <button className="primary-link" type="submit" disabled={busy}>{busy ? t("working") : t("submit")}</button>
+    </form>
+  );
+}
+
+export function ReviewSubmissionForm({ appId, locale }: { appId: string; locale: string }) {
+  const t = useTranslations("reviewForm");
+  const authT = useTranslations("account");
+  const { data: session, isPending } = authClient.useSession();
+  const [rating, setRating] = useState(5);
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const [error, setError] = useState("");
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!session) return;
+    setBusy(true);
+    setError("");
+    try {
+      await playUserApi(`/apps/${encodeURIComponent(appId)}/reviews`, {
+        method: "POST",
+        body: JSON.stringify({ rating, title: title.trim() || null, body: body.trim() })
+      });
+      setSubmitted(true);
+      setTitle("");
+      setBody("");
+    } catch (caught) {
+      if (caught instanceof PlayUserApiError && caught.code === "CONFLICT") setError(t("alreadySubmitted"));
+      else setError(errorMessage(caught));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (isPending) return <p className="muted-copy">{t("checking")}</p>;
+  if (!session) return <div className="review-submit-prompt"><p>{t("signInPrompt")}</p><Link className="primary-link" href={`/${locale}/login`}>{authT("signIn")}</Link></div>;
+  if (submitted) return <p className="interaction-success" role="status">{t("pendingNotice")}</p>;
+
+  return (
+    <form className="account-form review-submit-form" onSubmit={submit}>
+      <label htmlFor="play-review-rating">{t("rating")}</label>
+      <select id="play-review-rating" value={rating} onChange={(event) => setRating(Number(event.target.value))}>
+        {[5, 4, 3, 2, 1].map((value) => <option value={value} key={value}>{value} / 5</option>)}
+      </select>
+      <label htmlFor="play-review-title">{t("title")}</label>
+      <input id="play-review-title" value={title} maxLength={160} onChange={(event) => setTitle(event.target.value)} />
+      <label htmlFor="play-review-body">{t("body")}</label>
+      <textarea id="play-review-body" value={body} required minLength={1} maxLength={5000} rows={5} onChange={(event) => setBody(event.target.value)} />
+      {error ? <p className="interaction-error" role="alert">{error}</p> : null}
+      <button className="primary-link" type="submit" disabled={busy || body.trim().length === 0}>{busy ? t("submitting") : t("submit")}</button>
+      <p className="muted-copy">{t("moderationDisclosure")}</p>
+    </form>
+  );
+}
+
+export function ReviewVoteControls({ reviewId, locale }: { reviewId: string; locale: string }) {
+  const t = useTranslations("appReviews");
+  const { data: session, isPending } = authClient.useSession();
+  const [vote, setVote] = useState<"helpful" | "not_helpful" | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => { setVote(null); }, [session?.user?.id]);
+
+  async function cast(nextVote: "helpful" | "not_helpful") {
+    if (!session) return;
+    setBusy(true);
+    setError("");
+    try {
+      await playUserApi(`/reviews/${encodeURIComponent(reviewId)}/votes`, {
+        method: "POST",
+        body: JSON.stringify({ vote: nextVote })
+      });
+      setVote(nextVote);
+    } catch (caught) {
+      setError(errorMessage(caught));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (isPending) return null;
+  if (!session) return <Link className="text-link" href={`/${locale}/login`}>{t("signInToVote")}</Link>;
+  if (vote) return <span className="interaction-success" role="status">{t("voteThanks")}</span>;
+  return (
+    <div className="review-vote-controls">
+      <button type="button" className="text-button" disabled={busy} onClick={() => void cast("helpful")}>{t("helpful")}</button>
+      <button type="button" className="text-button" disabled={busy} onClick={() => void cast("not_helpful")}>{t("notHelpful")}</button>
+      {error ? <span className="interaction-error" role="alert">{error}</span> : null}
+    </div>
+  );
+}
+
+export function PrivateLibrary({ locale }: { locale: string }) {
+  const t = useTranslations("library");
+  const authT = useTranslations("account");
+  const { data: session, isPending } = authClient.useSession();
+  const [data, setData] = useState<LibraryData | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  async function load(signal?: AbortSignal) {
+    setLoading(true);
+    setError("");
+    try {
+      const result = await playUserApi<LibraryData>("/me/library?limit=50", signal ? { signal } : {});
+      if (!signal?.aborted) setData(result);
+    } catch (caught) {
+      if (!signal?.aborted) setError(errorMessage(caught));
+    } finally {
+      if (!signal?.aborted) setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!session?.user?.id) {
+      setData(null);
+      setError("");
+      return;
+    }
+    const controller = new AbortController();
+    void load(controller.signal);
+    return () => controller.abort();
+  }, [session?.user?.id]);
+
+  async function removeBookmark(appId: string) {
+    try {
+      await playUserApi(`/apps/${encodeURIComponent(appId)}/bookmark`, { method: "DELETE" });
+      setData((current) => current ? { ...current, bookmarks: current.bookmarks.filter((item) => item.appId !== appId) } : current);
+    } catch (caught) {
+      setError(errorMessage(caught));
+    }
+  }
+
+  async function unfollowDeveloper(developerId: string) {
+    try {
+      await playUserApi(`/developers/${encodeURIComponent(developerId)}/follow`, { method: "DELETE" });
+      setData((current) => current ? { ...current, follows: current.follows.filter((item) => item.developerId !== developerId) } : current);
+    } catch (caught) {
+      setError(errorMessage(caught));
+    }
+  }
+
+  if (isPending) return <div className="empty-state">{t("checking")}</div>;
+  if (!session) return <div className="empty-state"><p>{authT("privatePrompt")}</p><Link className="primary-link" href={`/${locale}/login`}>{authT("signIn")}</Link></div>;
+
+  return (
+    <div className="account-content">
+      {error ? <p className="interaction-error" role="alert">{error}</p> : null}
+      <section className="detail-panel">
+        <div className="account-panel-heading"><h2>{t("savedApps")}</h2><button className="secondary-action" type="button" onClick={() => void load()} disabled={loading}>{t("refresh")}</button></div>
+        {loading && !data ? <p className="muted-copy">{t("loading")}</p> : data?.bookmarks.length ? (
+          <ul className="account-list">{data.bookmarks.map((item) => <li key={item.appId}><div><Link href={`/${locale}/apps/${item.slug}`} className="text-link">{item.slug}</Link><time>{new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(item.createdAt))}</time></div><button className="text-button" type="button" onClick={() => void removeBookmark(item.appId)}>{t("remove")}</button></li>)}</ul>
+        ) : <p className="muted-copy">{t("noSavedApps")}</p>}
+      </section>
+      <section className="detail-panel">
+        <h2>{t("followedPublishers")}</h2>
+        {data?.follows.length ? <ul className="account-list">{data.follows.map((item) => <li key={item.developerId}><div><strong>{item.displayName}</strong><time>{item.slug}</time></div><button className="text-button" type="button" onClick={() => void unfollowDeveloper(item.developerId)}>{t("remove")}</button></li>)}</ul> : <p className="muted-copy">{t("noFollows")}</p>}
+      </section>
+    </div>
+  );
+}
+
+export function PrivateReviewHistory({ locale }: { locale: string }) {
+  const t = useTranslations("myReviews");
+  const authT = useTranslations("account");
+  const { data: session, isPending } = authClient.useSession();
+  const [reviews, setReviews] = useState<UserReview[] | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!session?.user?.id) {
+      setReviews(null);
+      return;
+    }
+    let active = true;
+    setLoading(true);
+    playUserApi<UserReview[]>("/me/reviews?limit=50")
+      .then((result) => { if (active) setReviews(result); })
+      .catch((caught) => { if (active) setError(errorMessage(caught)); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [session?.user?.id]);
+
+  if (isPending) return <div className="empty-state">{t("checking")}</div>;
+  if (!session) return <div className="empty-state"><p>{authT("privatePrompt")}</p><Link className="primary-link" href={`/${locale}/login`}>{authT("signIn")}</Link></div>;
+
+  return (
+    <section className="account-content">
+      {error ? <p className="interaction-error" role="alert">{error}</p> : null}
+      {loading && !reviews ? <div className="empty-state">{t("loading")}</div> : reviews?.length ? reviews.map((review) => {
+        const visible = review.publishedRevision ?? review.pendingRevision;
+        return (
+          <article className="review-card" key={review.id}>
+            <div className="review-card-head"><strong>{t("reviewForApp")}</strong><span className="pill gray">{review.status === "pending" ? t("status.pending") : review.status === "published" ? t("status.published") : review.status === "rejected" ? t("status.rejected") : t("status.other")}</span></div>
+            <p className="muted-copy">{t("appReference")}: {review.appId}</p>
+            {review.publishedRevision ? <div className="revision-block"><strong>{t("publishedVersion")}</strong><p>★ {review.publishedRevision.rating} {review.publishedRevision.title}</p><p>{review.publishedRevision.body}</p></div> : null}
+            {review.pendingRevision ? <div className="revision-block pending"><strong>{t("pendingVersion")}</strong><p>★ {review.pendingRevision.rating} {review.pendingRevision.title}</p><p>{review.pendingRevision.body}</p></div> : null}
+            {!visible ? <p className="muted-copy">{t("noRevision")}</p> : null}
+            <time>{t("updatedAt")}: {new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(review.updatedAt))}</time>
+          </article>
+        );
+      }) : <div className="empty-state">{t("empty")}</div>}
+    </section>
+  );
+}

@@ -32,6 +32,7 @@ import {
 
 interface MarketplacePrivateBindings extends WorkerBindings {
   DEVELOPER_PORTAL_ORIGINS?: string;
+  PLAY_WEB_ORIGINS?: string;
   DEVELOPER_API_PATH_PREFIX?: string;
   DEVELOPER_INVITATION_LINK_ORIGIN?: string;
   DEVELOPER_INVITATION_RESEND_API_KEY?: string;
@@ -42,8 +43,13 @@ interface MarketplacePrivateBindings extends WorkerBindings {
 }
 
 function readPrivateConfiguration(bindings: MarketplacePrivateBindings) {
-  const env = parseEnvironment(bindings);
-  const allowedOrigins = parseOrigins(bindings.DEVELOPER_PORTAL_ORIGINS ?? "");
+  const parsedEnv = parseEnvironment(bindings);
+  const playWebOrigins = parseOrigins(bindings.PLAY_WEB_ORIGINS ?? "");
+  const env = {
+    ...parsedEnv,
+    APP_ORIGINS: [...new Set([...parseOrigins(parsedEnv.APP_ORIGINS), ...playWebOrigins])].join(",")
+  };
+  const allowedOrigins = [...new Set([...parseOrigins(bindings.DEVELOPER_PORTAL_ORIGINS ?? ""), ...playWebOrigins])];
   const apiPathPrefix = bindings.DEVELOPER_API_PATH_PREFIX?.trim() ?? "";
   const linkOriginValue = bindings.DEVELOPER_INVITATION_LINK_ORIGIN?.trim() ?? "";
   const apiKey = bindings.DEVELOPER_INVITATION_RESEND_API_KEY?.trim() ?? "";

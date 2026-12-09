@@ -39,6 +39,18 @@ const nextConfig: NextConfig = {
         headers: [{ key: "Cache-Control", value: "private, no-store, max-age=0" }]
       },
       {
+        source: "/:locale(en|zh-CN)/library",
+        headers: [{ key: "Cache-Control", value: "private, no-store, max-age=0" }, { key: "X-Robots-Tag", value: "noindex, nofollow" }]
+      },
+      {
+        source: "/:locale(en|zh-CN)/my-reviews",
+        headers: [{ key: "Cache-Control", value: "private, no-store, max-age=0" }, { key: "X-Robots-Tag", value: "noindex, nofollow" }]
+      },
+      {
+        source: "/:locale(en|zh-CN)/login",
+        headers: [{ key: "Cache-Control", value: "private, no-store, max-age=0" }, { key: "X-Robots-Tag", value: "noindex, nofollow" }]
+      },
+      {
         source: "/:locale(en|zh-CN)/library/:path*",
         headers: [{ key: "Cache-Control", value: "private, no-store, max-age=0" }]
       },

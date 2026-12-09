@@ -587,6 +587,7 @@ export const reviewModerationEvents = marketplace.table("review_moderation_event
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
 }, (t) => [
   index("review_moderation_events_review_created_idx").on(t.reviewId, t.createdAt),
+  foreignKey({ columns: [t.reviewId, t.revisionId], foreignColumns: [reviewRevisions.reviewId, reviewRevisions.id], name: "review_moderation_events_review_revision_fk" }),
   uniqueIndex("review_moderation_events_idempotency_uidx").on(t.reviewId, t.actorStaffPrincipalId, t.idempotencyKey).where(sql.raw("idempotency_key IS NOT NULL")),
   check("review_moderation_events_type_check", sql.raw("event_type IN ('assigned','finding','approved','rejected','hidden','removed','restored')")),
   check("review_moderation_events_reason_check", sql.raw("reason_code IS NULL OR reason_code ~ '^[a-z][a-z0-9_.-]{1,47}$'")),
@@ -615,7 +616,7 @@ export const reviewAppeals = marketplace.table("review_appeals", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
 }, (t) => [
   uniqueIndex("review_appeals_revision_uidx").on(t.revisionId),
-  uniqueIndex("review_appeals_idempotency_uidx").on(t.appellantCanonicalUserId, t.idempotencyKey),
+  uniqueIndex("review_appeals_idempotency_uidx").on(t.reviewId, t.appellantCanonicalUserId, t.idempotencyKey),
   index("review_appeals_status_created_idx").on(t.status, t.createdAt),
   index("review_appeals_assignee_status_idx").on(t.assignedToStaffPrincipalId, t.status, t.createdAt),
   foreignKey({ columns: [t.reviewId, t.revisionId], foreignColumns: [reviewRevisions.reviewId, reviewRevisions.id], name: "review_appeals_review_revision_fk" }),

@@ -11,7 +11,7 @@ type QueueItem = JsonRecord & { id: string; status?: string; createdAt?: string;
 const queueConfig: Record<QueueName, { label: string; path: string; singular: string }> = {
   listings: { label: "Listing review", path: "/api/v1/staff/play/submissions?limit=100", singular: "submission" },
   appeals: { label: "Appeals", path: "/api/v1/staff/play/appeals?limit=100", singular: "appeal" },
-  reports: { label: "Reports & copyright", path: "/api/v1/staff/play-reports?limit=100", singular: "report" }
+  reports: { label: "Reports & copyright", path: "/api/v1/staff/play-reports/?limit=100", singular: "report" }
 };
 
 function record(value: unknown): JsonRecord | null {

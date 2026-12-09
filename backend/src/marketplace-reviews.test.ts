@@ -1,0 +1,19 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { Database } from "./db/client.js";
+import { MarketplaceReviewError, submitMarketplaceReview, editMarketplaceReview, voteOnMarketplaceReview } from "./marketplace-reviews.js";
+
+const bad = "not-a-uuid";
+test("review writes reject invalid identifiers and content before database access", async () => {
+  await assert.rejects(() => submitMarketplaceReview({} as Database, { appId: bad, canonicalUserId: bad, rating: 9, body: "" }),
+    (error: unknown) => error instanceof MarketplaceReviewError && error.code === "INVALID_INPUT");
+  await assert.rejects(() => editMarketplaceReview({} as Database, { reviewId: bad, canonicalUserId: bad, rating: 0, body: "" }),
+    (error: unknown) => error instanceof MarketplaceReviewError && error.code === "INVALID_INPUT");
+  await assert.rejects(() => voteOnMarketplaceReview({} as Database, { reviewId: bad, canonicalUserId: bad, vote: "helpful" }),
+    (error: unknown) => error instanceof MarketplaceReviewError && error.code === "INVALID_INPUT");
+});
+test("review APIs require UUIDv7 canonical identities", async () => {
+  const uuidV4 = "018f0000-0000-4000-8000-000000000001";
+  await assert.rejects(() => submitMarketplaceReview({} as Database, { appId: uuidV4, canonicalUserId: uuidV4, rating: 5, body: "Good" }),
+    (error: unknown) => error instanceof MarketplaceReviewError && error.code === "INVALID_INPUT");
+});

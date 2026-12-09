@@ -179,22 +179,23 @@ export async function voteOnMarketplaceReview(db: Database, input: {
   });
 }
 
-export async function getMarketplaceReviewVoteStatus(db: Database, input: {
-  reviewId: string; canonicalUserId: string;
+export async function getMarketplaceReviewVoteStatuses(db: Database, input: {
+  reviewIds: string[]; canonicalUserId: string;
 }) {
-  if (!isUuidV7(input.reviewId) || !isUuidV7(input.canonicalUserId)) {
-    throw new MarketplaceReviewError("INVALID_INPUT", "A valid review and canonical user are required.");
+  if (!isUuidV7(input.canonicalUserId) || !Array.isArray(input.reviewIds) ||
+      input.reviewIds.length < 1 || input.reviewIds.length > 50 ||
+      new Set(input.reviewIds).size !== input.reviewIds.length ||
+      input.reviewIds.some((id) => !isUuidV7(id))) {
+    throw new MarketplaceReviewError("INVALID_INPUT", "Between 1 and 50 unique review UUIDv7 identifiers and a canonical user are required.");
   }
-  const [review] = await db.select({
-    id: reviews.id, canonicalUserId: reviews.canonicalUserId, status: reviews.status
-  }).from(reviews).where(eq(reviews.id, input.reviewId)).limit(1);
-  if (!review || review.status !== "published") {
-    throw new MarketplaceReviewError("NOT_FOUND", "The published review was not found.");
-  }
-  if (review.canonicalUserId === input.canonicalUserId) return { vote: null, canVote: false };
-  const [saved] = await db.select({ vote: reviewVotes.vote }).from(reviewVotes).where(and(
-    eq(reviewVotes.reviewId, input.reviewId),
-    eq(reviewVotes.canonicalUserId, input.canonicalUserId)
-  )).limit(1);
-  return { vote: saved?.vote ?? null, canVote: true };
+  const rows = await db.select({
+    reviewId: reviews.id, authorId: reviews.canonicalUserId, status: reviews.status, vote: reviewVotes.vote
+  }).from(reviews).leftJoin(reviewVotes, and(
+    eq(reviewVotes.reviewId, reviews.id), eq(reviewVotes.canonicalUserId, input.canonicalUserId)
+  )).where(inArray(reviews.id, input.reviewIds));
+  const votes = Object.fromEntries(rows.filter((row) => row.status === "published").map((row) => [
+    row.reviewId,
+    row.authorId === input.canonicalUserId ? { vote: null, canVote: false } : { vote: row.vote ?? null, canVote: true }
+  ]));
+  return { votes };
 }

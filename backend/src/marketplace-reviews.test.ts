@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Database } from "./db/client.js";
-import { MarketplaceReviewError, submitMarketplaceReview, editMarketplaceReview, voteOnMarketplaceReview } from "./marketplace-reviews.js";
+import { MarketplaceReviewError, submitMarketplaceReview, editMarketplaceReview, listMarketplaceUserReviews, voteOnMarketplaceReview } from "./marketplace-reviews.js";
 
 const bad = "not-a-uuid";
 test("review writes reject invalid identifiers and content before database access", async () => {
@@ -26,4 +26,12 @@ test("review vote rejects an invalid timestamp before database access", async ()
     }),
     (error: unknown) => error instanceof MarketplaceReviewError && error.code === "INVALID_INPUT"
   );
+});
+
+test("my review history rejects invalid identity and pagination before database access", async () => {
+  const valid = "018f0000-0000-7000-8000-000000000001";
+  await assert.rejects(() => listMarketplaceUserReviews({} as Database, { canonicalUserId: bad }),
+    (error: unknown) => error instanceof MarketplaceReviewError && error.code === "INVALID_INPUT");
+  await assert.rejects(() => listMarketplaceUserReviews({} as Database, { canonicalUserId: valid, limit: 0 }),
+    (error: unknown) => error instanceof MarketplaceReviewError && error.code === "INVALID_INPUT");
 });

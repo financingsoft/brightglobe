@@ -13,7 +13,7 @@ import { createUuidV7 } from "./identity/ids.js";
 import { createDeveloperOrganization } from "./services/marketplace-developers.js";
 import { createMarketplaceApp } from "./services/marketplace-apps.js";
 import {
-  editMarketplaceReview, MarketplaceReviewError, submitMarketplaceReview, voteOnMarketplaceReview
+  editMarketplaceReview, listMarketplaceUserReviews, MarketplaceReviewError, submitMarketplaceReview, voteOnMarketplaceReview
 } from "./marketplace-reviews.js";
 import {
   bookmarkMarketplaceApp, followMarketplaceDeveloper, listMarketplaceUserLibrary,
@@ -174,6 +174,14 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
     const followReplay = await followMarketplaceDeveloper(db, { developerId: organization.id, canonicalUserId: ownerId, now });
     assert.equal(followOne.changed, true);
     assert.equal(followReplay.changed, false);
+
+    const ownerReviews = await listMarketplaceUserReviews(db, { canonicalUserId: ownerId, limit: 10 });
+    assert.equal(ownerReviews.length, 1);
+    assert.equal(ownerReviews[0]?.id, submitted.reviewId);
+    assert.equal(ownerReviews[0]?.publishedRevision?.id, submitted.revisionId);
+    assert.equal(ownerReviews[0]?.pendingRevision?.id, edited.revisionId);
+    const otherReviews = await listMarketplaceUserReviews(db, { canonicalUserId: voterId, limit: 10 });
+    assert.deepEqual(otherReviews, []);
 
     const ownerLibrary = await listMarketplaceUserLibrary(db, { canonicalUserId: ownerId, limit: 10 });
     assert.equal(ownerLibrary.bookmarks.length, 1);

@@ -1061,6 +1061,20 @@
       ],
       "notes": "One vote per canonical user/review, upserted atomically; only published reviews are votable and authors cannot vote on themselves.",
       "implementationStatus": "implemented-module"
+    },
+    {
+      "id": "my-reviews-api",
+      "pattern": "/api/v1/play/me/reviews",
+      "surface": "marketplace-api",
+      "access": "authenticated",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "notes": "Authenticated user's own review history, including separately identified published and pending revisions; canonical identity is server-resolved.",
+      "implementationStatus": "implemented"
     }
   ]
 }

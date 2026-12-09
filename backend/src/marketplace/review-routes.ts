@@ -8,6 +8,7 @@ export interface MarketplaceReviewRouteDependencies {
     submit(input: { appId: string; canonicalUserId: string; rating: number; title?: string | null; body: string }): Promise<unknown>;
     edit(input: { reviewId: string; canonicalUserId: string; rating: number; title?: string | null; body: string; changeReason?: string }): Promise<unknown>;
     vote(input: { reviewId: string; canonicalUserId: string; vote: "helpful" | "not_helpful" }): Promise<unknown>;
+    listMine(input: { canonicalUserId: string; limit?: number }): Promise<unknown>;
   };
   rateLimit(keys: string[]): Promise<boolean>;
 }
@@ -41,6 +42,19 @@ async function limit(context: Context, dependencies: MarketplaceReviewRouteDepen
 }
 export function createMarketplaceReviewRoutes(dependencies: MarketplaceReviewRouteDependencies) {
   const routes = new Hono();
+  routes.get("/me/reviews", async (context) => {
+    const user = await authenticate(context, dependencies);
+    if (!user) return respond(context, { error: { code: "UNAUTHORIZED", message: "A valid BrightGlobe session is required." } }, 401);
+    const rate = await limit(context, dependencies, user.canonicalUserId, "history-read");
+    if (rate) return rate;
+    const rawLimit = context.req.query("limit");
+    const pageLimit = rawLimit === undefined ? 20 : Number(rawLimit);
+    if (!Number.isInteger(pageLimit) || pageLimit < 1 || pageLimit > 50) {
+      return respond(context, { error: { code: "INVALID_INPUT", message: "Limit must be an integer between 1 and 50." } }, 400);
+    }
+    try { return respond(context, { data: await dependencies.reviews.listMine({ canonicalUserId: user.canonicalUserId, limit: pageLimit }) }); }
+    catch (error) { return errorResponse(context, error); }
+  });
   routes.post("/apps/:appId/reviews", async (context) => {
     const user = await authenticate(context, dependencies);
     if (!user) return respond(context, { error: { code: "UNAUTHORIZED", message: "A valid BrightGlobe session is required." } }, 401);

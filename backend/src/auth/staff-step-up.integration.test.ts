@@ -114,6 +114,18 @@ test("staff step-up grants are hashed, session/action-bound, expiring and single
       operation: "globe.play.listing.approve",
       token: appealDecisionGrant.token
     }, now), false);
+
+    for (const operation of ["globe.play.review.enforce", "globe.play.review.appeal.decide"] as const) {
+      const reviewGrant = await issueStaffStepUpGrant(db, { ...binding, operation }, now);
+      assert.equal(await consumeStaffStepUpGrant(db, { ...binding, operation, token: reviewGrant.token }, now), true);
+      assert.equal(await consumeStaffStepUpGrant(db, {
+        ...binding,
+        operation: operation === "globe.play.review.enforce"
+          ? "globe.play.review.appeal.decide"
+          : "globe.play.review.enforce",
+        token: reviewGrant.token
+      }, now), false);
+    }
   } finally {
     await client.query("ROLLBACK").catch(() => undefined);
     client.release();

@@ -76,6 +76,28 @@ test("staff RBAC resolves only active, current server-side grants and protects a
     assert.equal(grantsByRole.get("globe_play_takedown_approver")?.has("globe.play.evidence.read"), true);
     assert.equal(grantsByRole.get("globe_play_appeal_approver")?.has("globe.play.copyright.read"), false);
     assert.equal(grantsByRole.get("globe_play_appeal_approver")?.has("globe.play.evidence.read"), true);
+    assert.equal(grantsByRole.get("globe_play_review_moderator")?.has("globe.play.review.read"), true);
+    assert.equal(grantsByRole.get("globe_play_review_moderator")?.has("globe.play.review.moderate"), true);
+    assert.equal(grantsByRole.get("globe_play_review_moderator")?.has("globe.play.review.enforce"), false);
+    assert.equal(grantsByRole.get("globe_play_review_moderator")?.has("globe.play.review.appeal.decide"), false);
+    assert.equal(grantsByRole.get("globe_play_review_enforcement_approver")?.has("globe.play.review.read"), true);
+    assert.equal(grantsByRole.get("globe_play_review_enforcement_approver")?.has("globe.play.review.enforce"), true);
+    assert.equal(grantsByRole.get("globe_play_review_enforcement_approver")?.has("globe.play.review.moderate"), false);
+    assert.equal(grantsByRole.get("globe_play_review_appeal_approver")?.has("globe.play.review.read"), true);
+    assert.equal(grantsByRole.get("globe_play_review_appeal_approver")?.has("globe.play.review.appeal.read"), true);
+    assert.equal(grantsByRole.get("globe_play_review_appeal_approver")?.has("globe.play.review.appeal.decide"), true);
+    assert.equal(grantsByRole.get("globe_play_review_appeal_approver")?.has("globe.play.review.enforce"), false);
+    const reviewRoleAssignments = await client.query<{ count: string }>(
+      `SELECT count(*)::text AS count
+       FROM public.staff_role_assignments a
+       JOIN public.staff_roles r ON r.id = a.role_id
+       WHERE r.role_key IN (
+         'globe_play_review_moderator',
+         'globe_play_review_enforcement_approver',
+         'globe_play_review_appeal_approver'
+       ) AND a.status = 'active' AND a.revoked_at IS NULL`
+    );
+    assert.equal(reviewRoleAssignments.rows[0]?.count, "0");
 
     // Keep this fixture compatible with the reward-engine CI user table and the
     // full Better Auth schema by writing only its stable identity columns.

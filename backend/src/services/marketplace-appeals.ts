@@ -195,6 +195,164 @@ export async function getMarketplaceListingAppeal(
   return appeal;
 }
 
+export async function claimMarketplaceListingAppeal(
+  db: Database,
+  input: { appealId: string; staffPrincipalId: string; idempotencyKey: string; reason: string; now?: Date }
+): Promise<{ appealId: string; assignedToStaffPrincipalId: string; replayed: boolean }> {
+  const now = input.now ?? new Date();
+  const key = typeof input.idempotencyKey === "string" ? input.idempotencyKey.trim() : "";
+  const reason = typeof input.reason === "string" ? input.reason.trim() : "";
+  if (!isUuidV7(input.appealId) || !isUuidV7(input.staffPrincipalId) ||
+      key.length < 16 || key.length > 128 || !/^[A-Za-z0-9._:-]+$/.test(key) ||
+      reason.length < 8 || reason.length > 1000 || Number.isNaN(now.getTime())) {
+    throw new MarketplaceAppealError("INVALID_INPUT", "A valid appeal, staff principal, idempotency key and claim reason are required.");
+  }
+
+  return db.transaction(async (tx) => {
+    const [appeal] = await tx.select({
+      id: appListingAppeals.id,
+      status: appListingAppeals.status,
+      assignedToStaffPrincipalId: appListingAppeals.assignedToStaffPrincipalId
+    }).from(appListingAppeals).where(eq(appListingAppeals.id, input.appealId)).limit(1).for("update");
+    if (!appeal) throw new MarketplaceAppealError("NOT_FOUND", "The listing appeal was not found.");
+
+    const [prior] = await tx.select({
+      id: appListingAppealEvents.id,
+      eventType: appListingAppealEvents.eventType,
+      note: appListingAppealEvents.note
+    }).from(appListingAppealEvents).where(and(
+      eq(appListingAppealEvents.appealId, appeal.id),
+      eq(appListingAppealEvents.actorType, "staff"),
+      eq(appListingAppealEvents.actorStaffPrincipalId, input.staffPrincipalId),
+      eq(appListingAppealEvents.idempotencyKey, key)
+    )).limit(1);
+    if (prior) {
+      if (prior.eventType !== "assigned" || prior.note !== reason) {
+        throw new MarketplaceAppealError("IDEMPOTENCY_CONFLICT", "This idempotency key was already used for another appeal action.");
+      }
+      return { appealId: appeal.id, assignedToStaffPrincipalId: input.staffPrincipalId, replayed: true };
+    }
+    if (appeal.status !== "open") throw new MarketplaceAppealError("INVALID_STATE", "Only an open appeal can be claimed.");
+    if (appeal.assignedToStaffPrincipalId) {
+      if (appeal.assignedToStaffPrincipalId === input.staffPrincipalId) {
+        return { appealId: appeal.id, assignedToStaffPrincipalId: input.staffPrincipalId, replayed: true };
+      }
+      throw new MarketplaceAppealError("CONFLICT", "This appeal is already assigned to another reviewer.");
+    }
+
+    await tx.update(appListingAppeals).set({
+      assignedToStaffPrincipalId: input.staffPrincipalId,
+      assignedAt: now,
+      updatedAt: now
+    }).where(eq(appListingAppeals.id, appeal.id));
+    await tx.insert(appListingAppealEvents).values({
+      id: createUuidV7(now.getTime()),
+      appealId: appeal.id,
+      actorType: "staff",
+      actorCanonicalUserId: null,
+      actorStaffPrincipalId: input.staffPrincipalId,
+      eventType: "assigned",
+      reasonCode: null,
+      note: reason,
+      evidence: {},
+      idempotencyKey: key,
+      createdAt: now
+    });
+    await tx.insert(staffAuditEvents).values({
+      id: createUuidV7(now.getTime() + 1),
+      actorStaffId: input.staffPrincipalId,
+      subjectStaffId: null,
+      action: "globe.play.listing.appeal_claimed",
+      reason,
+      metadata: { appealId: appeal.id },
+      createdAt: now
+    });
+    return { appealId: appeal.id, assignedToStaffPrincipalId: input.staffPrincipalId, replayed: false };
+  });
+}
+
+export async function recordMarketplaceListingAppealFinding(
+  db: Database,
+  input: {
+    appealId: string; staffPrincipalId: string; idempotencyKey: string;
+    reasonCode: string; note: string; evidence?: Record<string, unknown>; now?: Date;
+  }
+): Promise<{ appealId: string; eventId: string; replayed: boolean }> {
+  const now = input.now ?? new Date();
+  const key = typeof input.idempotencyKey === "string" ? input.idempotencyKey.trim() : "";
+  const reasonCode = typeof input.reasonCode === "string" ? input.reasonCode.trim() : "";
+  const note = typeof input.note === "string" ? input.note.trim() : "";
+  const evidence = input.evidence ?? {};
+  let evidenceJson = "";
+  try { evidenceJson = stableJson(evidence); } catch { evidenceJson = ""; }
+  if (!isUuidV7(input.appealId) || !isUuidV7(input.staffPrincipalId) ||
+      key.length < 16 || key.length > 128 || !/^[A-Za-z0-9._:-]+$/.test(key) ||
+      !/^[a-z][a-z0-9_.-]{1,47}$/.test(reasonCode) ||
+      note.length < 8 || note.length > 10000 ||
+      !evidence || typeof evidence !== "object" || Array.isArray(evidence) ||
+      !evidenceJson || new TextEncoder().encode(evidenceJson).byteLength > 16384 ||
+      Number.isNaN(now.getTime())) {
+    throw new MarketplaceAppealError("INVALID_INPUT", "A valid appeal finding, idempotency key and bounded evidence object are required.");
+  }
+
+  return db.transaction(async (tx) => {
+    const [appeal] = await tx.select({
+      id: appListingAppeals.id,
+      status: appListingAppeals.status,
+      assignedToStaffPrincipalId: appListingAppeals.assignedToStaffPrincipalId
+    }).from(appListingAppeals).where(eq(appListingAppeals.id, input.appealId)).limit(1).for("update");
+    if (!appeal) throw new MarketplaceAppealError("NOT_FOUND", "The listing appeal was not found.");
+    const [prior] = await tx.select({
+      id: appListingAppealEvents.id,
+      eventType: appListingAppealEvents.eventType,
+      reasonCode: appListingAppealEvents.reasonCode,
+      note: appListingAppealEvents.note,
+      evidence: appListingAppealEvents.evidence
+    }).from(appListingAppealEvents).where(and(
+      eq(appListingAppealEvents.appealId, appeal.id),
+      eq(appListingAppealEvents.actorType, "staff"),
+      eq(appListingAppealEvents.actorStaffPrincipalId, input.staffPrincipalId),
+      eq(appListingAppealEvents.idempotencyKey, key)
+    )).limit(1);
+    if (prior) {
+      if (prior.eventType !== "finding" || prior.reasonCode !== reasonCode || prior.note !== note ||
+          stableJson(prior.evidence) !== evidenceJson) {
+        throw new MarketplaceAppealError("IDEMPOTENCY_CONFLICT", "This idempotency key was already used for another appeal action.");
+      }
+      return { appealId: appeal.id, eventId: prior.id, replayed: true };
+    }
+    if (appeal.status !== "open") throw new MarketplaceAppealError("INVALID_STATE", "Only an open appeal can receive a finding.");
+    if (appeal.assignedToStaffPrincipalId !== input.staffPrincipalId) {
+      throw new MarketplaceAppealError("FORBIDDEN", "Only the assigned appeal reviewer can record findings.");
+    }
+
+    const eventId = createUuidV7(now.getTime());
+    await tx.insert(appListingAppealEvents).values({
+      id: eventId,
+      appealId: appeal.id,
+      actorType: "staff",
+      actorCanonicalUserId: null,
+      actorStaffPrincipalId: input.staffPrincipalId,
+      eventType: "finding",
+      reasonCode,
+      note,
+      evidence,
+      idempotencyKey: key,
+      createdAt: now
+    });
+    await tx.insert(staffAuditEvents).values({
+      id: createUuidV7(now.getTime() + 1),
+      actorStaffId: input.staffPrincipalId,
+      subjectStaffId: null,
+      action: "globe.play.listing.appeal_finding_recorded",
+      reason: note.slice(0, 1000),
+      metadata: { appealId: appeal.id, reasonCode },
+      createdAt: now
+    });
+    return { appealId: appeal.id, eventId, replayed: false };
+  });
+}
+
 export async function decideMarketplaceListingAppeal(
   db: Database,
   input: {
@@ -241,6 +399,17 @@ export async function decideMarketplaceListingAppeal(
       return { appealId: appeal.id, submissionId: appeal.submissionId, status: input.outcome, draftRevisionIds, replayed: true };
     }
     if (appeal.status !== "open") throw new MarketplaceAppealError("INVALID_STATE", "Only an open appeal can receive a decision.");
+    if (!appeal.assignedToStaffPrincipalId) throw new MarketplaceAppealError("INVALID_STATE", "The appeal must be claimed and reviewed before a decision.");
+    if (appeal.assignedToStaffPrincipalId === input.staffPrincipalId) {
+      throw new MarketplaceAppealError("FOUR_EYES_REQUIRED", "The appeal decision-maker must differ from the assigned appeal reviewer.");
+    }
+    const [appealFinding] = await tx.select({ id: appListingAppealEvents.id }).from(appListingAppealEvents).where(and(
+      eq(appListingAppealEvents.appealId, appeal.id),
+      eq(appListingAppealEvents.actorType, "staff"),
+      eq(appListingAppealEvents.actorStaffPrincipalId, appeal.assignedToStaffPrincipalId),
+      eq(appListingAppealEvents.eventType, "finding")
+    )).limit(1);
+    if (!appealFinding) throw new MarketplaceAppealError("INVALID_STATE", "An assigned appeal reviewer finding is required before the independent decision.");
 
     const [submission] = await tx.select({
       id: appListingSubmissions.id,

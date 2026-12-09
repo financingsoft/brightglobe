@@ -371,12 +371,26 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
   appealRoutes.get("/appeals/:appealId", async (context) => {
     const appealId = context.req.param("appealId");
     if (!isUuidV7(appealId)) return privateJson({ error: { code: "NOT_FOUND", message: "The listing appeal was not found." } }, 404);
+    const staff = context.get("staffAuth");
+    const canReadEvidence = staff.permissions.has("globe.play.evidence.read");
+    if (canReadEvidence) {
+      const now = new Date();
+      await options.db.insert(staffAuditEvents).values({
+        id: createUuidV7(now.getTime()),
+        actorStaffId: staff.staffPrincipalId,
+        subjectStaffId: null,
+        action: "globe.play.evidence.read",
+        reason: "Read restricted appeal evidence metadata for an assigned appeal.",
+        metadata: { appealId },
+        createdAt: now
+      });
+    }
     const [appeal] = await options.db.select({
       id: appListingAppeals.id,
       submissionId: appListingAppeals.submissionId,
       appId: appListingAppeals.appId,
       reason: appListingAppeals.reason,
-      evidence: appListingAppeals.evidence,
+      ...(canReadEvidence ? { evidence: appListingAppeals.evidence } : {}),
       status: appListingAppeals.status,
       assigned: sql`${appListingAppeals.assignedToStaffPrincipalId} IS NOT NULL`,
       assignedToStaffPrincipalId: appListingAppeals.assignedToStaffPrincipalId,
@@ -393,7 +407,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
       eventType: appListingAppealEvents.eventType,
       reasonCode: appListingAppealEvents.reasonCode,
       note: appListingAppealEvents.note,
-      evidence: appListingAppealEvents.evidence,
+      ...(canReadEvidence ? { evidence: appListingAppealEvents.evidence } : {}),
       createdAt: appListingAppealEvents.createdAt
     }).from(appListingAppealEvents)
       .where(eq(appListingAppealEvents.appealId, appealId))
@@ -403,7 +417,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     return privateJson({
       data: {
         ...safeAppeal,
-        assignedToCurrentStaff: assignedToStaffPrincipalId === context.get("staffAuth").staffPrincipalId,
+        assignedToCurrentStaff: assignedToStaffPrincipalId === staff.staffPrincipalId,
         assignedAt: appeal.assignedAt?.toISOString() ?? null,
         createdAt: appeal.createdAt.toISOString(),
         updatedAt: appeal.updatedAt.toISOString(),

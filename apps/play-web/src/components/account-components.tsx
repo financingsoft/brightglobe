@@ -113,9 +113,25 @@ export function BookmarkAppButton({ appId, locale }: { appId: string; locale: st
   const { data: session, isPending } = authClient.useSession();
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [loadingBookmarkState, setLoadingBookmarkState] = useState(true);
   const [error, setError] = useState("");
 
-  async function save() {
+  useEffect(() => {
+    if (!session?.user?.id) {
+      setSaved(false);
+      setLoadingBookmarkState(false);
+      return;
+    }
+    let active = true;
+    setLoadingBookmarkState(true);
+    playUserApi<{ bookmarked: boolean }>(`/apps/${encodeURIComponent(appId)}/bookmark`)
+      .then((result) => { if (active) setSaved(result.bookmarked); })
+      .catch((caught) => { if (active) setError(errorMessage(caught)); })
+      .finally(() => { if (active) setLoadingBookmarkState(false); });
+    return () => { active = false; };
+  }, [session?.user?.id, appId]);
+
+  async function toggleBookmark() {
     if (!session) {
       router.push(`/${locale}/login`);
       return;
@@ -123,8 +139,10 @@ export function BookmarkAppButton({ appId, locale }: { appId: string; locale: st
     setBusy(true);
     setError("");
     try {
-      await playUserApi(`/apps/${encodeURIComponent(appId)}/bookmark`, { method: "POST" });
-      setSaved(true);
+      await playUserApi(`/apps/${encodeURIComponent(appId)}/bookmark`, {
+        method: saved ? "DELETE" : "POST"
+      });
+      setSaved(!saved);
     } catch (caught) {
       setError(errorMessage(caught));
     } finally {
@@ -134,8 +152,8 @@ export function BookmarkAppButton({ appId, locale }: { appId: string; locale: st
 
   return (
     <div className="interaction-action">
-      <button className="secondary-action" type="button" onClick={() => void save()} disabled={busy || isPending || saved}>
-        {busy ? t("saving") : saved ? t("saved") : t("saveApp")}
+      <button className="secondary-action" type="button" onClick={() => void toggleBookmark()} disabled={busy || isPending || loadingBookmarkState}>
+        {busy ? (saved ? t("removing") : t("saving")) : saved ? t("removeBookmark") : t("saveApp")}
       </button>
       {error ? <span className="interaction-error" role="alert">{error}</span> : null}
     </div>

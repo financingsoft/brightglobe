@@ -308,7 +308,10 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     }
   );
 
-  listingRoutes.get("/appeals", async (context) => {
+  const appealRoutes = new Hono<{ Variables: StaffAuthVariables }>();
+  appealRoutes.use("*", createRequireStaffPermission(options.db, options.auth, "globe.play.appeal.read"));
+
+  appealRoutes.get("/appeals", async (context) => {
     const rawLimit = context.req.query("limit");
     const limit = rawLimit === undefined ? 50 : Number(rawLimit);
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
@@ -331,7 +334,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     return privateJson({ data: rows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() })) });
   });
 
-  listingRoutes.get("/appeals/:appealId", async (context) => {
+  appealRoutes.get("/appeals/:appealId", async (context) => {
     const appealId = context.req.param("appealId");
     if (!isUuidV7(appealId)) return privateJson({ error: { code: "NOT_FOUND", message: "The listing appeal was not found." } }, 404);
     const [appeal] = await options.db.select().from(appListingAppeals)
@@ -352,9 +355,9 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     });
   });
 
-  listingRoutes.post(
+  appealRoutes.post(
     "/appeals/:appealId/decision",
-    createRequireStaffPermissionWithStepUp(options.db, options.auth, "globe.play.listing.approve"),
+    createRequireStaffPermissionWithStepUp(options.db, options.auth, "globe.play.appeal.decide"),
     async (context) => {
       const appealId = context.req.param("appealId");
       if (!isUuidV7(appealId)) return privateJson({ error: { code: "NOT_FOUND", message: "The listing appeal was not found." } }, 404);
@@ -547,6 +550,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
 
 
   app.route("/api/v1/staff/play", listingRoutes);
+  app.route("/api/v1/staff/play", appealRoutes);
   app.route("/api/v1/staff/play-reports", reportRoutes);
   app.route("/api/v1/staff/step-up", createStaffStepUpRoutes(options.db, options.auth));
   app.notFound(() => privateJson({ error: { code: "NOT_FOUND", message: "The requested endpoint does not exist." } }, 404));

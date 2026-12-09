@@ -269,32 +269,42 @@ export function ReviewVoteStateProvider({ reviewIds, children }: { reviewIds: st
   const [states, setStates] = useState<Record<string, ReviewVoteState>>({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [loadedKey, setLoadedKey] = useState("");
   const reviewIdKey = reviewIds.join(",");
+  const requestKey = `${session?.user?.id ?? "anonymous"}:${reviewIdKey}`;
 
   useEffect(() => {
     if (!session?.user?.id || !reviewIdKey) {
       setStates({});
       setLoading(false);
       setError("");
+      setLoadedKey(requestKey);
       return;
     }
     const controller = new AbortController();
+    setStates({});
     setLoading(true);
     setError("");
     playUserApi<{ votes: Record<string, ReviewVoteState> }>(
       `/me/review-votes?reviewIds=${encodeURIComponent(reviewIdKey)}`, { signal: controller.signal }
     ).then((result) => {
-      if (!controller.signal.aborted) setStates(result.votes);
+      if (!controller.signal.aborted) {
+        setStates(result.votes);
+        setLoadedKey(requestKey);
+      }
     }).catch((caught) => {
-      if (!controller.signal.aborted) setError(errorMessage(caught));
+      if (!controller.signal.aborted) {
+        setError(errorMessage(caught));
+        setLoadedKey(requestKey);
+      }
     }).finally(() => {
       if (!controller.signal.aborted) setLoading(false);
     });
     return () => controller.abort();
-  }, [session?.user?.id, reviewIdKey]);
+  }, [session?.user?.id, reviewIdKey, requestKey]);
 
   const value: ReviewVoteContextValue = {
-    states, loading: isPending || loading, error,
+    states, loading: isPending || loading || loadedKey !== requestKey, error,
     updateVote: (reviewId, vote) => setStates((current) => ({
       ...current, [reviewId]: { vote, canVote: true }
     }))

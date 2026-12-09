@@ -1,4 +1,4 @@
-name: Globe Play Developer Web CI
+name: Globe Play Web Surfaces CI
 
 on:
   pull_request:

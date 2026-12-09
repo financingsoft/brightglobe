@@ -4,7 +4,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
 import { getPublicReviews, type PublicLocale } from "@/lib/public-api";
 import { ShareAppButton } from "@/components/share-app-button";
-import { AccountNav, ReviewVoteControls } from "@/components/account-components";
+import { AccountNav, ReviewVoteControls, ReviewVoteStateProvider } from "@/components/account-components";
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string; slug: string }> }): Promise<Metadata> {
   const { locale, slug } = await params;
@@ -49,6 +49,7 @@ export default async function AppReviewsPage({
         <section className="page-heading review-heading"><div className="eyebrow"><span className="eyebrow-dot" />{t("eyebrow")}</div><h1>{reviews.app.name} — {t("title")}</h1><p className="section-copy">{t("description")}</p><ShareAppButton title={`${reviews.app.name} — ${t("title")}`} label={t("share")} copiedLabel={t("shareCopied")} unavailableLabel={t("shareUnavailable")} />
           {reviews.rating ? <p className="review-rating">★ {reviews.rating.average.toFixed(1)} <span>{t("basedOn", { count: reviews.rating.count.toLocaleString(locale) })}</span></p> : null}
         </section>
+        <ReviewVoteStateProvider reviewIds={reviews.items.map((review) => review.id)}>
         <section className="review-list" aria-label={t("title")}>
           {reviews.items.length ? reviews.items.map((review) => <article className="review-card" key={review.id}>
             <div className="review-card-head"><strong>{review.author.displayName}</strong><time dateTime={review.createdAt}>{new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(review.createdAt))}</time></div>
@@ -57,6 +58,7 @@ export default async function AppReviewsPage({
             <div className="review-card-foot">{review.appVersion ? <span>{t("version", { version: review.appVersion })}</span> : null}<ReviewVoteControls reviewId={review.id} locale={locale} />{review.author.publisherAffiliation !== "none" ? <span>{t("affiliationDisclosed")}</span> : null}</div>
           </article>) : <div className="empty-state">{t("empty")}</div>}
         </section>
+        </ReviewVoteStateProvider>
         {reviews.pageInfo.hasNextPage && reviews.pageInfo.nextCursor ? (
           <nav className="review-pagination" aria-label={t("pagination")}>
             <Link

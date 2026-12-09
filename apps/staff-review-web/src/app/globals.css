@@ -43,6 +43,8 @@ h3 { font-size: 13px; margin: 0 0 12px; }
 .queue-panel { overflow: hidden; }
 .panel-head { padding: 16px 18px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .panel-body { padding: 18px; }
+.queue-filters { display: grid; grid-template-columns: 1fr 110px; gap: 7px; padding: 12px 12px 6px; }
+.queue-filters input, .queue-filters select { min-width: 0; border: 1px solid #d2dbe7; border-radius: 7px; background: #fff; padding: 8px; color: var(--ink); font-size: 11px; }
 .queue-list { padding: 6px; }
 .queue-item { width: 100%; display: block; border: 0; background: transparent; border-radius: 9px; text-align: left; padding: 13px 12px; margin: 2px 0; }
 .queue-item:hover { background: #f6f8fb; }

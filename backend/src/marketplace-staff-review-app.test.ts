@@ -6,7 +6,7 @@ import type { BetterAuthInstance } from "./auth.js";
 
 function createApp(rateAllowed = true) {
   const db = {} as Database;
-  const auth = { api: {} } as unknown as BetterAuthInstance;
+  const auth = { api: { getSession: async () => null } } as unknown as BetterAuthInstance;
   const app = createStaffReviewApp({
     db,
     auth,
@@ -28,6 +28,14 @@ test("staff review API rejects untrusted origins before processing requests", as
     headers: { Origin: "https://attacker.example.invalid", "CF-Connecting-IP": "192.0.2.10" }
   });
   assert.equal(response.status, 403);
+  assert.equal(response.headers.get("Cache-Control"), "private, no-store, max-age=0");
+});
+
+test("appeal queue is mounted on the dedicated staff permission surface and requires a staff session", async () => {
+  const response = await createApp().request("/api/v1/staff/play/appeals", {
+    headers: { Origin: "https://staff.example.invalid", "CF-Connecting-IP": "192.0.2.10" }
+  });
+  assert.equal(response.status, 401);
   assert.equal(response.headers.get("Cache-Control"), "private, no-store, max-age=0");
 });
 

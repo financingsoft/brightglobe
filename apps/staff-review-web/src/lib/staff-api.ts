@@ -50,6 +50,28 @@ export function newIdempotencyKey() {
   return crypto.randomUUID();
 }
 
+async function issueStepUp(operation: string, code: string): Promise<{ token: string }> {
+  const response = await fetch(apiBase + "/api/v1/staff/step-up", {
+    method: "POST",
+    credentials: "include",
+    cache: "no-store",
+    headers: { Accept: "application/json", "Content-Type": "application/json" },
+    body: JSON.stringify({ code, method: "totp", operation })
+  });
+  const body = await response.json().catch(() => null) as { token?: unknown; error?: { code?: string; message?: string } } | null;
+  if (!response.ok) {
+    throw new StaffApiError(
+      body?.error?.message ?? "The staff second-factor verification could not be completed.",
+      response.status,
+      body?.error?.code ?? "STAFF_STEP_UP_ERROR"
+    );
+  }
+  if (!body || typeof body.token !== "string") {
+    throw new StaffApiError("The Staff Review API returned an invalid step-up grant.", 502, "INVALID_STEP_UP_ENVELOPE");
+  }
+  return { token: body.token };
+}
+
 export async function staffAction<T>(input: {
   path: string;
   body?: Record<string, unknown>;
@@ -58,14 +80,7 @@ export async function staffAction<T>(input: {
 }): Promise<T> {
   let stepUpToken: string | undefined;
   if (input.stepUp) {
-    const grant = await staffApi<{ token: string; expiresAt: string; singleUse: boolean }>("/api/v1/staff/step-up", {
-      method: "POST",
-      body: JSON.stringify({
-        code: input.stepUp.code,
-        method: "totp",
-        operation: input.stepUp.operation
-      })
-    });
+    const grant = await issueStepUp(input.stepUp.operation, input.stepUp.code);
     stepUpToken = grant.token;
   }
   const headers: Record<string, string> = {};

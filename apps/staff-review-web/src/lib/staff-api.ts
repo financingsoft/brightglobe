@@ -51,7 +51,7 @@ export function newIdempotencyKey() {
 }
 
 async function issueStepUp(operation: string, code: string): Promise<{ token: string }> {
-  const response = await fetch(apiBase + "/api/v1/staff/step-up", {
+  const response = await fetch(apiBase + "/api/v1/staff/step-up/", {
     method: "POST",
     credentials: "include",
     cache: "no-store",

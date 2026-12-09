@@ -676,7 +676,7 @@ export const reviewEnforcementRequests = marketplace.table("review_enforcement_r
 
 export const publisherResponseRevisions = marketplace.table("publisher_response_revisions", {
   id: uuid("id").primaryKey(),
-  responseId: uuid("response_id").notNull().references(() => publisherResponses.id, { onDelete: "restrict" }),
+  responseId: uuid("response_id").notNull().references((): AnyPgColumn => publisherResponses.id, { onDelete: "restrict" }),
   revisionNumber: integer("revision_number").notNull(),
   body: text("body").notNull(),
   moderationStatus: varchar("moderation_status", { length: 16 }).notNull().default("pending"),
@@ -692,6 +692,9 @@ export const publisherResponseRevisions = marketplace.table("publisher_response_
   check("publisher_response_revisions_status_check", sql.raw("moderation_status IN ('pending','approved','rejected')"))
 ]);
 
+const publisherResponseRevisionResponseId = (): AnyPgColumn => publisherResponseRevisions.responseId;
+const publisherResponseRevisionId = (): AnyPgColumn => publisherResponseRevisions.id;
+
 export const publisherResponses = marketplace.table("publisher_responses", {
   id: uuid("id").primaryKey(),
   reviewId: uuid("review_id").notNull().references(() => reviews.id, { onDelete: "restrict" }),
@@ -705,7 +708,7 @@ export const publisherResponses = marketplace.table("publisher_responses", {
 }, (t) => [
   uniqueIndex("publisher_responses_review_uidx").on(t.reviewId),
   index("publisher_responses_developer_status_idx").on(t.developerId, t.status, t.createdAt),
-  foreignKey({ columns: [t.id, t.publishedRevisionId], foreignColumns: [publisherResponseRevisions.responseId, publisherResponseRevisions.id], name: "publisher_responses_published_revision_fk" }),
+  foreignKey({ columns: [t.id, t.publishedRevisionId], foreignColumns: [publisherResponseRevisionResponseId(), publisherResponseRevisionId()], name: "publisher_responses_published_revision_fk" }),
   foreignKey({ columns: [t.id, t.pendingRevisionId], foreignColumns: [publisherResponseRevisions.responseId, publisherResponseRevisions.id], name: "publisher_responses_pending_revision_fk" }),
   check("publisher_responses_status_check", sql.raw("status IN ('pending','published','rejected','hidden','removed')")),
   check("publisher_responses_published_pointer_check", sql.raw("status <> 'published' OR published_revision_id IS NOT NULL"))

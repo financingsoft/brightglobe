@@ -54,7 +54,7 @@ export async function submitMarketplaceReview(db: Database, input: {
   const now = input.now ?? new Date();
   if (Number.isNaN(now.getTime())) throw new MarketplaceReviewError("INVALID_INPUT", "A valid timestamp is required.");
   return db.transaction(async (tx) => {
-    const [app] = await tx.select({ id: apps.id }).from(apps)
+    const [app] = await tx.select({ id: apps.id, developerId: apps.developerId }).from(apps)
       .where(and(eq(apps.id, input.appId), eq(apps.status, "published"))).limit(1);
     if (!app) throw new MarketplaceReviewError("NOT_FOUND", "The published app was not found.");
     const [prior] = await tx.select({ id: reviews.id }).from(reviews)
@@ -62,12 +62,9 @@ export async function submitMarketplaceReview(db: Database, input: {
     if (prior) throw new MarketplaceReviewError("CONFLICT", "A review already exists for this user and app.");
     const reviewId = createUuidV7(now.getTime());
     const revisionId = createUuidV7(now.getTime() + 1);
-    const [appOwner] = await tx.select({ developerId: apps.developerId }).from(apps)
-      .where(eq(apps.id, input.appId)).limit(1);
-    if (!appOwner) throw new MarketplaceReviewError("NOT_FOUND", "The published app was not found.");
     const [developerMembership] = await tx.select({ canonicalUserId: developerMemberships.canonicalUserId })
       .from(developerMemberships).where(and(
-        eq(developerMemberships.developerId, appOwner.developerId),
+        eq(developerMemberships.developerId, app.developerId),
         eq(developerMemberships.canonicalUserId, input.canonicalUserId),
         eq(developerMemberships.status, "active")
       )).limit(1);

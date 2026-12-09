@@ -15,14 +15,22 @@ function requireUuid(value: string) {
   }
 }
 
+function requireDate(value: Date) {
+  if (!(value instanceof Date) || Number.isNaN(value.getTime())) {
+    throw new MarketplaceInteractionError("INVALID_INPUT", "A valid timestamp is required.");
+  }
+}
+
 export async function bookmarkMarketplaceApp(db: Database, input: { appId: string; canonicalUserId: string; now?: Date }) {
   requireUuid(input.appId);
   requireUuid(input.canonicalUserId);
+  const now = input.now ?? new Date();
+  requireDate(now);
   const [app] = await db.select({ id: apps.id }).from(apps)
     .where(and(eq(apps.id, input.appId), eq(apps.status, "published"))).limit(1);
   if (!app) throw new MarketplaceInteractionError("NOT_FOUND", "The published app was not found.");
   const [created] = await db.insert(appBookmarks).values({
-    appId: input.appId, canonicalUserId: input.canonicalUserId, createdAt: input.now ?? new Date()
+    appId: input.appId, canonicalUserId: input.canonicalUserId, createdAt: now
   }).onConflictDoNothing().returning({ appId: appBookmarks.appId });
   return { appId: input.appId, bookmarked: true, changed: Boolean(created) };
 }
@@ -39,11 +47,13 @@ export async function removeMarketplaceAppBookmark(db: Database, input: { appId:
 export async function followMarketplaceDeveloper(db: Database, input: { developerId: string; canonicalUserId: string; now?: Date }) {
   requireUuid(input.developerId);
   requireUuid(input.canonicalUserId);
+  const now = input.now ?? new Date();
+  requireDate(now);
   const [developer] = await db.select({ id: developers.id }).from(developers)
     .where(and(eq(developers.id, input.developerId), eq(developers.status, "active"))).limit(1);
   if (!developer) throw new MarketplaceInteractionError("NOT_FOUND", "The developer was not found.");
   const [created] = await db.insert(developerFollows).values({
-    developerId: input.developerId, canonicalUserId: input.canonicalUserId, createdAt: input.now ?? new Date()
+    developerId: input.developerId, canonicalUserId: input.canonicalUserId, createdAt: now
   }).onConflictDoNothing().returning({ developerId: developerFollows.developerId });
   return { developerId: input.developerId, following: true, changed: Boolean(created) };
 }
@@ -59,7 +69,10 @@ export async function unfollowMarketplaceDeveloper(db: Database, input: { develo
 
 export async function listMarketplaceUserLibrary(db: Database, input: { canonicalUserId: string; limit?: number }) {
   requireUuid(input.canonicalUserId);
-  const limit = Math.max(1, Math.min(50, Math.trunc(input.limit ?? 20)));
+  const limit = input.limit ?? 20;
+  if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
+    throw new MarketplaceInteractionError("INVALID_INPUT", "Library limit must be an integer between 1 and 50.");
+  }
   const [bookmarks, follows] = await Promise.all([
     db.select({ appId: appBookmarks.appId, slug: apps.slug, createdAt: appBookmarks.createdAt })
       .from(appBookmarks).innerJoin(apps, eq(apps.id, appBookmarks.appId))

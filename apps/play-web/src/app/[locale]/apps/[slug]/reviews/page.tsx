@@ -4,6 +4,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
 import { getPublicReviews, type PublicLocale } from "@/lib/public-api";
 import { ShareAppButton } from "@/components/share-app-button";
+import { AccountNav } from "@/components/account-components";
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string; slug: string }> }): Promise<Metadata> {
   const { locale, slug } = await params;
@@ -40,6 +41,7 @@ export default async function AppReviewsPage({
         <div className="container" style={{ display: "flex", alignItems: "center", width: "100%" }}>
           <Link className="brand" href="/"><span className="brand-mark">G</span><span>Globe Play</span></Link>
           <div className="nav-right"><Link className="locale-link" href={`/apps/${slug}/reviews`} locale={locale === "en" ? "zh-CN" : "en"}>{locale === "en" ? "中文" : "English"}</Link></div>
+          <AccountNav locale={locale} />
         </div>
       </header>
       <div className="container app-detail">

@@ -35,6 +35,20 @@ export async function bookmarkMarketplaceApp(db: Database, input: { appId: strin
   return { appId: input.appId, bookmarked: true, changed: Boolean(created) };
 }
 
+export async function getMarketplaceAppBookmarkStatus(db: Database, input: { appId: string; canonicalUserId: string }) {
+  requireUuid(input.appId);
+  requireUuid(input.canonicalUserId);
+  const [row] = await db.select({
+    appId: apps.id,
+    bookmarkedAppId: appBookmarks.appId
+  }).from(apps).leftJoin(appBookmarks, and(
+    eq(appBookmarks.appId, apps.id),
+    eq(appBookmarks.canonicalUserId, input.canonicalUserId)
+  )).where(and(eq(apps.id, input.appId), eq(apps.status, "published"))).limit(1);
+  if (!row) throw new MarketplaceInteractionError("NOT_FOUND", "The published app was not found.");
+  return { bookmarked: row.bookmarkedAppId !== null };
+}
+
 export async function removeMarketplaceAppBookmark(db: Database, input: { appId: string; canonicalUserId: string }) {
   requireUuid(input.appId);
   requireUuid(input.canonicalUserId);

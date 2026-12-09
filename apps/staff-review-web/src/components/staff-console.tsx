@@ -363,7 +363,7 @@ export function StaffConsole() {
                       <div className="field"><label htmlFor="appeal-totp">Authenticator code for independent decision</label><input id="appeal-totp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={totpCode} onChange={(event) => setTotpCode(event.target.value.replace(/\D/g, "").slice(0, 6))} /></div>
                       <div className="btn-row">
                         <button className="btn danger" disabled={actionBusy || !note.trim() || detail.assigned !== true || detail.assignedToCurrentStaff === true || !hasAppealFinding} onClick={() => void runAction("appeal-upheld", "/api/v1/staff/play/appeals/" + selected.id + "/decision", { outcome: "upheld", reasonCode, note }, "globe.play.appeal.decide")}>Uphold rejection</button>
-                        <button className="btn success" disabled={actionBusy || !note.trim() || detail.assigned !== true || detail.assignedToCurrentStaff === true} onClick={() => void runAction("appeal-overturned", "/api/v1/staff/play/appeals/" + selected.id + "/decision", { outcome: "overturned", reasonCode, note }, "globe.play.appeal.decide")}>Overturn · create fresh draft</button>
+                        <button className="btn success" disabled={actionBusy || !note.trim() || detail.assigned !== true || detail.assignedToCurrentStaff === true || !hasAppealFinding} onClick={() => void runAction("appeal-overturned", "/api/v1/staff/play/appeals/" + selected.id + "/decision", { outcome: "overturned", reasonCode, note }, "globe.play.appeal.decide")}>Overturn · create fresh draft</button>
                       </div>
                     </div>
                   ) : null}

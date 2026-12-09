@@ -872,7 +872,7 @@
       "cacheKey": [],
       "invalidationTags": [],
       "notes": "Dedicated privileged Globe Play Staff Review Console on a separate host and application, not the developer portal or Payload admin. All routes require an active staff session; the API remains the authorization authority.",
-      "implementationStatus": "implemented-shell"
+      "implementationStatus": "implemented"
     },
     {
       "id": "staff-review-console-listings",
@@ -886,7 +886,7 @@
       "cacheKey": [],
       "invalidationTags": [],
       "notes": "Listing review queue and detail, claim, finding, changes-requested and final decision workflows. Decision requires separate listing approval permission and action-bound TOTP.",
-      "implementationStatus": "implemented-shell"
+      "implementationStatus": "implemented"
     },
     {
       "id": "staff-review-console-appeals",
@@ -900,7 +900,7 @@
       "cacheKey": [],
       "invalidationTags": [],
       "notes": "Independent listing appeal queue, atomic claim, reviewer findings and final decision. The assigned appeal reviewer must differ from the original listing review authors; final approver must differ from both the original reviewers and assigned appeal reviewer, with action-bound TOTP.",
-      "implementationStatus": "implemented-shell"
+      "implementationStatus": "implemented"
     },
     {
       "id": "staff-review-console-reports",
@@ -914,7 +914,7 @@
       "cacheKey": [],
       "invalidationTags": [],
       "notes": "User report and copyright case queue. Copyright notices and evidence metadata are rendered only when their separate permissions are present; sensitive reads are audited.",
-      "implementationStatus": "implemented-shell"
+      "implementationStatus": "implemented"
     },
     {
       "id": "staff-play-appeal-claim-api",

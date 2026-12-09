@@ -59,37 +59,62 @@ export function FollowPublisherButton({ developerSlug, locale }: { developerSlug
   const router = useRouter();
   const { data: session, isPending } = authClient.useSession();
   const [following, setFollowing] = useState(false);
+  const [loadedForUser, setLoadedForUser] = useState("");
   const [busy, setBusy] = useState(false);
   const [loadingFollowState, setLoadingFollowState] = useState(true);
   const [error, setError] = useState("");
+  const requestKey = `${session?.user?.id ?? "anonymous"}:${developerSlug}`;
+  const visibleFollowing = loadedForUser === requestKey && following;
 
   useEffect(() => {
+    let active = true;
     if (!session?.user?.id) {
       setFollowing(false);
+      setLoadedForUser(requestKey);
       setLoadingFollowState(false);
-      return;
+      setError("");
+      return () => { active = false; };
     }
-    let active = true;
+    setFollowing(false);
+    setLoadedForUser("");
     setLoadingFollowState(true);
+    setError("");
     playUserApi<{ following: boolean }>(`/developers/by-slug/${encodeURIComponent(developerSlug)}/follow`)
-      .then((result) => { if (active) setFollowing(result.following); })
-      .catch((caught) => { if (active) setError(errorMessage(caught)); })
+      .then((result) => {
+        if (active) {
+          setFollowing(result.following);
+          setLoadedForUser(requestKey);
+        }
+      })
+      .catch((caught) => {
+        if (active) {
+          setError(errorMessage(caught));
+          setLoadedForUser(requestKey);
+        }
+      })
       .finally(() => { if (active) setLoadingFollowState(false); });
     return () => { active = false; };
-  }, [session?.user?.id, developerSlug]);
+  }, [session?.user?.id, developerSlug, requestKey]);
 
   async function toggleFollow() {
     if (!session) {
       router.push(`/${locale}/login`);
       return;
     }
+    const actorId = session.user.id;
+    const nextFollowing = !visibleFollowing;
     setBusy(true);
     setError("");
     try {
       await playUserApi(`/developers/by-slug/${encodeURIComponent(developerSlug)}/follow`, {
-        method: following ? "DELETE" : "POST"
+        method: nextFollowing ? "POST" : "DELETE"
       });
-      setFollowing(!following);
+      if (authClient.getSession) {
+        const current = await authClient.getSession();
+        if (current.data?.user?.id === actorId) setFollowing(nextFollowing);
+      } else {
+        setFollowing(nextFollowing);
+      }
     } catch (caught) {
       setError(errorMessage(caught));
     } finally {
@@ -99,8 +124,8 @@ export function FollowPublisherButton({ developerSlug, locale }: { developerSlug
 
   return (
     <div className="interaction-action">
-      <button className="secondary-action" type="button" onClick={() => void toggleFollow()} disabled={busy || isPending || loadingFollowState}>
-        {busy ? (following ? t("unfollowing") : t("following")) : following ? t("unfollowPublisher") : t("followPublisher")}
+      <button className="secondary-action" type="button" onClick={() => void toggleFollow()} disabled={busy || isPending || loadingFollowState || loadedForUser !== requestKey}>
+        {busy ? (visibleFollowing ? t("unfollowing") : t("following")) : visibleFollowing ? t("unfollowPublisher") : t("followPublisher")}
       </button>
       {error ? <span className="interaction-error" role="alert">{error}</span> : null}
     </div>
@@ -112,37 +137,62 @@ export function BookmarkAppButton({ appId, locale }: { appId: string; locale: st
   const router = useRouter();
   const { data: session, isPending } = authClient.useSession();
   const [saved, setSaved] = useState(false);
+  const [loadedForUser, setLoadedForUser] = useState("");
   const [busy, setBusy] = useState(false);
   const [loadingBookmarkState, setLoadingBookmarkState] = useState(true);
   const [error, setError] = useState("");
+  const requestKey = `${session?.user?.id ?? "anonymous"}:${appId}`;
+  const visibleSaved = loadedForUser === requestKey && saved;
 
   useEffect(() => {
+    let active = true;
     if (!session?.user?.id) {
       setSaved(false);
+      setLoadedForUser(requestKey);
       setLoadingBookmarkState(false);
-      return;
+      setError("");
+      return () => { active = false; };
     }
-    let active = true;
+    setSaved(false);
+    setLoadedForUser("");
     setLoadingBookmarkState(true);
+    setError("");
     playUserApi<{ bookmarked: boolean }>(`/apps/${encodeURIComponent(appId)}/bookmark`)
-      .then((result) => { if (active) setSaved(result.bookmarked); })
-      .catch((caught) => { if (active) setError(errorMessage(caught)); })
+      .then((result) => {
+        if (active) {
+          setSaved(result.bookmarked);
+          setLoadedForUser(requestKey);
+        }
+      })
+      .catch((caught) => {
+        if (active) {
+          setError(errorMessage(caught));
+          setLoadedForUser(requestKey);
+        }
+      })
       .finally(() => { if (active) setLoadingBookmarkState(false); });
     return () => { active = false; };
-  }, [session?.user?.id, appId]);
+  }, [session?.user?.id, appId, requestKey]);
 
   async function toggleBookmark() {
     if (!session) {
       router.push(`/${locale}/login`);
       return;
     }
+    const actorId = session.user.id;
+    const nextSaved = !visibleSaved;
     setBusy(true);
     setError("");
     try {
       await playUserApi(`/apps/${encodeURIComponent(appId)}/bookmark`, {
-        method: saved ? "DELETE" : "POST"
+        method: nextSaved ? "POST" : "DELETE"
       });
-      setSaved(!saved);
+      if (authClient.getSession) {
+        const current = await authClient.getSession();
+        if (current.data?.user?.id === actorId) setSaved(nextSaved);
+      } else {
+        setSaved(nextSaved);
+      }
     } catch (caught) {
       setError(errorMessage(caught));
     } finally {
@@ -152,8 +202,8 @@ export function BookmarkAppButton({ appId, locale }: { appId: string; locale: st
 
   return (
     <div className="interaction-action">
-      <button className="secondary-action" type="button" onClick={() => void toggleBookmark()} disabled={busy || isPending || loadingBookmarkState}>
-        {busy ? (saved ? t("removing") : t("saving")) : saved ? t("removeBookmark") : t("saveApp")}
+      <button className="secondary-action" type="button" onClick={() => void toggleBookmark()} disabled={busy || isPending || loadingBookmarkState || loadedForUser !== requestKey}>
+        {busy ? (visibleSaved ? t("removing") : t("saving")) : visibleSaved ? t("removeBookmark") : t("saveApp")}
       </button>
       {error ? <span className="interaction-error" role="alert">{error}</span> : null}
     </div>
@@ -357,15 +407,27 @@ export function PrivateLibrary({ locale }: { locale: string }) {
   const authT = useTranslations("account");
   const { data: session, isPending } = authClient.useSession();
   const [data, setData] = useState<LibraryData | null>(null);
+  const [loadedForUser, setLoadedForUser] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
   async function load(signal?: AbortSignal) {
+    const actorId = session?.user?.id;
+    if (!actorId) return;
     setLoading(true);
     setError("");
     try {
       const result = await playUserApi<LibraryData>("/me/library?limit=50", signal ? { signal } : {});
-      if (!signal?.aborted) setData(result);
+      if (!signal?.aborted && authClient.getSession) {
+        const current = await authClient.getSession();
+        if (current.data?.user?.id === actorId) {
+          setData(result);
+          setLoadedForUser(actorId);
+        }
+      } else if (!signal?.aborted) {
+        setData(result);
+        setLoadedForUser(actorId);
+      }
     } catch (caught) {
       if (!signal?.aborted) setError(errorMessage(caught));
     } finally {
@@ -374,29 +436,44 @@ export function PrivateLibrary({ locale }: { locale: string }) {
   }
 
   useEffect(() => {
-    if (!session?.user?.id) {
+    const actorId = session?.user?.id;
+    if (!actorId) {
       setData(null);
+      setLoadedForUser("");
       setError("");
+      setLoading(false);
       return;
     }
     const controller = new AbortController();
+    setData(null);
+    setLoadedForUser("");
     void load(controller.signal);
     return () => controller.abort();
   }, [session?.user?.id]);
 
   async function removeBookmark(appId: string) {
+    const actorId = session?.user?.id;
+    if (!actorId) return;
     try {
       await playUserApi(`/apps/${encodeURIComponent(appId)}/bookmark`, { method: "DELETE" });
-      setData((current) => current ? { ...current, bookmarks: current.bookmarks.filter((item) => item.appId !== appId) } : current);
+      const current = authClient.getSession ? await authClient.getSession() : null;
+      if (!current || current.data?.user?.id === actorId) {
+        setData((value) => value ? { ...value, bookmarks: value.bookmarks.filter((item) => item.appId !== appId) } : value);
+      }
     } catch (caught) {
       setError(errorMessage(caught));
     }
   }
 
   async function unfollowDeveloper(developerId: string) {
+    const actorId = session?.user?.id;
+    if (!actorId) return;
     try {
       await playUserApi(`/developers/${encodeURIComponent(developerId)}/follow`, { method: "DELETE" });
-      setData((current) => current ? { ...current, follows: current.follows.filter((item) => item.developerId !== developerId) } : current);
+      const current = authClient.getSession ? await authClient.getSession() : null;
+      if (!current || current.data?.user?.id === actorId) {
+        setData((value) => value ? { ...value, follows: value.follows.filter((item) => item.developerId !== developerId) } : value);
+      }
     } catch (caught) {
       setError(errorMessage(caught));
     }
@@ -404,19 +481,20 @@ export function PrivateLibrary({ locale }: { locale: string }) {
 
   if (isPending) return <div className="empty-state">{t("checking")}</div>;
   if (!session) return <div className="empty-state"><p>{authT("privatePrompt")}</p><Link className="primary-link" href={`/${locale}/login`}>{authT("signIn")}</Link></div>;
+  const visibleData = loadedForUser === session.user.id ? data : null;
 
   return (
     <div className="account-content">
       {error ? <p className="interaction-error" role="alert">{error}</p> : null}
       <section className="detail-panel">
         <div className="account-panel-heading"><h2>{t("savedApps")}</h2><button className="secondary-action" type="button" onClick={() => void load()} disabled={loading}>{t("refresh")}</button></div>
-        {loading && !data ? <p className="muted-copy">{t("loading")}</p> : data?.bookmarks.length ? (
-          <ul className="account-list">{data.bookmarks.map((item) => <li key={item.appId}><div><Link href={`/${locale}/apps/${item.slug}`} className="text-link">{item.slug}</Link><time>{new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(item.createdAt))}</time></div><button className="text-button" type="button" onClick={() => void removeBookmark(item.appId)}>{t("remove")}</button></li>)}</ul>
+        {loading && !visibleData ? <p className="muted-copy">{t("loading")}</p> : visibleData?.bookmarks.length ? (
+          <ul className="account-list">{visibleData.bookmarks.map((item) => <li key={item.appId}><div><Link href={`/${locale}/apps/${item.slug}`} className="text-link">{item.slug}</Link><time>{new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(item.createdAt))}</time></div><button className="text-button" type="button" onClick={() => void removeBookmark(item.appId)}>{t("remove")}</button></li>)}</ul>
         ) : <p className="muted-copy">{t("noSavedApps")}</p>}
       </section>
       <section className="detail-panel">
         <h2>{t("followedPublishers")}</h2>
-        {data?.follows.length ? <ul className="account-list">{data.follows.map((item) => <li key={item.developerId}><div><strong>{item.displayName}</strong><time>{item.slug}</time></div><button className="text-button" type="button" onClick={() => void unfollowDeveloper(item.developerId)}>{t("remove")}</button></li>)}</ul> : <p className="muted-copy">{t("noFollows")}</p>}
+        {visibleData?.follows.length ? <ul className="account-list">{visibleData.follows.map((item) => <li key={item.developerId}><div><strong>{item.displayName}</strong><time>{item.slug}</time></div><button className="text-button" type="button" onClick={() => void unfollowDeveloper(item.developerId)}>{t("remove")}</button></li>)}</ul> : <p className="muted-copy">{t("noFollows")}</p>}
       </section>
     </div>
   );
@@ -427,30 +505,49 @@ export function PrivateReviewHistory({ locale }: { locale: string }) {
   const authT = useTranslations("account");
   const { data: session, isPending } = authClient.useSession();
   const [reviews, setReviews] = useState<UserReview[] | null>(null);
+  const [loadedForUser, setLoadedForUser] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!session?.user?.id) {
+    const actorId = session?.user?.id;
+    if (!actorId) {
       setReviews(null);
+      setLoadedForUser("");
+      setError("");
+      setLoading(false);
       return;
     }
-    let active = true;
+    const controller = new AbortController();
+    setReviews(null);
+    setLoadedForUser("");
     setLoading(true);
-    playUserApi<UserReview[]>("/me/reviews?limit=50")
-      .then((result) => { if (active) setReviews(result); })
-      .catch((caught) => { if (active) setError(errorMessage(caught)); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+    setError("");
+    playUserApi<UserReview[]>("/me/reviews?limit=50", { signal: controller.signal })
+      .then((result) => {
+        if (!controller.signal.aborted) {
+          setReviews(result);
+          setLoadedForUser(actorId);
+        }
+      })
+      .catch((caught) => {
+        if (!controller.signal.aborted) {
+          setError(errorMessage(caught));
+          setLoadedForUser(actorId);
+        }
+      })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
   }, [session?.user?.id]);
 
   if (isPending) return <div className="empty-state">{t("checking")}</div>;
   if (!session) return <div className="empty-state"><p>{authT("privatePrompt")}</p><Link className="primary-link" href={`/${locale}/login`}>{authT("signIn")}</Link></div>;
+  const visibleReviews = loadedForUser === session.user.id ? reviews : null;
 
   return (
     <section className="account-content">
       {error ? <p className="interaction-error" role="alert">{error}</p> : null}
-      {loading && !reviews ? <div className="empty-state">{t("loading")}</div> : reviews?.length ? reviews.map((review) => {
+      {loading && !visibleReviews ? <div className="empty-state">{t("loading")}</div> : visibleReviews?.length ? visibleReviews.map((review) => {
         const visible = review.publishedRevision ?? review.pendingRevision;
         return (
           <article className="review-card" key={review.id}>

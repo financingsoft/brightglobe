@@ -126,12 +126,13 @@ test("all user interaction routes fail closed when rate limiting is blocked or u
     ["POST", "/developers/by-slug/studio-example/follow"],
     ["DELETE", "/developers/by-slug/studio-example/follow"]
   ] as const;
+  const rateLimitCases = [
+    { rateLimit: async () => false, expectedStatus: 429 },
+    { rateLimit: async () => { throw new Error("rate limiter unavailable"); }, expectedStatus: 503 }
+  ];
 
   for (const [method, path] of requests) {
-    for (const rateLimit of [
-      async () => false,
-      async () => { throw new Error("rate limiter unavailable"); }
-    ]) {
+    for (const rateLimitCase of rateLimitCases) {
       let interactionCalls = 0;
       const interaction = async () => {
         interactionCalls += 1;
@@ -150,13 +151,13 @@ test("all user interaction routes fail closed when rate limiting is blocked or u
           unfollowBySlug: interaction,
           library: interaction
         },
-        rateLimit
+        rateLimit: rateLimitCase.rateLimit
       });
 
       const response = await app.request(path, { method });
-      assert.equal(response.status, rateLimit.toString().includes("async") ? 429 : 429);
+      assert.equal(response.status, rateLimitCase.expectedStatus, `${method} ${path}`);
       assert.match(response.headers.get("cache-control") ?? "", /private, no-store/);
-      assert.equal(interactionCalls, 0);
+      assert.equal(interactionCalls, 0, `${method} ${path} must not reach the interaction service`);
     }
   }
 });

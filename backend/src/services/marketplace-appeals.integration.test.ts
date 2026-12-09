@@ -147,6 +147,16 @@ test("listing appeals are tenant-authorized, idempotent, append-only and four-ey
     assert.equal(replay.appealId, opened.appealId);
     assert.equal(replay.replayed, true);
 
+    await assert.rejects(
+      () => claimMarketplaceListingAppeal(db, {
+        appealId: opened.appealId,
+        staffPrincipalId: reviewerId,
+        idempotencyKey: "appeal-original-reviewer-0001",
+        reason: "The original reviewer must not review this appeal."
+      }),
+      (error: unknown) => error instanceof MarketplaceAppealError && error.code === "FOUR_EYES_REQUIRED"
+    );
+
     const claimed = await claimMarketplaceListingAppeal(db, {
       appealId: opened.appealId,
       staffPrincipalId: appealReviewerId,
@@ -189,6 +199,16 @@ test("listing appeals are tenant-authorized, idempotent, append-only and four-ey
         idempotencyKey: "appeal-reviewer-key-0001",
         outcome: "overturned", reasonCode: "appeal.reopened",
         note: "The original rejection must be independently reviewed again."
+      }),
+      (error: unknown) => error instanceof MarketplaceAppealError && error.code === "FOUR_EYES_REQUIRED"
+    );
+
+    await assert.rejects(
+      () => decideMarketplaceListingAppeal(db, {
+        appealId: opened.appealId, staffPrincipalId: approverId,
+        idempotencyKey: "appeal-original-approver-0001",
+        outcome: "overturned", reasonCode: "appeal.reopened",
+        note: "The original listing approver must not decide this appeal."
       }),
       (error: unknown) => error instanceof MarketplaceAppealError && error.code === "FOUR_EYES_REQUIRED"
     );

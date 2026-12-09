@@ -62,7 +62,19 @@ export function FollowPublisherButton({ developerSlug, locale }: { developerSlug
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  async function follow() {
+  useEffect(() => {
+    if (!session?.user?.id) {
+      setFollowing(false);
+      return;
+    }
+    let active = true;
+    playUserApi<{ following: boolean }>(`/developers/by-slug/${encodeURIComponent(developerSlug)}/follow`)
+      .then((result) => { if (active) setFollowing(result.following); })
+      .catch((caught) => { if (active) setError(errorMessage(caught)); });
+    return () => { active = false; };
+  }, [session?.user?.id, developerSlug]);
+
+  async function toggleFollow() {
     if (!session) {
       router.push(`/${locale}/login`);
       return;
@@ -70,8 +82,10 @@ export function FollowPublisherButton({ developerSlug, locale }: { developerSlug
     setBusy(true);
     setError("");
     try {
-      await playUserApi(`/developers/by-slug/${encodeURIComponent(developerSlug)}/follow`, { method: "POST" });
-      setFollowing(true);
+      await playUserApi(`/developers/by-slug/${encodeURIComponent(developerSlug)}/follow`, {
+        method: following ? "DELETE" : "POST"
+      });
+      setFollowing(!following);
     } catch (caught) {
       setError(errorMessage(caught));
     } finally {
@@ -81,8 +95,8 @@ export function FollowPublisherButton({ developerSlug, locale }: { developerSlug
 
   return (
     <div className="interaction-action">
-      <button className="secondary-action" type="button" onClick={() => void follow()} disabled={busy || isPending || following}>
-        {busy ? t("following") : following ? t("followed") : t("followPublisher")}
+      <button className="secondary-action" type="button" onClick={() => void toggleFollow()} disabled={busy || isPending}>
+        {busy ? (following ? t("unfollowing") : t("following")) : following ? t("unfollowPublisher") : t("followPublisher")}
       </button>
       {error ? <span className="interaction-error" role="alert">{error}</span> : null}
     </div>

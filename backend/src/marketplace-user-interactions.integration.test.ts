@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import type { Database } from "./db/client.js";
 import { schema } from "./db/schema.js";
 import {
-  appBookmarks, apps, developerFollows, developers, marketplaceSchema,
+  appBookmarks, appListingRevisions, apps, developerFollows, developers, marketplaceSchema,
   reviewRevisions, reviewVotes, reviews
 } from "./db/marketplace-schema.js";
 import { createUuidV7 } from "./identity/ids.js";
@@ -58,6 +58,11 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
       }],
       now
     });
+    const [listingRevision] = await db.select({ id: appListingRevisions.id }).from(appListingRevisions)
+      .where(eq(appListingRevisions.appId, app.id)).limit(1);
+    assert.ok(listingRevision, "app creation must produce a listing revision");
+    await db.update(appListingRevisions).set({ status: "published", publishedAt: now, updatedAt: now })
+      .where(eq(appListingRevisions.id, listingRevision.id));
     await db.update(apps).set({ status: "published", slugLockedAt: now, publishedAt: now, updatedAt: now })
       .where(eq(apps.id, app.id));
 

@@ -58,11 +58,15 @@ function StaffLogin() {
       if (twoFactorRequired) {
         const result = await authClient.twoFactor.verifyTotp({ code: loginTotp.trim() });
         if (result.error) throw new Error(result.error.message ?? "Authenticator verification failed.");
+        setLoginTotp("");
       } else {
         const result = await authClient.signIn.email({ email: email.trim(), password });
         if (result.error) throw new Error(result.error.message ?? "Sign-in failed.");
         const signInData = result.data as unknown as { twoFactorRedirect?: boolean } | undefined;
-        if (signInData?.twoFactorRedirect) setTwoFactorRequired(true);
+        if (signInData?.twoFactorRedirect) {
+          setTwoFactorRequired(true);
+          setPassword("");
+        }
       }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Sign-in failed.");

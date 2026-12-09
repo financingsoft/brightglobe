@@ -307,12 +307,13 @@ export async function recordMarketplaceListingAppealFinding(
   return db.transaction(async (tx) => {
     const [appeal] = await tx.select({
       id: appListingAppeals.id,
+      submissionId: appListingAppeals.submissionId,
       status: appListingAppeals.status,
       assignedToStaffPrincipalId: appListingAppeals.assignedToStaffPrincipalId
     }).from(appListingAppeals).where(eq(appListingAppeals.id, input.appealId)).limit(1).for("update");
     if (!appeal) throw new MarketplaceAppealError("NOT_FOUND", "The listing appeal was not found.");
     const [originalReviewerConflict] = await tx.select({ id: appListingReviewEvents.id }).from(appListingReviewEvents).where(and(
-      eq(appListingReviewEvents.submissionId, input.appealId),
+      eq(appListingReviewEvents.submissionId, appeal.submissionId),
       eq(appListingReviewEvents.actorStaffPrincipalId, input.staffPrincipalId),
       inArray(appListingReviewEvents.eventType, ["finding", "approved", "rejected"])
     )).limit(1);

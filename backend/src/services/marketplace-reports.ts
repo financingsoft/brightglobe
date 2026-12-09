@@ -555,6 +555,7 @@ export async function getMarketplaceListingReportForStaff(
     ...(access.includeEvidence ? { evidence: appListingReports.evidence } : {}),
     ...(access.includeCopyrightNotice ? { copyrightNotice: appListingReports.copyrightNotice } : {}),
     status: appListingReports.status,
+    assignedToStaffPrincipalId: appListingReports.assignedToStaffPrincipalId,
     decisionCode: appListingReports.decisionCode,
     decisionNote: appListingReports.decisionNote,
     resolvedAt: appListingReports.resolvedAt,

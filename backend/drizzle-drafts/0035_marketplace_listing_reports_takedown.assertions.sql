@@ -40,6 +40,18 @@ BEGIN
      OR has_column_privilege('brightglobe_play_staff_review_app', v_reports, 'copyright_notice', 'UPDATE') THEN
     RAISE EXCEPTION 'Staff Review Worker can mutate immutable report evidence or events';
   END IF;
+  IF NOT EXISTS (
+       SELECT 1 FROM public.staff_permissions WHERE permission_key = 'globe.play.appeal.read'
+     ) OR NOT EXISTS (
+       SELECT 1 FROM public.staff_permissions WHERE permission_key = 'globe.play.appeal.decide'
+     ) OR NOT EXISTS (
+       SELECT 1 FROM public.staff_role_permissions rp
+       JOIN public.staff_roles r ON r.id = rp.role_id
+       JOIN public.staff_permissions p ON p.id = rp.permission_id
+       WHERE r.role_key = 'globe_play_appeal_approver' AND p.permission_key = 'globe.play.appeal.decide'
+     ) OR position('globe.play.appeal.decide' in pg_get_constraintdef((SELECT oid FROM pg_constraint WHERE conname = 'staff_step_up_operation_check'))) = 0 THEN
+    RAISE EXCEPTION 'Appeal decision requires a dedicated RBAC capability and action-bound step-up operation';
+  END IF;
   IF has_table_privilege('brightglobe_play_developer_app', v_reports, 'SELECT')
      OR has_table_privilege('brightglobe_play_developer_app', v_reports, 'INSERT')
      OR has_table_privilege('brightglobe_play_developer_app', v_events, 'SELECT')

@@ -18,7 +18,7 @@ import {
   recordMarketplaceListingMediaUploadPart, removeMarketplaceListingMedia, reorderMarketplaceListingMedia, replaceMarketplaceListingMedia
 } from "./services/marketplace-listing-media.js";
 import { createResendDeveloperInvitationDelivery } from "./marketplace/developer-invitation-email.js";
-import { bookmarkMarketplaceApp, followMarketplaceDeveloper, listMarketplaceUserLibrary, removeMarketplaceAppBookmark, unfollowMarketplaceDeveloper } from "./marketplace-user-interactions.js";
+import { bookmarkMarketplaceApp, followMarketplaceDeveloper, followMarketplaceDeveloperBySlug, listMarketplaceUserLibrary, removeMarketplaceAppBookmark, unfollowMarketplaceDeveloper, unfollowMarketplaceDeveloperBySlug } from "./marketplace-user-interactions.js";
 import { editMarketplaceReview, listMarketplaceUserReviews, submitMarketplaceReview, voteOnMarketplaceReview } from "./marketplace-reviews.js";
 import { createDeveloperPrivateApp, type DeveloperRateLimitBinding } from "./marketplace/developer-private-app.js";
 import type { ArtifactQuarantineBucket } from "./marketplace/developer-artifact-routes.js";
@@ -156,6 +156,8 @@ const worker = {
             unbookmark: (input) => removeMarketplaceAppBookmark(db, input),
             follow: (input) => followMarketplaceDeveloper(db, input),
             unfollow: (input) => unfollowMarketplaceDeveloper(db, input),
+            followBySlug: (input) => followMarketplaceDeveloperBySlug(db, input),
+            unfollowBySlug: (input) => unfollowMarketplaceDeveloperBySlug(db, input),
             library: (input) => listMarketplaceUserLibrary(db, input)
           },
           rateLimit

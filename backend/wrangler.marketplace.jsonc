@@ -13,6 +13,7 @@
     "SOLANA_NETWORK": "disabled",
     "APP_ORIGINS": "https://open.globeapps.com",
     "DEVELOPER_PORTAL_ORIGINS": "https://open.globeapps.com",
+    "PLAY_WEB_ORIGINS": "https://play.globeapps.com",
     "DEVELOPER_API_PATH_PREFIX": "/play-private",
     "DEVELOPER_INVITATION_LINK_ORIGIN": "https://open.globeapps.com",
     "ARTIFACT_QUARANTINE_BUCKET_NAME": "globe-play-artifacts-quarantine"

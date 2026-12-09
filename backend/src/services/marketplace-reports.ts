@@ -69,7 +69,7 @@ function validateCopyrightNotice(value: unknown): CopyrightNoticeInput {
     throw new MarketplaceReportError("INVALID_INPUT", "Copyright notices require the good-faith, accuracy and authority declarations.");
   }
   const claimantEmail = normalizedText(notice.claimantEmail, 5, 320);
-  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(claimantEmail)) {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(claimantEmail)) {
     throw new MarketplaceReportError("INVALID_INPUT", "A valid claimant contact email is required.");
   }
   return {

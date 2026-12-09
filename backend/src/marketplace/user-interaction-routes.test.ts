@@ -37,7 +37,7 @@ test("library route rejects unbounded pagination", async () => {
     resolveIdentity: async () => ({ canonicalUserId: "018f0000-0000-7000-8000-000000000001" }),
     interactions: {
       bookmark: async () => ({}), unbookmark: async () => ({}), follow: async () => ({}),
-      unfollow: async () => ({}), library: async () => ({})
+      unfollow: async () => ({}), followBySlug: async () => ({}), unfollowBySlug: async () => ({}), library: async () => ({})
     },
     rateLimit: async () => true
   });

@@ -178,3 +178,23 @@ export async function voteOnMarketplaceReview(db: Database, input: {
     return { reviewId: review.id, vote: saved?.vote ?? input.vote };
   });
 }
+
+export async function getMarketplaceReviewVoteStatus(db: Database, input: {
+  reviewId: string; canonicalUserId: string;
+}) {
+  if (!isUuidV7(input.reviewId) || !isUuidV7(input.canonicalUserId)) {
+    throw new MarketplaceReviewError("INVALID_INPUT", "A valid review and canonical user are required.");
+  }
+  const [review] = await db.select({
+    id: reviews.id, canonicalUserId: reviews.canonicalUserId, status: reviews.status
+  }).from(reviews).where(eq(reviews.id, input.reviewId)).limit(1);
+  if (!review || review.status !== "published") {
+    throw new MarketplaceReviewError("NOT_FOUND", "The published review was not found.");
+  }
+  if (review.canonicalUserId === input.canonicalUserId) return { vote: null, canVote: false };
+  const [saved] = await db.select({ vote: reviewVotes.vote }).from(reviewVotes).where(and(
+    eq(reviewVotes.reviewId, input.reviewId),
+    eq(reviewVotes.canonicalUserId, input.canonicalUserId)
+  )).limit(1);
+  return { vote: saved?.vote ?? null, canVote: true };
+}

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { Database } from "./db/client.js";
 import {
-  bookmarkMarketplaceApp, followMarketplaceDeveloper, followMarketplaceDeveloperBySlug, getMarketplaceDeveloperFollowStatusBySlug, listMarketplaceUserLibrary,
+  bookmarkMarketplaceApp, followMarketplaceAppBookmarkStatus, followMarketplaceDeveloper, followMarketplaceDeveloperBySlug, getMarketplaceAppBookmarkStatus, getMarketplaceDeveloperFollowStatusBySlug, listMarketplaceUserLibrary,
   removeMarketplaceAppBookmark, unfollowMarketplaceDeveloper, unfollowMarketplaceDeveloperBySlug, MarketplaceInteractionError
 } from "./marketplace-user-interactions.js";
 
@@ -12,6 +12,7 @@ test("bookmark and follow writes reject malformed IDs before touching the databa
   for (const operation of [
     () => bookmarkMarketplaceApp({} as Database, { appId: invalid, canonicalUserId: invalid }),
     () => removeMarketplaceAppBookmark({} as Database, { appId: invalid, canonicalUserId: invalid }),
+    () => getMarketplaceAppBookmarkStatus({} as Database, { appId: invalid, canonicalUserId: invalid }),
     () => followMarketplaceDeveloper({} as Database, { developerId: invalid, canonicalUserId: invalid }),
     () => unfollowMarketplaceDeveloper({} as Database, { developerId: invalid, canonicalUserId: invalid }),
     () => followMarketplaceDeveloperBySlug({} as Database, { developerSlug: "Bad Slug", canonicalUserId: invalid }),

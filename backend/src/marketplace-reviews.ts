@@ -155,6 +155,19 @@ export async function listMarketplaceUserReviews(db: Database, input: {
   }));
 }
 
+export async function getMarketplaceReviewVote(db: Database, input: { reviewId: string; canonicalUserId: string }) {
+  if (!isUuidV7(input.reviewId) || !isUuidV7(input.canonicalUserId)) {
+    throw new MarketplaceReviewError("INVALID_INPUT", "A valid review and canonical user are required.");
+  }
+  const [row] = await db.select({
+    id: reviews.id, authorId: reviews.canonicalUserId, status: reviews.status, vote: reviewVotes.vote
+  }).from(reviews).leftJoin(reviewVotes, and(
+    eq(reviewVotes.reviewId, reviews.id), eq(reviewVotes.canonicalUserId, input.canonicalUserId)
+  )).where(eq(reviews.id, input.reviewId)).limit(1);
+  if (!row || row.status !== "published") throw new MarketplaceReviewError("NOT_FOUND", "The published review was not found.");
+  return { reviewId: row.id, vote: row.authorId === input.canonicalUserId ? null : row.vote ?? null };
+}
+
 export async function voteOnMarketplaceReview(db: Database, input: {
   reviewId: string; canonicalUserId: string; vote: "helpful" | "not_helpful"; now?: Date;
 }) {

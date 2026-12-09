@@ -180,3 +180,9 @@ button, input { font: inherit; }
   .account-list li { align-items:flex-start; }
   .account-panel-heading { align-items:flex-start; }
 }
+
+.interaction-success { color: #067647; font-size: 13px; font-weight: 600; }
+.review-vote-controls { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.review-submit-prompt { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+.review-submit-form select, .review-submit-form textarea { width: 100%; border: 1px solid #d0d5dd; border-radius: 10px; padding: 10px 12px; background: #fff; color: var(--ink); }
+.review-submit-form textarea { resize: vertical; line-height: 1.6; }

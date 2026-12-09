@@ -110,7 +110,7 @@ async function installStaffApi(page: Page) {
       const body = request.postDataJSON() as { operation?: string; code?: string };
       expect(body.operation).toBe("globe.play.listing.approve");
       expect(body.code).toBe("123456");
-      await json(route, { operation: body.operation, token: "mock-single-use-step-up", expiresAt: "2026-12-03T12:05:00.000Z", singleUse: true }, 201);
+      await json(route, { operation: body.operation, token: "mock-single-use-step-up", expiresAt: "2027-01-03T12:05:00.000Z", singleUse: true }, 201);
       return;
     }
 

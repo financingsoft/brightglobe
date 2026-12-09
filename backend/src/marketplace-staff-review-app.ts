@@ -448,7 +448,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
 
   reportRoutes.get("/:reportId", async (context) => {
     try {
-      const report = await getMarketplaceListingReportForStaff(options.db, context.req.param("reportId"));
+      const reportId = context.req.param("reportId");
       const staff = context.get("staffAuth");
       const canReadCopyright = staff.permissions.has("globe.play.copyright.read");
       const canReadEvidence = staff.permissions.has("globe.play.evidence.read");
@@ -468,11 +468,15 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
           actorStaffId: staff.staffPrincipalId,
           action: read.action,
           reason: read.reason,
-          metadata: { reportId: report.id, appId: report.appId },
+          metadata: { reportId },
           createdAt: now
         })));
       }
-      const projected = projectStaffReportDetail(report, context.get("staffAuth").permissions);
+      const report = await getMarketplaceListingReportForStaff(options.db, reportId, {
+        includeEvidence: canReadEvidence,
+        includeCopyrightNotice: canReadCopyright
+      });
+      const projected = projectStaffReportDetail(report, staff.permissions);
       return privateJson({
         data: {
           ...projected,

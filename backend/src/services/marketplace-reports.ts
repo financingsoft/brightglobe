@@ -250,6 +250,7 @@ export async function getMarketplaceListingReportForReporter(
     reportType: appListingReports.reportType,
     reasonCode: appListingReports.reasonCode,
     status: appListingReports.status,
+    assignedToStaffPrincipalId: appListingReports.assignedToStaffPrincipalId,
     decisionCode: appListingReports.decisionCode,
     createdAt: appListingReports.createdAt,
     resolvedAt: appListingReports.resolvedAt
@@ -537,7 +538,11 @@ export async function isMarketplaceListingReportAssignedToStaff(
 export async function getMarketplaceListingReportForStaff(
   db: Database,
   reportId: string,
-  access: { includeEvidence: boolean; includeCopyrightNotice: boolean }
+  access: {
+    includeEvidence: boolean;
+    includeCopyrightNotice: boolean;
+    staffPrincipalId: string;
+  }
 ) {
   if (!isUuidV7(reportId)) throw new MarketplaceReportError("NOT_FOUND", "The report was not found.");
   const [report] = await db.select({
@@ -569,5 +574,11 @@ export async function getMarketplaceListingReportForStaff(
   }).from(appListingReportEvents)
     .where(eq(appListingReportEvents.reportId, reportId))
     .orderBy(desc(appListingReportEvents.createdAt)).limit(100);
-  return { ...report, events };
+  const { assignedToStaffPrincipalId, ...safeReport } = report;
+  return {
+    ...safeReport,
+    assigned: assignedToStaffPrincipalId !== null,
+    assignedToCurrentStaff: assignedToStaffPrincipalId === access.staffPrincipalId,
+    events
+  };
 }

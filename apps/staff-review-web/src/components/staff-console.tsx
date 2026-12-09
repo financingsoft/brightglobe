@@ -61,7 +61,8 @@ function StaffLogin() {
       } else {
         const result = await authClient.signIn.email({ email: email.trim(), password });
         if (result.error) throw new Error(result.error.message ?? "Sign-in failed.");
-        if (result.data?.twoFactorRedirect) setTwoFactorRequired(true);
+        const signInData = result.data as unknown as { twoFactorRedirect?: boolean } | undefined;
+        if (signInData?.twoFactorRedirect) setTwoFactorRequired(true);
       }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Sign-in failed.");

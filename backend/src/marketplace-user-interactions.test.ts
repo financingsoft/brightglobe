@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { Database } from "./db/client.js";
 import {
-  bookmarkMarketplaceApp, followMarketplaceDeveloper, listMarketplaceUserLibrary,
-  removeMarketplaceAppBookmark, unfollowMarketplaceDeveloper, MarketplaceInteractionError
+  bookmarkMarketplaceApp, followMarketplaceDeveloper, followMarketplaceDeveloperBySlug, listMarketplaceUserLibrary,
+  removeMarketplaceAppBookmark, unfollowMarketplaceDeveloper, unfollowMarketplaceDeveloperBySlug, MarketplaceInteractionError
 } from "./marketplace-user-interactions.js";
 
 const invalid = "not-a-uuid";
@@ -14,6 +14,8 @@ test("bookmark and follow writes reject malformed IDs before touching the databa
     () => removeMarketplaceAppBookmark({} as Database, { appId: invalid, canonicalUserId: invalid }),
     () => followMarketplaceDeveloper({} as Database, { developerId: invalid, canonicalUserId: invalid }),
     () => unfollowMarketplaceDeveloper({} as Database, { developerId: invalid, canonicalUserId: invalid }),
+    () => followMarketplaceDeveloperBySlug({} as Database, { developerSlug: "Bad Slug", canonicalUserId: invalid }),
+    () => unfollowMarketplaceDeveloperBySlug({} as Database, { developerSlug: "Bad Slug", canonicalUserId: invalid }),
     () => listMarketplaceUserLibrary({} as Database, { canonicalUserId: invalid })
   ]) {
     await assert.rejects(operation, (error: unknown) =>

@@ -16,8 +16,8 @@ import {
   editMarketplaceReview, listMarketplaceUserReviews, MarketplaceReviewError, submitMarketplaceReview, voteOnMarketplaceReview
 } from "./marketplace-reviews.js";
 import {
-  bookmarkMarketplaceApp, followMarketplaceDeveloper, listMarketplaceUserLibrary,
-  removeMarketplaceAppBookmark, unfollowMarketplaceDeveloper
+  bookmarkMarketplaceApp, followMarketplaceDeveloper, followMarketplaceDeveloperBySlug, listMarketplaceUserLibrary,
+  removeMarketplaceAppBookmark, unfollowMarketplaceDeveloper, unfollowMarketplaceDeveloperBySlug
 } from "./marketplace-user-interactions.js";
 
 const connectionString = process.env.LOCAL_DATABASE_URL;
@@ -170,8 +170,8 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
     const bookmarkReplay = await bookmarkMarketplaceApp(db, { appId: app.id, canonicalUserId: ownerId, now });
     assert.equal(bookmarkOne.changed, true);
     assert.equal(bookmarkReplay.changed, false);
-    const followOne = await followMarketplaceDeveloper(db, { developerId: organization.id, canonicalUserId: ownerId, now });
-    const followReplay = await followMarketplaceDeveloper(db, { developerId: organization.id, canonicalUserId: ownerId, now });
+    const followOne = await followMarketplaceDeveloperBySlug(db, { developerSlug: "round8-interactions-" + ownerId.slice(-8), canonicalUserId: ownerId, now });
+    const followReplay = await followMarketplaceDeveloperBySlug(db, { developerSlug: "round8-interactions-" + ownerId.slice(-8), canonicalUserId: ownerId, now });
     assert.equal(followOne.changed, true);
     assert.equal(followReplay.changed, false);
 
@@ -195,8 +195,8 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
     const unbookmarkedReplay = await removeMarketplaceAppBookmark(db, { appId: app.id, canonicalUserId: ownerId });
     assert.equal(unbookmarked.changed, true);
     assert.equal(unbookmarkedReplay.changed, false);
-    const unfollowed = await unfollowMarketplaceDeveloper(db, { developerId: organization.id, canonicalUserId: ownerId });
-    const unfollowedReplay = await unfollowMarketplaceDeveloper(db, { developerId: organization.id, canonicalUserId: ownerId });
+    const unfollowed = await unfollowMarketplaceDeveloperBySlug(db, { developerSlug: "round8-interactions-" + ownerId.slice(-8), canonicalUserId: ownerId });
+    const unfollowedReplay = await unfollowMarketplaceDeveloperBySlug(db, { developerSlug: "round8-interactions-" + ownerId.slice(-8), canonicalUserId: ownerId });
     assert.equal(unfollowed.changed, true);
     assert.equal(unfollowedReplay.changed, false);
 

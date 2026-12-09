@@ -1104,6 +1104,20 @@
       "invalidationTags": [],
       "notes": "Sign-in entry for the existing BrightGlobe Better Auth account; does not create a parallel identity.",
       "implementationStatus": "implemented"
+    },
+    {
+      "id": "developer-follow-by-slug-api",
+      "pattern": "/api/v1/play/developers/by-slug/{slug}/follow",
+      "surface": "marketplace-private-api",
+      "access": "authenticated",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "notes": "Canonical-user-scoped follow/unfollow by the public developer slug, used by Globe Play consumer app-detail pages; exact allowed-origin checks and rate limiting apply.",
+      "implementationStatus": "implemented"
     }
   ]
 }

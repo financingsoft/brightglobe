@@ -103,7 +103,10 @@
     "saveApp": "Save app",
     "saving": "Saving…",
     "saved": "Saved",
-    "writeReview": "Write a review"
+    "writeReview": "Write a review",
+    "followPublisher": "Follow publisher",
+    "following": "Following…",
+    "followed": "Following"
   },
   "appReviews": {
     "breadcrumbs": "Breadcrumbs",

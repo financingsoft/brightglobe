@@ -54,6 +54,41 @@ export function AccountNav({ locale }: { locale: string }) {
   );
 }
 
+export function FollowPublisherButton({ developerSlug, locale }: { developerSlug: string; locale: string }) {
+  const t = useTranslations("appDetail");
+  const router = useRouter();
+  const { data: session, isPending } = authClient.useSession();
+  const [following, setFollowing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function follow() {
+    if (!session) {
+      router.push(`/${locale}/login`);
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await playUserApi(`/developers/by-slug/${encodeURIComponent(developerSlug)}/follow`, { method: "POST" });
+      setFollowing(true);
+    } catch (caught) {
+      setError(errorMessage(caught));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="interaction-action">
+      <button className="secondary-action" type="button" onClick={() => void follow()} disabled={busy || isPending || following}>
+        {busy ? t("following") : following ? t("followed") : t("followPublisher")}
+      </button>
+      {error ? <span className="interaction-error" role="alert">{error}</span> : null}
+    </div>
+  );
+}
+
 export function BookmarkAppButton({ appId, locale }: { appId: string; locale: string }) {
   const t = useTranslations("appDetail");
   const router = useRouter();

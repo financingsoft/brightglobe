@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
 import { authClient } from "@/lib/auth-client";
-import { playUserApi, PlayUserApiError } from "@/lib/user-api";
+import { playUserApi } from "@/lib/user-api";
 
 type LibraryData = {
   bookmarks: Array<{ appId: string; slug: string; createdAt: string }>;
@@ -164,6 +164,15 @@ export function PrivateLibrary({ locale }: { locale: string }) {
     }
   }
 
+  async function unfollowDeveloper(developerId: string) {
+    try {
+      await playUserApi(`/developers/${encodeURIComponent(developerId)}/follow`, { method: "DELETE" });
+      setData((current) => current ? { ...current, follows: current.follows.filter((item) => item.developerId !== developerId) } : current);
+    } catch (caught) {
+      setError(errorMessage(caught));
+    }
+  }
+
   if (isPending) return <div className="empty-state">{t("checking")}</div>;
   if (!session) return <div className="empty-state"><p>{authT("privatePrompt")}</p><Link className="primary-link" href={`/${locale}/login`}>{authT("signIn")}</Link></div>;
 
@@ -178,7 +187,7 @@ export function PrivateLibrary({ locale }: { locale: string }) {
       </section>
       <section className="detail-panel">
         <h2>{t("followedPublishers")}</h2>
-        {data?.follows.length ? <ul className="account-list">{data.follows.map((item) => <li key={item.developerId}><div><strong>{item.displayName}</strong><time>{item.slug}</time></div></li>)}</ul> : <p className="muted-copy">{t("noFollows")}</p>}
+        {data?.follows.length ? <ul className="account-list">{data.follows.map((item) => <li key={item.developerId}><div><strong>{item.displayName}</strong><time>{item.slug}</time></div><button className="text-button" type="button" onClick={() => void unfollowDeveloper(item.developerId)}>{t("remove")}</button></li>)}</ul> : <p className="muted-copy">{t("noFollows")}</p>}
       </section>
     </div>
   );

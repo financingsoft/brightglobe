@@ -39,6 +39,41 @@ function privateJson(data: unknown, status = 200) {
 }
 
 /** Dedicated privileged review surface. Never mount this app on the developer Worker. */
+export function projectStaffReportDetail(report: object, permissions: ReadonlySet<string>): Record<string, unknown> {
+  const source = report as Record<string, unknown>;
+  const canReadCopyright = permissions.has("globe.play.copyright.read");
+  const canReadEvidence = permissions.has("globe.play.evidence.read");
+  const {
+    reporterCanonicalUserId: _reporterCanonicalUserId,
+    evidence,
+    copyrightNotice,
+    events: rawEvents,
+    ...safeReport
+  } = source;
+  void _reporterCanonicalUserId;
+  const events = Array.isArray(rawEvents) ? rawEvents : [];
+  return {
+    ...safeReport,
+    ...(canReadEvidence ? { evidence } : {}),
+    ...(canReadCopyright ? { copyrightNotice } : {}),
+    events: events.map((entry) => {
+      const event = entry as Record<string, unknown>;
+      const {
+        actorCanonicalUserId: _actorCanonicalUserId,
+        actorStaffPrincipalId: _actorStaffPrincipalId,
+        evidence: eventEvidence,
+        ...safeEvent
+      } = event;
+      void _actorCanonicalUserId;
+      void _actorStaffPrincipalId;
+      return {
+        ...safeEvent,
+        ...(canReadEvidence ? { evidence: eventEvidence } : {})
+      };
+    })
+  };
+}
+
 export function createStaffReviewApp(options: StaffReviewAppOptions) {
   const app = new Hono();
   const origins = new Set(options.allowedOrigins);
@@ -437,34 +472,19 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
           createdAt: now
         })));
       }
-      const {
-        reporterCanonicalUserId: _reporterCanonicalUserId,
-        evidence,
-        copyrightNotice,
-        events,
-        ...safeReport
-      } = report;
-      void _reporterCanonicalUserId;
+      const projected = projectStaffReportDetail(report, context.get("staffAuth").permissions);
       return privateJson({
         data: {
-          ...safeReport,
-          ...(canReadEvidence ? { evidence } : {}),
-          ...(canReadCopyright ? { copyrightNotice } : {}),
+          ...projected,
           createdAt: report.createdAt.toISOString(),
           updatedAt: report.updatedAt.toISOString(),
           resolvedAt: report.resolvedAt?.toISOString() ?? null,
           takedownAt: report.takedownAt?.toISOString() ?? null,
           restoredAt: report.restoredAt?.toISOString() ?? null,
-          events: events.map((event) => {
-            const { actorCanonicalUserId: _actorCanonicalUserId, actorStaffPrincipalId: _actorStaffPrincipalId, evidence: eventEvidence, ...safeEvent } = event;
-            void _actorCanonicalUserId;
-            void _actorStaffPrincipalId;
-            return {
-              ...safeEvent,
-              ...(canReadEvidence ? { evidence: eventEvidence } : {}),
-              createdAt: event.createdAt.toISOString()
-            };
-          })
+          events: (projected.events as Array<Record<string, unknown>>).map((event) => ({
+            ...event,
+            createdAt: event.createdAt instanceof Date ? event.createdAt.toISOString() : event.createdAt
+          }))
         }
       });
     } catch (error) {

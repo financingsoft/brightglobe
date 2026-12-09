@@ -61,10 +61,28 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
     const [listingRevision] = await db.select({ id: appListingRevisions.id }).from(appListingRevisions)
       .where(eq(appListingRevisions.appId, app.id)).limit(1);
     assert.ok(listingRevision, "app creation must produce a listing revision");
-    await db.update(appListingRevisions).set({ status: "published", publishedAt: now, updatedAt: now })
-      .where(eq(appListingRevisions.id, listingRevision.id));
-    await db.update(apps).set({ status: "published", slugLockedAt: now, publishedAt: now, updatedAt: now })
-      .where(eq(apps.id, app.id));
+    const reviewerId = createUuidV7(now.getTime());
+    const authUserId = "round8-reviewer-" + reviewerId;
+    await pool.query(
+      'INSERT INTO public."user" (id, name, email, email_verified, two_factor_enabled) VALUES ($1, $2, $3, true, true)',
+      [authUserId, "Round 8 Test Reviewer", authUserId + "@example.invalid"]
+    );
+    await pool.query(
+      "INSERT INTO public.staff_principals (id, auth_user_id, status, display_label) VALUES ($1, $2, 'active', 'Round 8 Test Reviewer')",
+      [reviewerId, authUserId]
+    );
+    await pool.query(
+      "UPDATE marketplace.app_listing_revisions SET status = 'approved', reviewed_by_staff_principal_id = $2, reviewed_by_canonical_user_id = NULL, reviewed_at = $3 WHERE id = $1",
+      [listingRevision.id, reviewerId, now]
+    );
+    await pool.query(
+      "UPDATE marketplace.app_listing_revisions SET status = 'published', published_at = $2 WHERE id = $1",
+      [listingRevision.id, now]
+    );
+    await pool.query(
+      "UPDATE marketplace.apps SET status = 'published', slug_locked_at = $2, published_at = $2 WHERE id = $1",
+      [app.id, now]
+    );
 
     const submitted = await submitMarketplaceReview(db, {
       appId: app.id, canonicalUserId: ownerId, rating: 5, title: "Useful", body: "A first-hand experience report.", now

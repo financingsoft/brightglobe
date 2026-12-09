@@ -100,3 +100,10 @@ No staff table, grants, route, secret or production control is created by this p
 7. Queue reads and sensitive evidence access must be audited. Findings, decisions and audit history are append-only. Private evidence is referenced through restricted object storage and access checks, not embedded as unbounded JSON.
 8. Staff Review Worker receives a separate database credential/role from Developer Worker. No migration is applied to shared Neon until separately approved and rehearsed.
 9. The admin console is not accepted until all required queues (verification, listing, artifact/security, release, moderation, IP/takedown, appeals, incidents, support) and their assignment/SLA/escalation/decision/audit paths are tested. A listing review queue alone is not the complete operations console.
+
+
+## 11. Detailed Round 7 workflow contract
+
+The detailed operational state machines, staff capability boundary, appeal/report/IP-notice intake, takedown/counter-notice/restoration, evidence/privacy requirements, Staff Review Console acceptance and Round 7 exit gates are defined in [`docs/contracts/GLOBE_PLAY_STAFF_REVIEW_WORKFLOW_CONTRACT.md`](contracts/GLOBE_PLAY_STAFF_REVIEW_WORKFLOW_CONTRACT.md).
+
+That detailed contract is currently **Proposed** and requires Product, Security, Trust & Safety, Operations and Legal approval. This reference does not silently approve its proposed policy choices or authorize production migrations, staff provisioning, deployments or legal launch claims. Where its details conflict with this supporting contract or another higher-level contract, stop and resolve the conflict explicitly.

@@ -8,7 +8,7 @@ Before planning, editing, generating code, changing configuration, creating migr
 
 1. Read this file in full.
 2. Read docs/PLAY_MARKETPLACE_MASTER_CONTRACT.md for any Globe Play/app marketplace task.
-3. Read relevant detailed contracts named by the master contract and task.
+3. Read relevant detailed contracts named by the master contract and task. For Round 7 staff review, appeals, reports, copyright, takedown or restoration work, also read `docs/contracts/GLOBE_PLAY_STAFF_REVIEW_WORKFLOW_CONTRACT.md` in full.
 4. Inspect current branch, working tree/PR diff, existing implementation, tests and current CI. Do not assume prior chat summaries describe current repository state.
 5. Identify task product domain, bounded context, data ownership, authorization boundary, public/private classification, cache policy, SEO impact, localization impact and release environment.
 6. Add a short preflight note to task/PR:

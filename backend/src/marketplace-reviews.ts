@@ -1,6 +1,6 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import type { Database } from "./db/client.js";
-import { apps, moderationCases, reviewRevisions, reviews, reviewVotes } from "./db/marketplace-schema.js";
+import { apps, developerMemberships, moderationCases, reviewRevisions, reviews, reviewVotes } from "./db/marketplace-schema.js";
 import { createUuidV7, isUuidV7 } from "./identity/ids.js";
 
 export type MarketplaceReviewErrorCode = "INVALID_INPUT" | "NOT_FOUND" | "CONFLICT" | "INVALID_STATE";
@@ -23,13 +23,24 @@ function validateText(input: { appId?: string; reviewId?: string; canonicalUserI
 }
 
 async function createModerationCase(tx: Parameters<Parameters<Database["transaction"]>[0]>[0], reviewId: string, userId: string, revisionId: string, now: Date) {
+  const details = "Review revision " + revisionId + " submitted for moderation.";
+  const [existing] = await tx.select({ id: moderationCases.id }).from(moderationCases)
+    .where(and(
+      eq(moderationCases.targetType, "review"),
+      eq(moderationCases.targetId, reviewId),
+      inArray(moderationCases.status, ["open", "investigating"])
+    )).limit(1).for("update");
+  if (existing) {
+    await tx.update(moderationCases).set({ details, updatedAt: now }).where(eq(moderationCases.id, existing.id));
+    return;
+  }
   await tx.insert(moderationCases).values({
     id: createUuidV7(now.getTime() + 2),
     targetType: "review",
     targetId: reviewId,
     reporterCanonicalUserId: userId,
     reasonCode: "review_submitted",
-    details: "Review revision " + revisionId + " submitted for moderation.",
+    details,
     status: "open",
     createdAt: now,
     updatedAt: now
@@ -51,11 +62,21 @@ export async function submitMarketplaceReview(db: Database, input: {
     if (prior) throw new MarketplaceReviewError("CONFLICT", "A review already exists for this user and app.");
     const reviewId = createUuidV7(now.getTime());
     const revisionId = createUuidV7(now.getTime() + 1);
-    await tx.insert(reviews).values({
+    const [appOwner] = await tx.select({ developerId: apps.developerId }).from(apps)
+      .where(eq(apps.id, input.appId)).limit(1);
+    if (!appOwner) throw new MarketplaceReviewError("NOT_FOUND", "The published app was not found.");
+    const [developerMembership] = await tx.select({ canonicalUserId: developerMemberships.canonicalUserId })
+      .from(developerMemberships).where(and(
+        eq(developerMemberships.developerId, appOwner.developerId),
+        eq(developerMemberships.canonicalUserId, input.canonicalUserId),
+        eq(developerMemberships.status, "active")
+      )).limit(1);
+    const [createdReview] = await tx.insert(reviews).values({
       id: reviewId, appId: input.appId, canonicalUserId: input.canonicalUserId,
-      status: "pending", publisherAffiliation: "none", pendingRevisionId: null,
+      status: "pending", publisherAffiliation: developerMembership ? "employee" : "none", pendingRevisionId: null,
       aggregateVersion: 1, createdAt: now, updatedAt: now
-    });
+    }).onConflictDoNothing().returning({ id: reviews.id });
+    if (!createdReview) throw new MarketplaceReviewError("CONFLICT", "A review already exists for this user and app.");
     await tx.insert(reviewRevisions).values({
       id: revisionId, reviewId, revisionNumber: 1, rating: input.rating,
       title: input.title?.trim() || null, body: input.body.trim(),

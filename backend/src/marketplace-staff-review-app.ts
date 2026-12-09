@@ -541,7 +541,13 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
       return privateJson({ error: { code: "INVALID_INPUT", message: "The report queue is invalid." } }, 400);
     }
     try {
-      const reports = await listMarketplaceListingReports(options.db, limit, rawQueue);
+      const assignmentFilter = context.req.query("assignment") ?? "all";
+      if (!["all", "mine", "assigned", "unassigned"].includes(assignmentFilter)) {
+        return privateJson({ error: { code: "INVALID_ASSIGNMENT_FILTER", message: "Assignment filter must be all, mine, assigned or unassigned." } }, 400);
+      }
+      const reports = await listMarketplaceListingReports(
+        options.db, limit, rawQueue, assignmentFilter, context.get("staffAuth").staffPrincipalId
+      );
       return privateJson({ data: reports.map((report) => ({
         ...report,
         createdAt: report.createdAt.toISOString(),

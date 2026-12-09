@@ -12,6 +12,7 @@ function createApp(options: { authenticated?: boolean; rateAllowed?: boolean } =
       submit: async (input) => { calls.push("submit:" + input.canonicalUserId); return { reviewId: "018f0000-0000-7000-8000-000000000002", status: "pending" }; },
       edit: async (input) => { calls.push("edit:" + input.canonicalUserId); return { status: "pending" }; },
       vote: async (input) => { calls.push("vote:" + input.canonicalUserId); return { vote: input.vote }; },
+      getVote: async (input) => { calls.push("get-vote:" + input.canonicalUserId); return { reviewId: input.reviewId, vote: "helpful" }; },
       listMine: async (input) => { calls.push("list:" + input.canonicalUserId); return { reviews: [] }; }
     }
   });
@@ -35,6 +36,18 @@ test("review routes reject invalid ratings and votes before invoking services", 
   assert.equal(badVote.status, 400);
   assert.deepEqual(calls, []);
 });
+test("review vote state is authenticated, identity-scoped, rate-limited and private", async () => {
+  const { app, calls } = createApp();
+  const response = await app.request("/reviews/" + reviewId + "/votes/me");
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("Cache-Control"), "private, no-store, max-age=0");
+  assert.deepEqual(calls, ["get-vote:" + user.canonicalUserId]);
+  const denied = await createApp({ authenticated: false }).app.request("/reviews/" + reviewId + "/votes/me");
+  assert.equal(denied.status, 401);
+  const limited = await createApp({ rateAllowed: false }).app.request("/reviews/" + reviewId + "/votes/me");
+  assert.equal(limited.status, 429);
+});
+
 test("review vote route limits authenticated users", async () => {
   const { app } = createApp({ rateAllowed: false });
   const response = await app.request("/reviews/" + reviewId + "/votes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ vote: "helpful" }) });

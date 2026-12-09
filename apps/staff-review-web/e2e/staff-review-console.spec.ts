@@ -129,6 +129,7 @@ async function installStaffApi(page: Page) {
     if (path === "/api/v1/staff/play-reports/" + reportId) {
       await json(route, { data: {
         id: reportId, reportType: "copyright", status: "in_review",
+        assigned: reportAssigned, assignedToCurrentStaff: reportAssigned,
         details: "A rights holder reported an infringing listing.",
         ...(reportAssigned ? {
           copyrightNotice: { claimantName: "Rights Holder", claimantEmail: "rights@example.invalid" },
@@ -200,8 +201,6 @@ test("appeal and report queues are separate staff work surfaces", async ({ page 
   await expect(page.getByRole("status")).toContainText("Action recorded successfully");
   await expect(page.getByText(/rights@example\.invalid/)).toBeVisible();
   await expect(page.getByText(/private-object-version/)).toBeVisible();
-  await page.getByLabel("Finding / decision note").last().fill("The assigned reviewer substantiated the rights complaint.");
-  await page.getByLabel("Authenticator code (required for takedown)").fill("123456");
-  await page.getByRole("button", { name: "Execute listing takedown" }).click();
-  await expect(page.getByRole("status")).toContainText("Action recorded successfully");
+  await expect(page.getByRole("button", { name: "Execute listing takedown" })).toBeDisabled();
+  await expect(page.getByText(/independent staff approver must handle takedown/)).toBeVisible();
 });

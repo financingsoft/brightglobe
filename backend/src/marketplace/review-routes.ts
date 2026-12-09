@@ -8,7 +8,7 @@ export interface MarketplaceReviewRouteDependencies {
     submit(input: { appId: string; canonicalUserId: string; rating: number; title?: string | null; body: string }): Promise<unknown>;
     edit(input: { reviewId: string; canonicalUserId: string; rating: number; title?: string | null; body: string; changeReason?: string }): Promise<unknown>;
     vote(input: { reviewId: string; canonicalUserId: string; vote: "helpful" | "not_helpful" }): Promise<unknown>;
-    voteStatus(input: { reviewId: string; canonicalUserId: string }): Promise<unknown>;
+    voteStatuses(input: { reviewIds: string[]; canonicalUserId: string }): Promise<unknown>;
     listMine(input: { canonicalUserId: string; limit?: number }): Promise<unknown>;
   };
   rateLimit(keys: string[]): Promise<boolean>;
@@ -80,14 +80,17 @@ export function createMarketplaceReviewRoutes(dependencies: MarketplaceReviewRou
     try { return respond(context, { data: await dependencies.reviews.edit({ reviewId, canonicalUserId: user.canonicalUserId, ...parsed.data }) }); }
     catch (error) { return errorResponse(context, error); }
   });
-  routes.get("/reviews/:reviewId/votes", async (context) => {
+  routes.get("/me/review-votes", async (context) => {
     const user = await authenticate(context, dependencies);
     if (!user) return respond(context, { error: { code: "UNAUTHORIZED", message: "A valid BrightGlobe session is required." } }, 401);
-    const reviewId = context.req.param("reviewId");
-    if (!uuidV7.safeParse(reviewId).success) return respond(context, { error: { code: "NOT_FOUND", message: "The published review was not found." } }, 404);
-    const rate = await limit(context, dependencies, user.canonicalUserId, "vote-read");
+    const reviewIds = (context.req.query("reviewIds") ?? "").split(",");
+    if (reviewIds.length < 1 || reviewIds.length > 50 || new Set(reviewIds).size !== reviewIds.length ||
+        reviewIds.some((id) => !uuidV7.safeParse(id).success)) {
+      return respond(context, { error: { code: "INVALID_INPUT", message: "Provide 1 to 50 unique review UUIDv7 identifiers." } }, 400);
+    }
+    const rate = await limit(context, dependencies, user.canonicalUserId, "vote-status-read");
     if (rate) return rate;
-    try { return respond(context, { data: await dependencies.reviews.voteStatus({ reviewId, canonicalUserId: user.canonicalUserId }) }); }
+    try { return respond(context, { data: await dependencies.reviews.voteStatuses({ reviewIds, canonicalUserId: user.canonicalUserId }) }); }
     catch (error) { return errorResponse(context, error); }
   });
   routes.post("/reviews/:reviewId/votes", async (context) => {

@@ -16,7 +16,7 @@ This is the highest-level product and engineering contract for Globe Play. Exist
 Every GPT/AI agent and human contributor MUST read:
 1. Repository-root AGENTS.md.
 2. This master contract.
-3. Relevant detailed product, data, domain, security, developer, release, discovery, analytics and admin contracts, including `docs/contracts/GLOBE_PLAY_STAFF_REVIEW_WORKFLOW_CONTRACT.md` for Round 7 review/moderation work.
+3. Relevant detailed product, data, domain, security, developer, release, discovery, analytics and admin contracts, including `docs/contracts/GLOBE_PLAY_STAFF_REVIEW_WORKFLOW_CONTRACT.md` for Round 7 listing/report moderation and `docs/contracts/GLOBE_PLAY_FIRST_PARTY_REVIEW_MODERATION_CONTRACT.md` for Round 8 first-party review moderation and rating projection.
 4. Existing implementation, tests, branch and PR diff relevant to the task.
 
 If the repository state or required contract cannot be inspected, do not guess: report the missing evidence and stop before changing files.

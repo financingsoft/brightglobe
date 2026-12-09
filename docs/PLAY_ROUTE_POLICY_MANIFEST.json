@@ -988,10 +988,11 @@
       "cacheKey": [],
       "invalidationTags": [],
       "methods": [
+        "GET",
         "POST",
         "DELETE"
       ],
-      "notes": "Idempotently creates or removes the authenticated user's bookmark; creation is limited to published apps.",
+      "notes": "Returns canonical-user-scoped bookmark state and idempotently creates or removes the authenticated user's bookmark; all responses are private no-store and creation is limited to published apps.",
       "implementationStatus": "implemented-module"
     },
     {

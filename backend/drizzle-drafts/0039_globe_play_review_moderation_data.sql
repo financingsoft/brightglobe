@@ -10,6 +10,26 @@ ALTER TABLE marketplace.review_revisions
   ADD COLUMN reviewed_by_staff_principal_id uuid
   REFERENCES public.staff_principals(id) ON DELETE RESTRICT;
 --> statement-breakpoint
+CREATE OR REPLACE FUNCTION marketplace.guard_review_revision_immutable()
+RETURNS trigger LANGUAGE plpgsql AS $
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION 'review revision history cannot be deleted by application roles' USING ERRCODE = '23514';
+  END IF;
+  IF (to_jsonb(NEW) - ARRAY['moderation_status','reviewed_by_canonical_user_id','reviewed_by_staff_principal_id','decision_code','reviewed_at'])
+     IS DISTINCT FROM
+     (to_jsonb(OLD) - ARRAY['moderation_status','reviewed_by_canonical_user_id','reviewed_by_staff_principal_id','decision_code','reviewed_at']) THEN
+    RAISE EXCEPTION 'review revision content is immutable' USING ERRCODE = '23514';
+  END IF;
+  IF NEW.moderation_status <> 'approved' AND EXISTS (
+    SELECT 1 FROM marketplace.reviews r WHERE r.published_revision_id = NEW.id
+  ) THEN
+    RAISE EXCEPTION 'a published review revision cannot lose approval while it is current' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$;
+--> statement-breakpoint
 CREATE UNIQUE INDEX review_revisions_review_id_id_uidx
   ON marketplace.review_revisions(review_id, id);
 --> statement-breakpoint

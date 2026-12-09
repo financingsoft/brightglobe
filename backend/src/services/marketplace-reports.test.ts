@@ -88,6 +88,23 @@ test("report queues validate their selector before database access", async () =>
   );
 });
 
+test("report queue assignment filters are validated and applied server-side", async () => {
+  await assert.rejects(
+    () => listMarketplaceListingReports(unusedDatabase(), 50, "reports", "mine", "invalid-staff-id"),
+    (error: unknown) => error instanceof MarketplaceReportError && error.code === "INVALID_INPUT"
+  );
+  const conditions: unknown[] = [];
+  const query = {
+    where(condition: unknown) { conditions.push(condition); return this; },
+    orderBy() { return this; },
+    limit: async () => []
+  };
+  const db = { select: () => ({ from: () => query }) } as unknown as Database;
+  assert.deepEqual(await listMarketplaceListingReports(db, 50, "reports", "mine", createUuidV7()), []);
+  assert.deepEqual(await listMarketplaceListingReports(db, 50, "reports", "unassigned"), []);
+  assert.equal(conditions.length, 2);
+  assert.ok(conditions.every(Boolean));
+});
 test("report queue filters build bounded queries for user reports, copyright notices and takedowns", async () => {
   const conditions: unknown[] = [];
   const query = {

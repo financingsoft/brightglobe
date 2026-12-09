@@ -523,7 +523,7 @@ export const reviews = marketplace.table("reviews", {
   uniqueIndex("reviews_one_unless_repost_allowed_uidx").on(t.appId, t.canonicalUserId).where(sql.raw("repost_allowed_at IS NULL")),
   index("reviews_app_status_created_idx").on(t.appId, t.status, t.createdAt),
   index("reviews_user_created_idx").on(t.canonicalUserId, t.createdAt),
-  check("reviews_status_check", sql.raw("status IN ('pending','published','rejected','hidden','removed')")),
+  check("reviews_status_check", sql.raw("status IN ('pending','published','rejected','hidden','removed','withdrawn')")),
   check("reviews_affiliation_check", sql.raw("publisher_affiliation IN ('none','employee','contractor','other')")),
   check("reviews_aggregate_version_check", sql.raw("aggregate_version > 0")),
   check("reviews_published_pointer_check", sql.raw("status <> 'published' OR published_revision_id IS NOT NULL"))
@@ -546,10 +546,109 @@ export const reviewRevisions = marketplace.table("review_revisions", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
 }, (t) => [
   uniqueIndex("review_revisions_review_number_uidx").on(t.reviewId, t.revisionNumber),
+  uniqueIndex("review_revisions_review_id_id_uidx").on(t.reviewId, t.id),
   index("review_revisions_review_status_idx").on(t.reviewId, t.moderationStatus),
   check("review_revisions_number_check", sql.raw("revision_number > 0")),
   check("review_revisions_rating_check", sql.raw("rating IS NULL OR rating BETWEEN 1 AND 5")),
   check("review_revisions_moderation_status_check", sql.raw("moderation_status IN ('pending','approved','rejected')"))
+]);
+
+export const reviewModerationAssignments = marketplace.table("review_moderation_assignments", {
+  id: uuid("id").primaryKey(),
+  reviewId: uuid("review_id").notNull().references(() => reviews.id, { onDelete: "restrict" }),
+  revisionId: uuid("revision_id").notNull().references(() => reviewRevisions.id, { onDelete: "restrict" }),
+  reviewerStaffPrincipalId: uuid("reviewer_staff_principal_id").notNull().references(() => staffPrincipals.id, { onDelete: "restrict" }),
+  assignedByStaffPrincipalId: uuid("assigned_by_staff_principal_id").notNull().references(() => staffPrincipals.id, { onDelete: "restrict" }),
+  status: varchar("status", { length: 16 }).notNull().default("active"),
+  assignedAt: timestamp("assigned_at", { withTimezone: true }).notNull().defaultNow(),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+  reason: text("reason").notNull()
+}, (t) => [
+  uniqueIndex("review_moderation_assignments_one_active_uidx").on(t.revisionId).where(sql.raw("status = 'active'")),
+  index("review_moderation_assignments_reviewer_status_idx").on(t.reviewerStaffPrincipalId, t.status, t.assignedAt),
+  foreignKey({ columns: [t.reviewId, t.revisionId], foreignColumns: [reviewRevisions.reviewId, reviewRevisions.id], name: "review_moderation_assignments_review_revision_fk" }),
+  check("review_moderation_assignments_status_check", sql.raw("status IN ('active','completed','cancelled')")),
+  check("review_moderation_assignments_completion_check", sql.raw("(status = 'active' AND completed_at IS NULL) OR (status <> 'active' AND completed_at IS NOT NULL)")),
+  check("review_moderation_assignments_reason_check", sql.raw("length(btrim(reason)) BETWEEN 8 AND 1000")),
+  check("review_moderation_assignments_self_claim_check", sql.raw("reviewer_staff_principal_id = assigned_by_staff_principal_id"))
+]);
+
+export const reviewModerationEvents = marketplace.table("review_moderation_events", {
+  id: uuid("id").primaryKey(),
+  reviewId: uuid("review_id").notNull().references(() => reviews.id, { onDelete: "restrict" }),
+  revisionId: uuid("revision_id").notNull().references(() => reviewRevisions.id, { onDelete: "restrict" }),
+  actorStaffPrincipalId: uuid("actor_staff_principal_id").notNull().references(() => staffPrincipals.id, { onDelete: "restrict" }),
+  eventType: varchar("event_type", { length: 32 }).notNull(),
+  reasonCode: varchar("reason_code", { length: 48 }),
+  note: text("note"),
+  evidence: jsonb("evidence").$type<Record<string, unknown>>().notNull().default({}),
+  idempotencyKey: varchar("idempotency_key", { length: 128 }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
+}, (t) => [
+  index("review_moderation_events_review_created_idx").on(t.reviewId, t.createdAt),
+  foreignKey({ columns: [t.reviewId, t.revisionId], foreignColumns: [reviewRevisions.reviewId, reviewRevisions.id], name: "review_moderation_events_review_revision_fk" }),
+  uniqueIndex("review_moderation_events_idempotency_uidx").on(t.reviewId, t.actorStaffPrincipalId, t.idempotencyKey).where(sql.raw("idempotency_key IS NOT NULL")),
+  check("review_moderation_events_type_check", sql.raw("event_type IN ('assigned','finding','approved','rejected','hidden','removed','restored')")),
+  check("review_moderation_events_reason_check", sql.raw("reason_code IS NULL OR reason_code ~ '^[a-z][a-z0-9_.-]{1,47}$'")),
+  check("review_moderation_events_note_check", sql.raw("note IS NULL OR length(note) <= 10000")),
+  check("review_moderation_events_evidence_check", sql.raw("jsonb_typeof(evidence) = 'object'")),
+  check("review_moderation_events_idempotency_check", sql.raw("idempotency_key IS NULL OR length(btrim(idempotency_key)) BETWEEN 16 AND 128"))
+]);
+
+export const reviewAppeals = marketplace.table("review_appeals", {
+  id: uuid("id").primaryKey(),
+  reviewId: uuid("review_id").notNull().references(() => reviews.id, { onDelete: "restrict" }),
+  revisionId: uuid("revision_id").notNull().references(() => reviewRevisions.id, { onDelete: "restrict" }),
+  appellantCanonicalUserId: uuid("appellant_canonical_user_id").notNull().references(() => canonicalUsers.id, { onDelete: "restrict" }),
+  idempotencyKey: varchar("idempotency_key", { length: 128 }).notNull(),
+  reason: text("reason").notNull(),
+  evidence: jsonb("evidence").$type<Record<string, unknown>>().notNull().default({}),
+  status: varchar("status", { length: 16 }).notNull().default("open"),
+  originalDecidedByStaffPrincipalId: uuid("original_decided_by_staff_principal_id").notNull().references(() => staffPrincipals.id, { onDelete: "restrict" }),
+  assignedToStaffPrincipalId: uuid("assigned_to_staff_principal_id").references(() => staffPrincipals.id, { onDelete: "restrict" }),
+  assignedAt: timestamp("assigned_at", { withTimezone: true }),
+  decisionCode: varchar("decision_code", { length: 48 }),
+  decisionNote: text("decision_note"),
+  decidedByStaffPrincipalId: uuid("decided_by_staff_principal_id").references(() => staffPrincipals.id, { onDelete: "restrict" }),
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
+}, (t) => [
+  uniqueIndex("review_appeals_revision_uidx").on(t.revisionId),
+  uniqueIndex("review_appeals_idempotency_uidx").on(t.reviewId, t.appellantCanonicalUserId, t.idempotencyKey),
+  index("review_appeals_status_created_idx").on(t.status, t.createdAt),
+  index("review_appeals_assignee_status_idx").on(t.assignedToStaffPrincipalId, t.status, t.createdAt),
+  foreignKey({ columns: [t.reviewId, t.revisionId], foreignColumns: [reviewRevisions.reviewId, reviewRevisions.id], name: "review_appeals_review_revision_fk" }),
+  check("review_appeals_status_check", sql.raw("status IN ('open','upheld','overturned','withdrawn')")),
+  check("review_appeals_reason_check", sql.raw("length(btrim(reason)) BETWEEN 8 AND 5000")),
+  check("review_appeals_idempotency_check", sql.raw("length(btrim(idempotency_key)) BETWEEN 16 AND 128")),
+  check("review_appeals_evidence_check", sql.raw("jsonb_typeof(evidence) = 'object'")),
+  check("review_appeals_assignment_check", sql.raw("(assigned_to_staff_principal_id IS NULL AND assigned_at IS NULL) OR (assigned_to_staff_principal_id IS NOT NULL AND assigned_at IS NOT NULL)")),
+  check("review_appeals_decision_check", sql.raw("((status IN ('open','withdrawn') AND decision_code IS NULL AND decision_note IS NULL AND decided_by_staff_principal_id IS NULL AND decided_at IS NULL) OR (status IN ('upheld','overturned') AND decision_code IS NOT NULL AND decision_note IS NOT NULL AND length(btrim(decision_note)) BETWEEN 8 AND 10000 AND decided_by_staff_principal_id IS NOT NULL AND decided_at IS NOT NULL AND decided_by_staff_principal_id <> original_decided_by_staff_principal_id))"))
+]);
+
+export const reviewAppealEvents = marketplace.table("review_appeal_events", {
+  id: uuid("id").primaryKey(),
+  appealId: uuid("appeal_id").notNull().references(() => reviewAppeals.id, { onDelete: "restrict" }),
+  actorType: varchar("actor_type", { length: 16 }).notNull(),
+  actorCanonicalUserId: uuid("actor_canonical_user_id").references(() => canonicalUsers.id, { onDelete: "restrict" }),
+  actorStaffPrincipalId: uuid("actor_staff_principal_id").references(() => staffPrincipals.id, { onDelete: "restrict" }),
+  eventType: varchar("event_type", { length: 24 }).notNull(),
+  reasonCode: varchar("reason_code", { length: 48 }),
+  note: text("note"),
+  evidence: jsonb("evidence").$type<Record<string, unknown>>().notNull().default({}),
+  idempotencyKey: varchar("idempotency_key", { length: 128 }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
+}, (t) => [
+  index("review_appeal_events_appeal_created_idx").on(t.appealId, t.createdAt),
+  uniqueIndex("review_appeal_events_user_idempotency_uidx").on(t.appealId, t.actorCanonicalUserId, t.idempotencyKey).where(sql.raw("actor_type = 'user' AND idempotency_key IS NOT NULL")),
+  uniqueIndex("review_appeal_events_staff_idempotency_uidx").on(t.appealId, t.actorStaffPrincipalId, t.idempotencyKey).where(sql.raw("actor_type = 'staff' AND idempotency_key IS NOT NULL")),
+  check("review_appeal_events_actor_check", sql.raw("(actor_type = 'user' AND actor_canonical_user_id IS NOT NULL AND actor_staff_principal_id IS NULL AND event_type IN ('opened','withdrawn')) OR (actor_type = 'staff' AND actor_canonical_user_id IS NULL AND actor_staff_principal_id IS NOT NULL AND event_type IN ('assigned','finding','decided'))")),
+  check("review_appeal_events_type_check", sql.raw("event_type IN ('opened','assigned','finding','decided','withdrawn')")),
+  check("review_appeal_events_reason_check", sql.raw("reason_code IS NULL OR reason_code ~ '^[a-z][a-z0-9_.-]{1,47}$'")),
+  check("review_appeal_events_note_check", sql.raw("note IS NULL OR length(note) <= 10000")),
+  check("review_appeal_events_evidence_check", sql.raw("jsonb_typeof(evidence) = 'object'")),
+  check("review_appeal_events_idempotency_check", sql.raw("idempotency_key IS NULL OR length(btrim(idempotency_key)) BETWEEN 16 AND 128"))
 ]);
 
 export const reviewVotes = marketplace.table("review_votes", {
@@ -567,10 +666,16 @@ export const appRatingAggregates = marketplace.table("app_rating_aggregates", {
   appId: uuid("app_id").primaryKey().references(() => apps.id, { onDelete: "restrict" }),
   ratingCount: bigint("rating_count", { mode: "number" }).notNull().default(0),
   ratingSum: bigint("rating_sum", { mode: "number" }).notNull().default(0),
+  rating1Count: bigint("rating_1_count", { mode: "number" }).notNull().default(0),
+  rating2Count: bigint("rating_2_count", { mode: "number" }).notNull().default(0),
+  rating3Count: bigint("rating_3_count", { mode: "number" }).notNull().default(0),
+  rating4Count: bigint("rating_4_count", { mode: "number" }).notNull().default(0),
+  rating5Count: bigint("rating_5_count", { mode: "number" }).notNull().default(0),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
 }, (t) => [
   check("app_rating_aggregates_count_check", sql.raw("rating_count >= 0")),
-  check("app_rating_aggregates_sum_check", sql.raw("rating_sum >= rating_count AND rating_sum <= rating_count * 5"))
+  check("app_rating_aggregates_sum_check", sql.raw("rating_sum >= rating_count AND rating_sum <= rating_count * 5")),
+  check("app_rating_aggregates_distribution_check", sql.raw("rating_1_count >= 0 AND rating_2_count >= 0 AND rating_3_count >= 0 AND rating_4_count >= 0 AND rating_5_count >= 0 AND rating_count = rating_1_count + rating_2_count + rating_3_count + rating_4_count + rating_5_count"))
 ]);
 
 export const moderationCases = marketplace.table("moderation_cases", {
@@ -922,6 +1027,10 @@ export const marketplaceSchema = {
   distributionSources,
   reviews,
   reviewRevisions,
+  reviewModerationAssignments,
+  reviewModerationEvents,
+  reviewAppeals,
+  reviewAppealEvents,
   appBookmarks,
   developerFollows,
   reviewVotes,

@@ -14,3 +14,8 @@ The candidate is named 0022 because PR #9 independently reserves 0021 for the BG
 5. Review all constraints, triggers, grants and rollback/forward-recovery behavior.
 
 Never use this folder as a migration target in a deployment workflow.
+
+
+## First-party review moderation data draft (0039)
+
+`0039_globe_play_review_moderation_data.sql` is an unpromoted Marketplace SQL candidate. It depends on the Marketplace source schema and Staff Principal/RBAC foundation. Keep it out of the Drizzle production migration journal until the Marketplace base schema itself is formally promoted, its legacy-data preflight is resolved, and the review-specific assertions and behavior tests run against a disposable PostgreSQL database. Never apply it to shared Neon, Staging or Production as part of this PR.

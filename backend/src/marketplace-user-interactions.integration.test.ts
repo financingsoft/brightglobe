@@ -13,7 +13,7 @@ import { createUuidV7 } from "./identity/ids.js";
 import { createDeveloperOrganization } from "./services/marketplace-developers.js";
 import { createMarketplaceApp } from "./services/marketplace-apps.js";
 import {
-  editMarketplaceReview, listMarketplaceUserReviews, MarketplaceReviewError, submitMarketplaceReview, voteOnMarketplaceReview
+  editMarketplaceReview, getMarketplaceReviewVote, listMarketplaceUserReviews, MarketplaceReviewError, submitMarketplaceReview, voteOnMarketplaceReview
 } from "./marketplace-reviews.js";
 import {
   bookmarkMarketplaceApp, followMarketplaceDeveloper, followMarketplaceDeveloperBySlug, getMarketplaceAppBookmarkStatus, getMarketplaceDeveloperFollowStatusBySlug, listMarketplaceUserLibrary,
@@ -147,15 +147,19 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
       }),
       (error: unknown) => error instanceof MarketplaceReviewError && error.code === "INVALID_STATE"
     );
+    assert.deepEqual(await getMarketplaceReviewVote(db, { reviewId: submitted.reviewId, canonicalUserId: voterId }), { reviewId: submitted.reviewId, vote: null });
     await voteOnMarketplaceReview(db, {
       reviewId: submitted.reviewId, canonicalUserId: voterId, vote: "helpful", now
     });
+    assert.deepEqual(await getMarketplaceReviewVote(db, { reviewId: submitted.reviewId, canonicalUserId: voterId }), { reviewId: submitted.reviewId, vote: "helpful" });
     await voteOnMarketplaceReview(db, {
       reviewId: submitted.reviewId, canonicalUserId: voterId, vote: "not_helpful", now: new Date(now.getTime() + 2000)
     });
     const voterRows = await db.select().from(reviewVotes).where(eq(reviewVotes.reviewId, submitted.reviewId));
     assert.equal(voterRows.length, 1);
     assert.equal(voterRows[0]?.vote, "not_helpful");
+    assert.deepEqual(await getMarketplaceReviewVote(db, { reviewId: submitted.reviewId, canonicalUserId: voterId }), { reviewId: submitted.reviewId, vote: "not_helpful" });
+    assert.deepEqual(await getMarketplaceReviewVote(db, { reviewId: submitted.reviewId, canonicalUserId: ownerId }), { reviewId: submitted.reviewId, vote: null });
 
     const race = await Promise.allSettled([
       submitMarketplaceReview(db, { appId: app.id, canonicalUserId: racingUserId, rating: 5, body: "Concurrent A.", now }),

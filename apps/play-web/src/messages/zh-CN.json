@@ -99,7 +99,10 @@
     "website": "官方网站",
     "share": "分享应用",
     "shareCopied": "链接已复制",
-    "shareUnavailable": "当前浏览器暂不支持分享或复制链接。"
+    "shareUnavailable": "当前浏览器暂不支持分享或复制链接。",
+    "saveApp": "收藏应用",
+    "saving": "正在保存…",
+    "saved": "已收藏"
   },
   "appReviews": {
     "breadcrumbs": "面包屑导航",
@@ -117,5 +120,47 @@
     "share": "分享应用",
     "shareCopied": "链接已复制",
     "shareUnavailable": "当前浏览器暂不支持分享或复制链接。"
+  },
+  "account": {
+    "library": "我的收藏库",
+    "myReviews": "我的评价",
+    "signOut": "退出登录",
+    "signIn": "登录",
+    "privatePrompt": "请使用现有 BrightGlobe 账户登录，查看你的私人数据。"
+  },
+  "library": {
+    "checking": "正在验证 BrightGlobe 登录状态…",
+    "savedApps": "已收藏应用",
+    "refresh": "刷新",
+    "loading": "正在加载收藏库…",
+    "noSavedApps": "你还没有收藏应用。",
+    "remove": "移除",
+    "followedPublishers": "已关注的开发者",
+    "noFollows": "你还没有关注开发者。"
+  },
+  "login": {
+    "email": "电子邮箱",
+    "password": "密码",
+    "notConfigured": "此站点尚未配置登录服务。",
+    "failed": "登录失败。",
+    "working": "正在登录…",
+    "submit": "登录"
+  },
+  "myReviews": {
+    "checking": "正在验证 BrightGlobe 登录状态…",
+    "loading": "正在加载评价…",
+    "empty": "你还没有提交评价。",
+    "reviewForApp": "你的应用评价",
+    "appReference": "应用编号",
+    "publishedVersion": "已发布版本",
+    "pendingVersion": "待审核修改",
+    "noRevision": "当前没有可显示的评价内容。",
+    "updatedAt": "最后更新",
+    "status": {
+      "pending": "审核中",
+      "published": "已发布",
+      "rejected": "已拒绝",
+      "other": "当前未公开"
+    }
   }
 }

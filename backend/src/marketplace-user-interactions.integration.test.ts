@@ -204,6 +204,33 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
     const otherLibrary = await listMarketplaceUserLibrary(db, { canonicalUserId: voterId, limit: 10 });
     assert.deepEqual(otherLibrary, { bookmarks: [], follows: [] });
 
+    // Replaying concurrent bookmark/follow writes must still create one row per user/target.
+    const concurrentBookmarks = await Promise.all([
+      bookmarkMarketplaceApp(db, { appId: app.id, canonicalUserId: voterId, now }),
+      bookmarkMarketplaceApp(db, { appId: app.id, canonicalUserId: voterId, now }),
+      bookmarkMarketplaceApp(db, { appId: app.id, canonicalUserId: voterId, now })
+    ]);
+    assert.equal(concurrentBookmarks.filter((result) => result.changed).length, 1);
+    assert.equal(concurrentBookmarks.every((result) => result.bookmarked), true);
+
+    const concurrentFollows = await Promise.all([
+      followMarketplaceDeveloper(db, { developerId: organization.id, canonicalUserId: voterId, now }),
+      followMarketplaceDeveloper(db, { developerId: organization.id, canonicalUserId: voterId, now }),
+      followMarketplaceDeveloper(db, { developerId: organization.id, canonicalUserId: voterId, now })
+    ]);
+    assert.equal(concurrentFollows.filter((result) => result.changed).length, 1);
+    assert.equal(concurrentFollows.every((result) => result.following), true);
+
+    // A second account cannot remove the owner's saved state.
+    const crossAccountUnbookmark = await removeMarketplaceAppBookmark(db, { appId: app.id, canonicalUserId: voterId });
+    assert.equal(crossAccountUnbookmark.changed, true);
+    assert.deepEqual(await getMarketplaceAppBookmarkStatus(db, { appId: app.id, canonicalUserId: ownerId }), { bookmarked: true });
+    const crossAccountUnfollow = await unfollowMarketplaceDeveloper(db, { developerId: organization.id, canonicalUserId: voterId });
+    assert.equal(crossAccountUnfollow.changed, true);
+    assert.deepEqual(await getMarketplaceDeveloperFollowStatusBySlug(db, {
+      developerSlug: "round8-interactions-" + ownerId.slice(-8), canonicalUserId: ownerId
+    }), { following: true });
+
     const unbookmarked = await removeMarketplaceAppBookmark(db, { appId: app.id, canonicalUserId: ownerId });
     const unbookmarkedReplay = await removeMarketplaceAppBookmark(db, { appId: app.id, canonicalUserId: ownerId });
     assert.equal(unbookmarked.changed, true);

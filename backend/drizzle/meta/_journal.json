@@ -253,6 +253,13 @@
       "when": 1796832000001,
       "tag": "0036_globe_play_restricted_report_access",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796918400000,
+      "tag": "0037_globe_play_first_party_review_rbac",
+      "breakpoints": true
     }
   ]
 }

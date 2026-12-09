@@ -9,7 +9,7 @@ import { createStaffStepUpRoutes } from "./routes/staff-step-up.js";
 import { staffAuditEvents } from "./db/schema.js";
 import { createUuidV7, isUuidV7 } from "./identity/ids.js";
 import { claimListingReview, ListingReviewAssignmentError, recordListingReviewFinding, ListingReviewFindingError, requestListingChanges, ListingReviewChangesRequestedError, decideListingReview, ListingReviewDecisionError } from "./marketplace-listing-review-service.js";
-import { decideMarketplaceListingAppeal, MarketplaceAppealError } from "./services/marketplace-appeals.js";
+import { claimMarketplaceListingAppeal, decideMarketplaceListingAppeal, MarketplaceAppealError, recordMarketplaceListingAppealFinding } from "./services/marketplace-appeals.js";
 import {
   claimMarketplaceListingReport, dismissMarketplaceListingReport, executeMarketplaceListingTakedown,
   getMarketplaceListingReportForStaff, listMarketplaceListingReports, MarketplaceReportError,
@@ -357,11 +357,9 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
       id: appListingAppeals.id,
       submissionId: appListingAppeals.submissionId,
       appId: appListingAppeals.appId,
-      developerId: appListingAppeals.developerId,
-      appellantCanonicalUserId: appListingAppeals.appellantCanonicalUserId,
       reason: appListingAppeals.reason,
-      evidence: appListingAppeals.evidence,
       status: appListingAppeals.status,
+      assigned: sql`\${appListingAppeals.assignedToStaffPrincipalId} IS NOT NULL`,
       createdAt: appListingAppeals.createdAt
     }).from(appListingAppeals)
       .where(eq(appListingAppeals.status, "open"))
@@ -373,16 +371,37 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
   appealRoutes.get("/appeals/:appealId", async (context) => {
     const appealId = context.req.param("appealId");
     if (!isUuidV7(appealId)) return privateJson({ error: { code: "NOT_FOUND", message: "The listing appeal was not found." } }, 404);
-    const [appeal] = await options.db.select().from(appListingAppeals)
-      .where(eq(appListingAppeals.id, appealId)).limit(1);
+    const [appeal] = await options.db.select({
+      id: appListingAppeals.id,
+      submissionId: appListingAppeals.submissionId,
+      appId: appListingAppeals.appId,
+      reason: appListingAppeals.reason,
+      evidence: appListingAppeals.evidence,
+      status: appListingAppeals.status,
+      assigned: sql`\${appListingAppeals.assignedToStaffPrincipalId} IS NOT NULL`,
+      assignedAt: appListingAppeals.assignedAt,
+      decisionCode: appListingAppeals.decisionCode,
+      decisionNote: appListingAppeals.decisionNote,
+      decidedAt: appListingAppeals.decidedAt,
+      createdAt: appListingAppeals.createdAt,
+      updatedAt: appListingAppeals.updatedAt
+    }).from(appListingAppeals).where(eq(appListingAppeals.id, appealId)).limit(1);
     if (!appeal) return privateJson({ error: { code: "NOT_FOUND", message: "The listing appeal was not found." } }, 404);
-    const events = await options.db.select().from(appListingAppealEvents)
+    const events = await options.db.select({
+      id: appListingAppealEvents.id,
+      eventType: appListingAppealEvents.eventType,
+      reasonCode: appListingAppealEvents.reasonCode,
+      note: appListingAppealEvents.note,
+      evidence: appListingAppealEvents.evidence,
+      createdAt: appListingAppealEvents.createdAt
+    }).from(appListingAppealEvents)
       .where(eq(appListingAppealEvents.appealId, appealId))
       .orderBy(desc(appListingAppealEvents.createdAt))
       .limit(100);
     return privateJson({
       data: {
         ...appeal,
+        assignedAt: appeal.assignedAt?.toISOString() ?? null,
         createdAt: appeal.createdAt.toISOString(),
         updatedAt: appeal.updatedAt.toISOString(),
         decidedAt: appeal.decidedAt?.toISOString() ?? null,
@@ -390,6 +409,71 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
       }
     });
   });
+
+  appealRoutes.post(
+    "/appeals/:appealId/claim",
+    createRequireStaffPermission(options.db, options.auth, "globe.play.appeal.decide"),
+    async (context) => {
+      const appealId = context.req.param("appealId");
+      if (!isUuidV7(appealId)) return privateJson({ error: { code: "NOT_FOUND", message: "The listing appeal was not found." } }, 404);
+      const body = await context.req.json().catch(() => null) as { reason?: unknown } | null;
+      if (!body || typeof body.reason !== "string") return privateJson({ error: { code: "INVALID_INPUT", message: "A claim reason is required." } }, 400);
+      try {
+        const result = await claimMarketplaceListingAppeal(options.db, {
+          appealId,
+          staffPrincipalId: context.get("staffAuth").staffPrincipalId,
+          idempotencyKey: context.req.header("Idempotency-Key") ?? "",
+          reason: body.reason
+        });
+        return privateJson({ data: result }, result.replayed ? 200 : 201);
+      } catch (error) {
+        if (error instanceof MarketplaceAppealError) {
+          const status = error.code === "NOT_FOUND" ? 404
+            : error.code === "INVALID_INPUT" ? 400
+            : error.code === "FORBIDDEN" ? 403
+            : error.code === "CONFLICT" || error.code === "IDEMPOTENCY_CONFLICT" ? 409 : 422;
+          return privateJson({ error: { code: error.code, message: error.message } }, status);
+        }
+        throw error;
+      }
+    }
+  );
+
+  appealRoutes.post(
+    "/appeals/:appealId/findings",
+    createRequireStaffPermission(options.db, options.auth, "globe.play.appeal.decide"),
+    async (context) => {
+      const appealId = context.req.param("appealId");
+      if (!isUuidV7(appealId)) return privateJson({ error: { code: "NOT_FOUND", message: "The listing appeal was not found." } }, 404);
+      const body = await context.req.json().catch(() => null) as {
+        reasonCode?: unknown; note?: unknown; evidence?: unknown;
+      } | null;
+      if (!body || typeof body.reasonCode !== "string" || typeof body.note !== "string" ||
+          (body.evidence !== undefined && (!body.evidence || typeof body.evidence !== "object" || Array.isArray(body.evidence)))) {
+        return privateJson({ error: { code: "INVALID_INPUT", message: "An appeal finding reason, note and object evidence are required." } }, 400);
+      }
+      try {
+        const result = await recordMarketplaceListingAppealFinding(options.db, {
+          appealId,
+          staffPrincipalId: context.get("staffAuth").staffPrincipalId,
+          idempotencyKey: context.req.header("Idempotency-Key") ?? "",
+          reasonCode: body.reasonCode,
+          note: body.note,
+          evidence: body.evidence as Record<string, unknown> | undefined
+        });
+        return privateJson({ data: result }, result.replayed ? 200 : 201);
+      } catch (error) {
+        if (error instanceof MarketplaceAppealError) {
+          const status = error.code === "NOT_FOUND" ? 404
+            : error.code === "INVALID_INPUT" ? 400
+            : error.code === "FORBIDDEN" ? 403
+            : error.code === "CONFLICT" || error.code === "IDEMPOTENCY_CONFLICT" ? 409 : 422;
+          return privateJson({ error: { code: error.code, message: error.message } }, status);
+        }
+        throw error;
+      }
+    }
+  );
 
   appealRoutes.post(
     "/appeals/:appealId/decision",

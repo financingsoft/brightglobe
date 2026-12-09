@@ -27,6 +27,8 @@ export type StaffPermission =
   | "globe.play.distribution.revoke"
   | "globe.play.report.read"
   | "globe.play.report.review"
+  | "globe.play.appeal.read"
+  | "globe.play.appeal.decide"
   | "globe.play.listing.takedown";
 
 export interface StaffAuthorization {

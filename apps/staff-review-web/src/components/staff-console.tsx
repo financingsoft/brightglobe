@@ -126,6 +126,7 @@ export function StaffConsole() {
   const [totpCode, setTotpCode] = useState("");
   const [searchText, setSearchText] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [assignmentFilter, setAssignmentFilter] = useState("all");
   const idempotency = useRef(new Map<string, string>());
 
   const queueLabel = queueConfig[queue].label;
@@ -135,7 +136,9 @@ export function StaffConsole() {
     setQueueBusy(true);
     setError("");
     try {
-      const rows = await staffApi<QueueItem[]>(queueConfig[name].path);
+      const path = queueConfig[name].path;
+      const isReportQueue = name === "reports" || name === "copyright" || name === "takedowns";
+      const rows = await staffApi<QueueItem[]>(isReportQueue ? path + "&assignment=" + encodeURIComponent(assignmentFilter) : path);
       setItems(rows);
     } catch (caught) {
       setItems([]);
@@ -147,7 +150,7 @@ export function StaffConsole() {
     } finally {
       setQueueBusy(false);
     }
-  }, []);
+  }, [assignmentFilter]);
 
   const loadDetail = useCallback(async (item: QueueItem, name: QueueName) => {
     setSelected(item);
@@ -282,7 +285,7 @@ export function StaffConsole() {
         <aside className="sidebar" aria-label="Review queues">
           <div className="sidebar-label">Work queues</div>
           {(["listings", "appeals", "reports", "copyright", "takedowns"] as QueueName[]).map((name) => (
-            <button key={name} type="button" className={"nav-button" + (queue === name ? " active" : "")} onClick={() => { setQueue(name); setSelected(null); setDetail(null); setSearchText(""); setStatusFilter("all"); setNote(""); setTotpCode(""); setClaimReason("Claimed for review from the Staff Review Console."); setError(""); setNotice(""); }}>
+            <button key={name} type="button" className={"nav-button" + (queue === name ? " active" : "")} onClick={() => { setQueue(name); setSelected(null); setDetail(null); setSearchText(""); setStatusFilter("all"); setAssignmentFilter("all"); setNote(""); setTotpCode(""); setClaimReason("Claimed for review from the Staff Review Console."); setError(""); setNotice(""); }}>
               <span>{queueConfig[name].label}</span>
               {queue === name ? <span className="nav-count">{items.length}</span> : null}
             </button>
@@ -305,7 +308,15 @@ export function StaffConsole() {
               <div className="panel-head"><h2>Queue</h2><span className="pill">{filteredItems.length} / {items.length} loaded</span></div>
               <div className="queue-filters">
                 <input aria-label="Search loaded cases" placeholder="Search ID, app or reason" value={searchText} onChange={(event) => setSearchText(event.target.value)} />
-                <select aria-label="Filter by status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+                {queue === "reports" || queue === "copyright" || queue === "takedowns" ? (
+                <select aria-label="Filter by assignment" value={assignmentFilter} onChange={(event) => setAssignmentFilter(event.target.value)}>
+                  <option value="all">All assignments</option>
+                  <option value="mine">Assigned to me</option>
+                  <option value="assigned">Any assigned</option>
+                  <option value="unassigned">Unassigned</option>
+                </select>
+              ) : null}
+              <select aria-label="Filter by status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
                   <option value="all">All statuses</option>
                   {statusOptions.map((status) => <option key={status} value={status}>{status.replaceAll("_", " ")}</option>)}
                 </select>

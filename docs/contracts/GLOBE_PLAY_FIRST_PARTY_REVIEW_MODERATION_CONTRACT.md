@@ -270,7 +270,7 @@ Until then, Round 8 remains **IN_PROGRESS** or **BLOCKED**, not complete based o
 
 ### 14.2 Review states, editing, withdrawal and appeals
 
-The review aggregate uses the existing states: `pending`, `published`, `rejected`, `hidden`, and `removed`. Revision moderation uses `pending`, `approved`, and `rejected`.
+The review aggregate uses six explicit states: `pending`, `published`, `rejected`, `hidden`, `removed`, and `withdrawn`. `withdrawn` is a distinct author-initiated terminal state, not a staff enforcement outcome. Revision moderation uses `pending`, `approved`, and `rejected`.
 
 - First submission: `pending` review + `pending` immutable revision.
 - First approval: publish the approved revision and set the review to `published`.
@@ -279,7 +279,7 @@ The review aggregate uses the existing states: `pending`, `published`, `rejected
 - Hide: temporary removal from public surfaces while a report/policy case is investigated. Hidden reviews do not contribute to ratings.
 - Remove: final policy removal after review/enforcement decision; preserve private audit/history, do not expose the content publicly, and exclude it from ratings.
 - Restore: only through the enforcement workflow after a reasoned decision; restore the last approved revision, never a pending/rejected revision.
-- Author withdrawal: the author may withdraw their own review; it becomes non-public and is excluded from the aggregate. Withdrawal is not a staff moderation finding.
+- Author withdrawal: the author may withdraw their own review; atomically set the review state to `withdrawn`, clear its public projection eligibility, and subtract its currently eligible aggregate contribution exactly once. Withdrawal is not a staff moderation finding. A withdrawn review cannot be restored by staff; the author may submit a replacement only after the 30-day cooldown.
 - Reposting: one review per user/app remains enforced. After a final rejected first submission or voluntary withdrawal, a replacement may be submitted after a 30-day cooldown using the existing repost eligibility mechanism. A hidden/removed review cannot be bypassed by creating another review during investigation or appeal.
 
 A user may appeal a rejection, hide or removal once, within 30 calendar days of the decision notice. An appeal must be reviewed by a different Staff Principal from the original decision-maker. The appeal decision is final for that revision/case; materially new evidence may be submitted as a new report, not as an unlimited appeal loop. The appeal does not automatically republish content.
@@ -331,10 +331,10 @@ A normal first-submission/edit decision requires one assigned, conflict-free mod
 - Pending, rejected, hidden, removed, withdrawn, or otherwise non-public reviews never contribute.
 - An edit changes the aggregate from the prior published revision to the newly approved revision exactly once. Rejection of an edit leaves the prior contribution unchanged. Hide/remove subtracts the currently eligible contribution; restore adds it once.
 - Aggregate scope is global per app across locales and app versions. Review text remains in its authored language unless the author explicitly supplies a translation; do not silently machine-translate UGC.
-- Maintain `rating_count` and `rating_sum` transactionally; derive average as `rating_sum / rating_count`. Display one decimal place. Display average, count and 1–5 star distribution only when at least five eligible reviews exist; below that threshold show “Not enough ratings” and do not emit rating structured data.
+- Maintain `rating_count`, `rating_sum`, and five integer distribution buckets (`rating_1_count` through `rating_5_count`) transactionally; enforce non-negative buckets and `rating_count = rating_1_count + ... + rating_5_count`, with `rating_sum` constrained to the corresponding 1–5 weighted range. Derive average as `rating_sum / rating_count`; never scan review rows on public page requests to calculate aggregates. Display one decimal place. Display average, count and 1–5 star distribution only when at least five eligible reviews exist; below that threshold show “Not enough ratings” and do not emit rating structured data.
 - Public helpfulness totals remain omitted until their own bounded, privacy-safe projection update path exists. Never aggregate votes on public page requests.
 
-The aggregate mutation, review state/pointer mutation and sanitized versioned outbox event are one transaction. Use the existing `domain_outbox`, `projection_event_receipts`, `projection_aggregate_watermarks` and review projection events. No new queue, relay or cache subsystem is authorized.
+The aggregate count/sum/bucket mutation, review state/pointer mutation and sanitized versioned outbox event are one transaction. Approval of an edit must atomically subtract the previous eligible rating bucket and add the new approved rating bucket; hide/remove/withdraw subtract once; restore adds once. Use an idempotent event/aggregate-version guard so retries cannot double-apply a bucket change. Use the existing `domain_outbox`, `projection_event_receipts`, `projection_aggregate_watermarks` and review projection events. No new queue, relay or cache subsystem is authorized.
 
 ### 14.6 Privacy, retention and operational boundaries
 

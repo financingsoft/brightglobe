@@ -78,6 +78,7 @@ CREATE TABLE marketplace.app_listing_appeals (
   CONSTRAINT app_listing_appeals_idempotency_uidx UNIQUE (submission_id, idempotency_key)
 );
 CREATE INDEX app_listing_appeals_status_created_idx ON marketplace.app_listing_appeals(status, created_at DESC);
+CREATE INDEX app_listing_appeals_assignee_status_idx ON marketplace.app_listing_appeals(assigned_to_staff_principal_id, status, created_at DESC);
 CREATE INDEX app_listing_appeals_developer_created_idx ON marketplace.app_listing_appeals(developer_id, created_at DESC);
 
 CREATE OR REPLACE FUNCTION marketplace.guard_listing_submission_immutable()

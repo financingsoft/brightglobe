@@ -101,6 +101,8 @@ export function StaffConsole() {
   const [reasonCode, setReasonCode] = useState("policy.review");
   const [note, setNote] = useState("");
   const [totpCode, setTotpCode] = useState("");
+  const [searchText, setSearchText] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
   const idempotency = useRef(new Map<string, string>());
 
   const queueLabel = queueConfig[queue].label;
@@ -154,6 +156,18 @@ export function StaffConsole() {
   }, [session, queue, loadQueue]);
 
   const selectedEvents = useMemo(() => list(detail?.events), [detail]);
+  const statusOptions = useMemo(() => Array.from(new Set(items.map((item) => value(item.status, "unknown")))).sort(), [items]);
+  const filteredItems = useMemo(() => {
+    const query = searchText.trim().toLowerCase();
+    return items.filter((item) => {
+      const statusMatches = statusFilter === "all" || value(item.status, "unknown") === statusFilter;
+      const searchable = [
+        item.id, item.appId, item.appSlug, item.appType, item.reportType,
+        item.reasonCode, item.submissionId, item.developerId
+      ].map((part) => value(part, "")).join(" ").toLowerCase();
+      return statusMatches && (!query || searchable.includes(query));
+    });
+  }, [items, searchText, statusFilter]);
 
   function keyFor(action: string) {
     const key = queue + ":" + selectedId + ":" + action;
@@ -260,15 +274,22 @@ export function StaffConsole() {
             </div>
             <button className="btn secondary" type="button" disabled={queueBusy} onClick={() => void loadQueue(queue)}>{queueBusy ? "Refreshing…" : "Refresh queue"}</button>
           </div>
-          <div className="status-strip">Only assigned staff capabilities are available. A 403 means this staff account is not authorized for the selected queue or action.</div>
+          <div className="status-strip">Only assigned staff capabilities are available. Priority, risk and SLA policies are not configured yet; no review deadline is inferred. A 403 means this staff account is not authorized for the selected queue or action.</div>
           {error ? <div className="error" role="alert">{error}</div> : null}
           {notice ? <div className="notice" role="status">{notice}</div> : null}
           <div className="workspace">
             <section className="panel queue-panel" aria-label={queueLabel + " queue"}>
-              <div className="panel-head"><h2>Queue</h2><span className="pill">{items.length} cases</span></div>
-              {queueBusy ? <div className="empty">Loading queue…</div> : items.length === 0 ? <div className="empty">No cases are available, or this staff account does not have queue access.</div> : (
+              <div className="panel-head"><h2>Queue</h2><span className="pill">{filteredItems.length} / {items.length} loaded</span></div>
+              <div className="queue-filters">
+                <input aria-label="Search loaded cases" placeholder="Search ID, app or reason" value={searchText} onChange={(event) => setSearchText(event.target.value)} />
+                <select aria-label="Filter by status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+                  <option value="all">All statuses</option>
+                  {statusOptions.map((status) => <option key={status} value={status}>{status.replaceAll("_", " ")}</option>)}
+                </select>
+              </div>
+              {queueBusy ? <div className="empty">Loading queue…</div> : items.length === 0 ? <div className="empty">No cases are available, or this staff account does not have queue access.</div> : filteredItems.length === 0 ? <div className="empty">No loaded cases match these filters.</div> : (
                 <div className="queue-list">
-                  {items.map((item) => (
+                  {filteredItems.map((item) => (
                     <button type="button" key={item.id} className={"queue-item" + (selected?.id === item.id ? " selected" : "")} onClick={() => void loadDetail(item, queue)}>
                       <div className="queue-title">{titleFor(item, queue)}</div>
                       <div className="queue-meta">{value(item.status, "unknown status")} · {dateLabel(item.submittedAt ?? item.createdAt)}</div>

@@ -196,7 +196,7 @@ BEGIN
     END IF;
   ELSIF current_user = 'brightglobe_play_staff_review_app' THEN
     IF NEW.actor_type <> 'staff' OR NEW.actor_canonical_user_id IS NOT NULL
-       OR NEW.actor_staff_principal_id IS NULL OR NEW.event_type NOT IN ('finding','decided')
+       OR NEW.actor_staff_principal_id IS NULL OR NEW.event_type NOT IN ('assigned','finding','decided')
        OR NOT EXISTS (
          SELECT 1 FROM public.staff_principals sp
          WHERE sp.id = NEW.actor_staff_principal_id AND sp.status = 'active'

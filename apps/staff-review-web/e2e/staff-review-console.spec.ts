@@ -144,7 +144,7 @@ test("appeal and report queues are separate staff work surfaces", async ({ page 
   await page.goto("/");
   await page.getByRole("button", { name: "Appeals" }).click();
   await expect(page.getByRole("heading", { name: "Appeals" })).toBeVisible();
-  await page.getByRole("button", { name: /Appeal/ }).click();
+  await page.getByRole("button", { name: /Appeal ·/ }).click();
   await expect(page.getByText("Appeal statement")).toBeVisible();
 
   await page.getByRole("button", { name: "Reports & copyright" }).click();

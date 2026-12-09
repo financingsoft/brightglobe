@@ -1,0 +1,204 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { Pool } from "pg";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { eq } from "drizzle-orm";
+import type { Database } from "./db/client.js";
+import { schema } from "./db/schema.js";
+import {
+  appBookmarks, appListingRevisions, apps, developerFollows, developers, marketplaceSchema,
+  reviewRevisions, reviewVotes, reviews
+} from "./db/marketplace-schema.js";
+import { createUuidV7 } from "./identity/ids.js";
+import { createDeveloperOrganization } from "./services/marketplace-developers.js";
+import { createMarketplaceApp } from "./services/marketplace-apps.js";
+import {
+  editMarketplaceReview, MarketplaceReviewError, submitMarketplaceReview, voteOnMarketplaceReview
+} from "./marketplace-reviews.js";
+import {
+  bookmarkMarketplaceApp, followMarketplaceDeveloper, listMarketplaceUserLibrary,
+  removeMarketplaceAppBookmark, unfollowMarketplaceDeveloper
+} from "./marketplace-user-interactions.js";
+
+const connectionString = process.env.LOCAL_DATABASE_URL;
+
+test("Round 8 review and user-library writes preserve ownership, idempotency and revision boundaries", {
+  skip: !connectionString ? "LOCAL_DATABASE_URL is not configured; PostgreSQL integration test skipped." : false
+}, async () => {
+  const pool = new Pool({ connectionString });
+  const db = drizzle(pool, { schema: { ...schema, ...marketplaceSchema } }) as unknown as Database;
+  const now = new Date();
+  const ownerId = createUuidV7(now.getTime());
+  const voterId = createUuidV7(now.getTime());
+  const racingUserId = createUuidV7(now.getTime());
+
+  try {
+    await pool.query("SELECT 1 FROM marketplace.review_votes LIMIT 0");
+    await pool.query("SELECT 1 FROM marketplace.app_bookmarks LIMIT 0");
+    await pool.query("INSERT INTO public.canonical_users(id) VALUES ($1), ($2), ($3)", [ownerId, voterId, racingUserId]);
+
+    const organization = await createDeveloperOrganization(db, {
+      actorCanonicalUserId: ownerId,
+      slug: "round8-interactions-" + ownerId.slice(-8),
+      displayName: "Round 8 Interaction Publisher"
+    });
+    await db.update(developers).set({ status: "active", verificationStatus: "verified" })
+      .where(eq(developers.id, organization.id));
+
+    const app = await createMarketplaceApp(db, {
+      developerId: organization.id,
+      actorCanonicalUserId: ownerId,
+      slug: "round8-interactions-app-" + ownerId.slice(-8),
+      appType: "app",
+      platforms: ["android"],
+      localizations: [{
+        locale: "en",
+        name: "Round 8 Interaction App",
+        description: "PostgreSQL integration fixture for review and user-library invariants."
+      }],
+      now
+    });
+    const [listingRevision] = await db.select({ id: appListingRevisions.id }).from(appListingRevisions)
+      .where(eq(appListingRevisions.appId, app.id)).limit(1);
+    assert.ok(listingRevision, "app creation must produce a listing revision");
+    const reviewerId = createUuidV7(now.getTime());
+    const authUserId = "round8-reviewer-" + reviewerId;
+    await pool.query(
+      'INSERT INTO public."user" (id, name, email, email_verified, two_factor_enabled) VALUES ($1, $2, $3, true, true)',
+      [authUserId, "Round 8 Test Reviewer", authUserId + "@example.invalid"]
+    );
+    await pool.query(
+      "INSERT INTO public.staff_principals (id, auth_user_id, status, display_label) VALUES ($1, $2, 'active', 'Round 8 Test Reviewer')",
+      [reviewerId, authUserId]
+    );
+    const categoryId = createUuidV7(now.getTime());
+    await pool.query(
+      "INSERT INTO marketplace.categories (id, slug, status) VALUES ($1, $2, 'active')",
+      [categoryId, "round8-interactions-" + ownerId.slice(-8)]
+    );
+    await pool.query(
+      "INSERT INTO marketplace.app_listing_revision_categories (revision_id, category_id) VALUES ($1, $2)",
+      [listingRevision.id, categoryId]
+    );
+    await pool.query(
+      "INSERT INTO marketplace.app_listing_platform_targets (id, revision_id, platform) VALUES ($1, $2, 'android') ON CONFLICT DO NOTHING",
+      [createUuidV7(now.getTime()), listingRevision.id]
+    );
+    await pool.query(
+      "UPDATE marketplace.app_listing_revisions SET status = 'submitted' WHERE id = $1",
+      [listingRevision.id]
+    );
+    await pool.query(
+      "UPDATE marketplace.app_listing_revisions SET status = 'approved', reviewed_by_staff_principal_id = $2, reviewed_by_canonical_user_id = NULL, reviewed_at = $3 WHERE id = $1",
+      [listingRevision.id, reviewerId, now]
+    );
+    await pool.query(
+      "UPDATE marketplace.app_listing_revisions SET status = 'published', published_at = $2 WHERE id = $1",
+      [listingRevision.id, now]
+    );
+    await pool.query(
+      "UPDATE marketplace.apps SET status = 'published', slug_locked_at = $2, published_at = $2 WHERE id = $1",
+      [app.id, now]
+    );
+
+    const submitted = await submitMarketplaceReview(db, {
+      appId: app.id, canonicalUserId: ownerId, rating: 5, title: "Useful", body: "A first-hand experience report.", now
+    });
+    assert.equal(submitted.status, "pending");
+    const [createdReview] = await db.select().from(reviews).where(eq(reviews.id, submitted.reviewId)).limit(1);
+    assert.equal(createdReview?.publisherAffiliation, "employee");
+    assert.equal(createdReview?.pendingRevisionId, submitted.revisionId);
+
+    await assert.rejects(
+      () => submitMarketplaceReview(db, {
+        appId: app.id, canonicalUserId: ownerId, rating: 4, body: "Duplicate review.", now
+      }),
+      (error: unknown) => error instanceof MarketplaceReviewError && error.code === "CONFLICT"
+    );
+
+    await db.update(reviewRevisions).set({ moderationStatus: "approved" })
+      .where(eq(reviewRevisions.id, submitted.revisionId));
+    await db.update(reviews).set({
+      status: "published", publishedRevisionId: submitted.revisionId, pendingRevisionId: null, publishedAt: now
+    }).where(eq(reviews.id, submitted.reviewId));
+
+    const edited = await editMarketplaceReview(db, {
+      reviewId: submitted.reviewId, canonicalUserId: ownerId, rating: 4,
+      title: "Updated", body: "An updated first-hand experience report.", now: new Date(now.getTime() + 1000)
+    });
+    assert.equal(edited.status, "pending");
+    const [afterEdit] = await db.select().from(reviews).where(eq(reviews.id, submitted.reviewId)).limit(1);
+    assert.equal(afterEdit?.status, "published");
+    assert.equal(afterEdit?.publishedRevisionId, submitted.revisionId);
+    assert.equal(afterEdit?.pendingRevisionId, edited.revisionId);
+    const revisions = await db.select().from(reviewRevisions).where(eq(reviewRevisions.reviewId, submitted.reviewId));
+    assert.deepEqual(revisions.map((revision) => revision.revisionNumber).sort(), [1, 2]);
+
+    await assert.rejects(
+      () => editMarketplaceReview(db, {
+        reviewId: submitted.reviewId, canonicalUserId: voterId, rating: 3, body: "Not the owner.", now
+      }),
+      (error: unknown) => error instanceof MarketplaceReviewError && error.code === "NOT_FOUND"
+    );
+
+    await assert.rejects(
+      () => voteOnMarketplaceReview(db, {
+        reviewId: submitted.reviewId, canonicalUserId: ownerId, vote: "helpful", now
+      }),
+      (error: unknown) => error instanceof MarketplaceReviewError && error.code === "INVALID_STATE"
+    );
+    await voteOnMarketplaceReview(db, {
+      reviewId: submitted.reviewId, canonicalUserId: voterId, vote: "helpful", now
+    });
+    await voteOnMarketplaceReview(db, {
+      reviewId: submitted.reviewId, canonicalUserId: voterId, vote: "not_helpful", now: new Date(now.getTime() + 2000)
+    });
+    const voterRows = await db.select().from(reviewVotes).where(eq(reviewVotes.reviewId, submitted.reviewId));
+    assert.equal(voterRows.length, 1);
+    assert.equal(voterRows[0]?.vote, "not_helpful");
+
+    const race = await Promise.allSettled([
+      submitMarketplaceReview(db, { appId: app.id, canonicalUserId: racingUserId, rating: 5, body: "Concurrent A.", now }),
+      submitMarketplaceReview(db, { appId: app.id, canonicalUserId: racingUserId, rating: 4, body: "Concurrent B.", now })
+    ]);
+    assert.equal(race.filter((result) => result.status === "fulfilled").length, 1);
+    const rejected = race.find((result): result is PromiseRejectedResult => result.status === "rejected");
+    assert.ok(rejected?.reason instanceof MarketplaceReviewError);
+    assert.equal(rejected.reason.code, "CONFLICT");
+
+    const bookmarkOne = await bookmarkMarketplaceApp(db, { appId: app.id, canonicalUserId: ownerId, now });
+    const bookmarkReplay = await bookmarkMarketplaceApp(db, { appId: app.id, canonicalUserId: ownerId, now });
+    assert.equal(bookmarkOne.changed, true);
+    assert.equal(bookmarkReplay.changed, false);
+    const followOne = await followMarketplaceDeveloper(db, { developerId: organization.id, canonicalUserId: ownerId, now });
+    const followReplay = await followMarketplaceDeveloper(db, { developerId: organization.id, canonicalUserId: ownerId, now });
+    assert.equal(followOne.changed, true);
+    assert.equal(followReplay.changed, false);
+
+    const ownerLibrary = await listMarketplaceUserLibrary(db, { canonicalUserId: ownerId, limit: 10 });
+    assert.equal(ownerLibrary.bookmarks.length, 1);
+    assert.equal(ownerLibrary.bookmarks[0]?.appId, app.id);
+    assert.equal(ownerLibrary.follows.length, 1);
+    assert.equal(ownerLibrary.follows[0]?.developerId, organization.id);
+    const otherLibrary = await listMarketplaceUserLibrary(db, { canonicalUserId: voterId, limit: 10 });
+    assert.deepEqual(otherLibrary, { bookmarks: [], follows: [] });
+
+    const unbookmarked = await removeMarketplaceAppBookmark(db, { appId: app.id, canonicalUserId: ownerId });
+    const unbookmarkedReplay = await removeMarketplaceAppBookmark(db, { appId: app.id, canonicalUserId: ownerId });
+    assert.equal(unbookmarked.changed, true);
+    assert.equal(unbookmarkedReplay.changed, false);
+    const unfollowed = await unfollowMarketplaceDeveloper(db, { developerId: organization.id, canonicalUserId: ownerId });
+    const unfollowedReplay = await unfollowMarketplaceDeveloper(db, { developerId: organization.id, canonicalUserId: ownerId });
+    assert.equal(unfollowed.changed, true);
+    assert.equal(unfollowedReplay.changed, false);
+
+    const [bookmarkCount] = await db.select({ appId: appBookmarks.appId }).from(appBookmarks)
+      .where(eq(appBookmarks.appId, app.id)).limit(1);
+    const [followCount] = await db.select({ developerId: developerFollows.developerId }).from(developerFollows)
+      .where(eq(developerFollows.developerId, organization.id)).limit(1);
+    assert.equal(bookmarkCount, undefined);
+    assert.equal(followCount, undefined);
+  } finally {
+    await pool.end();
+  }
+});

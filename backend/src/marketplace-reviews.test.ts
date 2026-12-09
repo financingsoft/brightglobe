@@ -17,3 +17,13 @@ test("review APIs require UUIDv7 canonical identities", async () => {
   await assert.rejects(() => submitMarketplaceReview({} as Database, { appId: uuidV4, canonicalUserId: uuidV4, rating: 5, body: "Good" }),
     (error: unknown) => error instanceof MarketplaceReviewError && error.code === "INVALID_INPUT");
 });
+
+test("review vote rejects an invalid timestamp before database access", async () => {
+  const valid = "018f0000-0000-7000-8000-000000000001";
+  await assert.rejects(
+    () => voteOnMarketplaceReview({} as Database, {
+      reviewId: valid, canonicalUserId: valid, vote: "helpful", now: new Date(Number.NaN)
+    }),
+    (error: unknown) => error instanceof MarketplaceReviewError && error.code === "INVALID_INPUT"
+  );
+});

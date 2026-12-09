@@ -380,7 +380,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
         actorStaffId: staff.staffPrincipalId,
         subjectStaffId: null,
         action: "globe.play.evidence.read",
-        reason: "Read restricted appeal evidence metadata for an assigned appeal.",
+        reason: "Read restricted appeal evidence metadata for an authorized appeal review.",
         metadata: { appealId },
         createdAt: now
       });

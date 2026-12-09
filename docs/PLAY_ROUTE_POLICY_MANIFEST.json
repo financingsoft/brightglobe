@@ -1059,11 +1059,27 @@
       "cacheKey": [],
       "invalidationTags": [],
       "methods": [
-        "GET",
         "POST"
       ],
       "notes": "Private per-user vote state read plus one vote per canonical user/review, upserted atomically; only published reviews are votable and authors cannot vote on themselves.",
       "implementationStatus": "implemented-module"
+    },
+    {
+      "id": "my-review-vote-states-api",
+      "pattern": "/api/v1/play/me/review-votes",
+      "surface": "marketplace-private-api",
+      "access": "authenticated",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "methods": [
+        "GET"
+      ],
+      "notes": "One bounded read returns only the authenticated canonical user's vote state for up to 50 published review IDs; no voter identities or public vote counts are exposed.",
+      "implementationStatus": "implemented"
     },
     {
       "id": "my-reviews-api",

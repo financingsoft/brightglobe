@@ -112,3 +112,51 @@ test("publisher follow by slug rejects malformed slugs", async () => {
   const response = await app.request("/developers/by-slug/Bad%20Slug/follow", { method: "POST" });
   assert.equal(response.status, 400);
 });
+
+
+test("all user interaction routes fail closed when rate limiting is blocked or unavailable", async () => {
+  const requests = [
+    ["GET", "/me/library"],
+    ["GET", "/apps/018f0000-0000-7000-8000-000000000001/bookmark"],
+    ["POST", "/apps/018f0000-0000-7000-8000-000000000001/bookmark"],
+    ["DELETE", "/apps/018f0000-0000-7000-8000-000000000001/bookmark"],
+    ["POST", "/developers/018f0000-0000-7000-8000-000000000001/follow"],
+    ["DELETE", "/developers/018f0000-0000-7000-8000-000000000001/follow"],
+    ["GET", "/developers/by-slug/studio-example/follow"],
+    ["POST", "/developers/by-slug/studio-example/follow"],
+    ["DELETE", "/developers/by-slug/studio-example/follow"]
+  ] as const;
+
+  for (const [method, path] of requests) {
+    for (const rateLimit of [
+      async () => false,
+      async () => { throw new Error("rate limiter unavailable"); }
+    ]) {
+      let interactionCalls = 0;
+      const interaction = async () => {
+        interactionCalls += 1;
+        return {};
+      };
+      const app = createMarketplaceUserInteractionRoutes({
+        resolveIdentity: async () => ({ canonicalUserId: "018f0000-0000-7000-8000-000000000001" }),
+        interactions: {
+          bookmark: interaction,
+          bookmarkStatus: interaction,
+          unbookmark: interaction,
+          follow: interaction,
+          unfollow: interaction,
+          followBySlug: interaction,
+          followStatus: interaction,
+          unfollowBySlug: interaction,
+          library: interaction
+        },
+        rateLimit
+      });
+
+      const response = await app.request(path, { method });
+      assert.equal(response.status, rateLimit.toString().includes("async") ? 429 : 429);
+      assert.match(response.headers.get("cache-control") ?? "", /private, no-store/);
+      assert.equal(interactionCalls, 0);
+    }
+  }
+});

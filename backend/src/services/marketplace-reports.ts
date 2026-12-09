@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, inArray, isNotNull, ne } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull, isNull, ne } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import {
   appListingReportEvents,
@@ -505,7 +505,9 @@ export type MarketplaceListingReportQueue = "reports" | "copyright" | "takedowns
 export async function listMarketplaceListingReports(
   db: Database,
   limit = 50,
-  queue: MarketplaceListingReportQueue = "reports"
+  queue: MarketplaceListingReportQueue = "reports",
+  assignment: "all" | "mine" | "assigned" | "unassigned" = "all",
+  staffPrincipalId?: string
 ) {
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
     throw new MarketplaceReportError("INVALID_INPUT", "Limit must be an integer between 1 and 100.");
@@ -513,6 +515,17 @@ export async function listMarketplaceListingReports(
   if (!["reports", "copyright", "takedowns"].includes(queue)) {
     throw new MarketplaceReportError("INVALID_INPUT", "The report queue is invalid.");
   }
+  if (!["all", "mine", "assigned", "unassigned"].includes(assignment) ||
+      (assignment === "mine" && (typeof staffPrincipalId !== "string" || !isUuidV7(staffPrincipalId)))) {
+    throw new MarketplaceReportError("INVALID_INPUT", "The assignment filter is invalid.");
+  }
+  const assignmentCondition = assignment === "mine"
+    ? eq(appListingReports.assignedToStaffPrincipalId, staffPrincipalId!)
+    : assignment === "assigned"
+      ? isNotNull(appListingReports.assignedToStaffPrincipalId)
+      : assignment === "unassigned"
+        ? isNull(appListingReports.assignedToStaffPrincipalId)
+        : undefined;
   const queueCondition = queue === "takedowns"
     ? and(eq(appListingReports.status, "actioned"), isNotNull(appListingReports.takedownAt))
     : and(
@@ -527,7 +540,7 @@ export async function listMarketplaceListingReports(
     status: appListingReports.status, assignedToStaffPrincipalId: appListingReports.assignedToStaffPrincipalId,
     createdAt: appListingReports.createdAt, takedownAt: appListingReports.takedownAt
   }).from(appListingReports)
-    .where(queueCondition)
+    .where(and(queueCondition, assignmentCondition))
     .orderBy(desc(appListingReports.createdAt), desc(appListingReports.id)).limit(limit);
   return rows.map(({ assignedToStaffPrincipalId, ...report }) => ({
     ...report,

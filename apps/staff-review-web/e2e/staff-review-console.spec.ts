@@ -46,6 +46,7 @@ async function installStaffApi(page: Page) {
   let appealHasFinding = false;
   let reportAssigned = false;
   let activeReportQueue = "reports";
+  let activeAssignmentFilter = "all";
   await page.route(apiRoot + "/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -65,6 +66,8 @@ async function installStaffApi(page: Page) {
     }
 
     if (path === "/api/v1/staff/play/submissions?limit=100" || (path === "/api/v1/staff/play/submissions" && method === "GET")) {
+      activeAssignmentFilter = url.searchParams.get("assignment") ?? "all";
+      expect(["all", "mine", "assigned", "unassigned"]).toContain(activeAssignmentFilter);
       await json(route, { data: [{ id: listingId, appId: "app-001", appSlug: "example-app", status: "submitted", submittedAt: "2026-12-01T12:00:00.000Z", revisionCount: 1 }] });
       return;
     }
@@ -95,6 +98,8 @@ async function installStaffApi(page: Page) {
       return;
     }
     if (path === "/api/v1/staff/play/appeals?limit=100" || path === "/api/v1/staff/play/appeals") {
+      activeAssignmentFilter = url.searchParams.get("assignment") ?? "all";
+      expect(["all", "mine", "assigned", "unassigned"]).toContain(activeAssignmentFilter);
       await json(route, { data: [{ id: appealId, submissionId: listingId, status: "open", createdAt: "2026-12-02T12:00:00.000Z" }] });
       return;
     }
@@ -114,6 +119,8 @@ async function installStaffApi(page: Page) {
     }
     if ((path === "/api/v1/staff/play-reports/" || path === "/api/v1/staff/play-reports") && method === "GET") {
       activeReportQueue = url.searchParams.get("queue") ?? "reports";
+      activeAssignmentFilter = url.searchParams.get("assignment") ?? "all";
+      expect(["all", "mine", "assigned", "unassigned"]).toContain(activeAssignmentFilter);
       expect(["reports", "copyright", "takedowns"]).toContain(activeReportQueue);
       if (activeReportQueue === "takedowns") {
         await json(route, { data: [{ id: reportId, appId: "app-001", reportType: "copyright", reasonCode: "copyright.infringement", status: "actioned", takedownAt: "2026-12-04T12:00:00.000Z", createdAt: "2026-12-03T12:00:00.000Z" }] });
@@ -172,6 +179,8 @@ test.beforeEach(async ({ page }) => {
 test("listing queue supports detail, findings and action-bound TOTP approval", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Listing review" })).toBeVisible();
+  await page.getByLabel("Filter by assignment").selectOption("mine");
+  await page.getByLabel("Filter by assignment").selectOption("all");
   await page.getByLabel("Search loaded cases").fill("no-matching-app");
   await expect(page.getByText("No loaded cases match these filters.")).toBeVisible();
   await page.getByLabel("Search loaded cases").fill("example-app");
@@ -219,6 +228,8 @@ test("appeal and report queues are separate staff work surfaces", async ({ page 
 
   await page.getByRole("button", { name: "User reports" }).click();
   await expect(page.getByRole("heading", { name: "User reports" })).toBeVisible();
+  await page.getByLabel("Filter by assignment").selectOption("mine");
+  await expect(page.getByRole("button", { name: "privacy · privacy.concern" })).toBeVisible();
   await expect(page.getByRole("button", { name: "privacy · privacy.concern" })).toBeVisible();
 
   await page.getByRole("button", { name: "Takedown history" }).click();

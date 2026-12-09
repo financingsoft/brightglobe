@@ -12,7 +12,7 @@ import { claimListingReview, ListingReviewAssignmentError, recordListingReviewFi
 import { claimMarketplaceListingAppeal, decideMarketplaceListingAppeal, MarketplaceAppealError, recordMarketplaceListingAppealFinding } from "./services/marketplace-appeals.js";
 import {
   claimMarketplaceListingReport, dismissMarketplaceListingReport, executeMarketplaceListingTakedown,
-  getMarketplaceListingReportForStaff, listMarketplaceListingReports, MarketplaceReportError,
+  getMarketplaceListingReportForStaff, isMarketplaceListingReportAssignedToStaff, listMarketplaceListingReports, MarketplaceReportError,
   recordMarketplaceListingReportFinding
 } from "./services/marketplace-reports.js";
 
@@ -551,8 +551,11 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     try {
       const reportId = context.req.param("reportId");
       const staff = context.get("staffAuth");
-      const canReadCopyright = staff.permissions.has("globe.play.copyright.read");
-      const canReadEvidence = staff.permissions.has("globe.play.evidence.read");
+      const assignedToCurrentStaff = await isMarketplaceListingReportAssignedToStaff(
+        options.db, reportId, staff.staffPrincipalId
+      );
+      const canReadCopyright = assignedToCurrentStaff && staff.permissions.has("globe.play.copyright.read");
+      const canReadEvidence = assignedToCurrentStaff && staff.permissions.has("globe.play.evidence.read");
       const restrictedReads: Array<{ action: string; reason: string }> = [];
       if (canReadCopyright) restrictedReads.push({
         action: "globe.play.copyright.read",

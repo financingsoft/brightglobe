@@ -444,6 +444,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
         events,
         ...safeReport
       } = report;
+      void _reporterCanonicalUserId;
       return privateJson({
         data: {
           ...safeReport,
@@ -456,6 +457,8 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
           restoredAt: report.restoredAt?.toISOString() ?? null,
           events: events.map((event) => {
             const { actorCanonicalUserId: _actorCanonicalUserId, actorStaffPrincipalId: _actorStaffPrincipalId, evidence: eventEvidence, ...safeEvent } = event;
+            void _actorCanonicalUserId;
+            void _actorStaffPrincipalId;
             return {
               ...safeEvent,
               ...(canReadEvidence ? { evidence: eventEvidence } : {}),

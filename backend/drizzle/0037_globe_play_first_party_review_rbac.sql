@@ -28,9 +28,9 @@ INSERT INTO public.staff_roles (id, role_key, display_name, description) VALUES
 ON CONFLICT (role_key) DO NOTHING;
 --> statement-breakpoint
 INSERT INTO public.staff_permissions (id, permission_key, description) VALUES
-  ('b1000000-0000-7000-8000-000000000028', 'globe.play.review.read', 'Read assigned first-party review moderation queues and permitted review metadata.'),
-  ('b1000000-0000-7000-8000-000000000027', 'globe.play.review.moderate', 'Claim assigned first-party review work and approve or reject pending review revisions or publisher responses.'),
-  ('b1000000-0000-7000-8000-000000000028', 'globe.play.review.enforce', 'Execute published first-party review hide, remove or restore after independent preparation and action-bound TOTP step-up.'),
+  ('b1000000-0000-7000-8000-000000000024', 'globe.play.review.read', 'Read assigned first-party review moderation queues and permitted review metadata.'),
+  ('b1000000-0000-7000-8000-000000000025', 'globe.play.review.moderate', 'Claim assigned first-party review work and approve or reject pending review revisions or publisher responses.'),
+  ('b1000000-0000-7000-8000-000000000026', 'globe.play.review.enforce', 'Execute published first-party review hide, remove or restore after independent preparation and action-bound TOTP step-up.'),
   ('b1000000-0000-7000-8000-000000000027', 'globe.play.review.appeal.read', 'Read assigned first-party review appeal cases and permitted evidence.'),
   ('b1000000-0000-7000-8000-000000000028', 'globe.play.review.appeal.decide', 'Decide first-party review appeals independently from the original decision-maker; requires action-bound TOTP step-up.')
 ON CONFLICT (permission_key) DO NOTHING;

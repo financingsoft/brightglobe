@@ -6,6 +6,7 @@ export interface MarketplaceUserInteractionDependencies {
   resolveIdentity(request: Request): Promise<{ canonicalUserId: string } | null>;
   interactions: {
     bookmark(input: { appId: string; canonicalUserId: string }): Promise<unknown>;
+    bookmarkStatus(input: { appId: string; canonicalUserId: string }): Promise<unknown>;
     unbookmark(input: { appId: string; canonicalUserId: string }): Promise<unknown>;
     follow(input: { developerId: string; canonicalUserId: string }): Promise<unknown>;
     unfollow(input: { developerId: string; canonicalUserId: string }): Promise<unknown>;
@@ -57,6 +58,20 @@ export function createMarketplaceUserInteractionRoutes(dependencies: Marketplace
       return respond(context, { data: await dependencies.interactions.library({ canonicalUserId: user.canonicalUserId, limit }) });
     } catch {
       return respond(context, { error: { code: "INTERNAL_SERVER_ERROR", message: "The library could not be loaded." } }, 500);
+    }
+  });
+
+  routes.get("/apps/:appId/bookmark", async (context) => {
+    const user = await actor(context, dependencies);
+    if (!user) return respond(context, { error: { code: "UNAUTHORIZED", message: "A valid BrightGlobe session is required." } }, 401);
+    const appId = context.req.param("appId");
+    if (!uuidV7.safeParse(appId).success) return respond(context, { error: { code: "NOT_FOUND", message: "The published app was not found." } }, 404);
+    const rate = await limited(context, dependencies, user.canonicalUserId, "bookmark-read");
+    if (rate) return rate;
+    try { return respond(context, { data: await dependencies.interactions.bookmarkStatus({ appId, canonicalUserId: user.canonicalUserId }) }); }
+    catch (error) {
+      if (error instanceof MarketplaceInteractionError) return respond(context, { error: { code: error.code, message: error.message } }, error.code === "NOT_FOUND" ? 404 : 400);
+      return respond(context, { error: { code: "INTERNAL_SERVER_ERROR", message: "The bookmark status could not be loaded." } }, 500);
     }
   });
 

@@ -12,7 +12,7 @@ import { createUuidV7 } from "../identity/ids.js";
 import { createDeveloperOrganization } from "./marketplace-developers.js";
 import {
   claimMarketplaceListingReport, executeMarketplaceListingTakedown,
-  getMarketplaceListingReportForReporter, MarketplaceReportError,
+  getMarketplaceListingReportForReporter, isMarketplaceListingReportAssignedToStaff, MarketplaceReportError,
   recordMarketplaceListingReportFinding, submitMarketplaceListingReport
 } from "./marketplace-reports.js";
 
@@ -115,11 +115,14 @@ test("listing reports enforce copyright notice evidence, reporter privacy and fo
       (error: unknown) => error instanceof MarketplaceReportError && error.code === "NOT_FOUND"
     );
 
+    assert.equal(await isMarketplaceListingReportAssignedToStaff(db, opened.reportId, reviewerId), false);
     const claim = await claimMarketplaceListingReport(db, {
       reportId: opened.reportId, staffPrincipalId: reviewerId,
       idempotencyKey: "report-claim-idempotency-001"
     });
     assert.equal(claim.replayed, false);
+    assert.equal(await isMarketplaceListingReportAssignedToStaff(db, opened.reportId, reviewerId), true);
+    assert.equal(await isMarketplaceListingReportAssignedToStaff(db, opened.reportId, takedownApproverId), false);
     const claimReplay = await claimMarketplaceListingReport(db, {
       reportId: opened.reportId, staffPrincipalId: reviewerId,
       idempotencyKey: "report-claim-idempotency-001"

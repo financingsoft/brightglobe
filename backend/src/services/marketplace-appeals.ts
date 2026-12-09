@@ -211,6 +211,7 @@ export async function claimMarketplaceListingAppeal(
   return db.transaction(async (tx) => {
     const [appeal] = await tx.select({
       id: appListingAppeals.id,
+      submissionId: appListingAppeals.submissionId,
       status: appListingAppeals.status,
       assignedToStaffPrincipalId: appListingAppeals.assignedToStaffPrincipalId
     }).from(appListingAppeals).where(eq(appListingAppeals.id, input.appealId)).limit(1).for("update");
@@ -231,6 +232,14 @@ export async function claimMarketplaceListingAppeal(
         throw new MarketplaceAppealError("IDEMPOTENCY_CONFLICT", "This idempotency key was already used for another appeal action.");
       }
       return { appealId: appeal.id, assignedToStaffPrincipalId: input.staffPrincipalId, replayed: true };
+    }
+    const [originalReviewerConflict] = await tx.select({ id: appListingReviewEvents.id }).from(appListingReviewEvents).where(and(
+      eq(appListingReviewEvents.submissionId, appeal.submissionId),
+      eq(appListingReviewEvents.actorStaffPrincipalId, input.staffPrincipalId),
+      inArray(appListingReviewEvents.eventType, ["finding", "approved", "rejected"])
+    )).limit(1);
+    if (originalReviewerConflict) {
+      throw new MarketplaceAppealError("FOUR_EYES_REQUIRED", "The original listing finding authors and decision-maker cannot review this appeal.");
     }
     if (appeal.status !== "open") throw new MarketplaceAppealError("INVALID_STATE", "Only an open appeal can be claimed.");
     if (appeal.assignedToStaffPrincipalId) {

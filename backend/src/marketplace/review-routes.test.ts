@@ -70,7 +70,7 @@ test("my review history is private, identity-scoped and bounded", async () => {
   assert.equal(unauthenticated.status, 401);
 });
 
-const reviewRouteCases = [
+const reviewRouteCases: Array<{ name: string; path: string; method: "GET" | "POST" | "PATCH"; body?: Record<string, string | number> }> = [
   { name: "history", path: "/me/reviews", method: "GET" },
   { name: "submit", path: "/apps/" + appId + "/reviews", method: "POST", body: { rating: 5, body: "Useful" } },
   { name: "edit", path: "/reviews/" + reviewId, method: "PATCH", body: { rating: 5, body: "Updated" } },

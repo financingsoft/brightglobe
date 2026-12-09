@@ -6,7 +6,8 @@ import { createRequireStaffPermission, createRequireStaffPermissionWithStepUp, t
 import type { Database } from "./db/client.js";
 import { appListingAppealEvents, appListingAppeals, appListingReviewEvents, appListingSubmissions, apps } from "./db/marketplace-schema.js";
 import { createStaffStepUpRoutes } from "./routes/staff-step-up.js";
-import { isUuidV7 } from "./identity/ids.js";
+import { staffAuditEvents } from "./db/schema.js";
+import { createUuidV7, isUuidV7 } from "./identity/ids.js";
 import { claimListingReview, ListingReviewAssignmentError, recordListingReviewFinding, ListingReviewFindingError, requestListingChanges, ListingReviewChangesRequestedError, decideListingReview, ListingReviewDecisionError } from "./marketplace-listing-review-service.js";
 import { decideMarketplaceListingAppeal, MarketplaceAppealError } from "./services/marketplace-appeals.js";
 import {
@@ -413,15 +414,54 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
   reportRoutes.get("/:reportId", async (context) => {
     try {
       const report = await getMarketplaceListingReportForStaff(options.db, context.req.param("reportId"));
+      const staff = context.get("staffAuth");
+      const canReadCopyright = staff.permissions.has("globe.play.copyright.read");
+      const canReadEvidence = staff.permissions.has("globe.play.evidence.read");
+      const restrictedReads: Array<{ action: string; reason: string }> = [];
+      if (canReadCopyright) restrictedReads.push({
+        action: "globe.play.copyright.read",
+        reason: "Read restricted copyright claimant notice fields for an assigned report."
+      });
+      if (canReadEvidence) restrictedReads.push({
+        action: "globe.play.evidence.read",
+        reason: "Read restricted report evidence metadata for an assigned report."
+      });
+      if (restrictedReads.length > 0) {
+        const now = new Date();
+        await options.db.insert(staffAuditEvents).values(restrictedReads.map((read, index) => ({
+          id: createUuidV7(now.getTime() + index),
+          actorStaffId: staff.staffPrincipalId,
+          action: read.action,
+          reason: read.reason,
+          metadata: { reportId: report.id, appId: report.appId },
+          createdAt: now
+        })));
+      }
+      const {
+        reporterCanonicalUserId: _reporterCanonicalUserId,
+        evidence,
+        copyrightNotice,
+        events,
+        ...safeReport
+      } = report;
       return privateJson({
         data: {
-          ...report,
+          ...safeReport,
+          ...(canReadEvidence ? { evidence } : {}),
+          ...(canReadCopyright ? { copyrightNotice } : {}),
           createdAt: report.createdAt.toISOString(),
           updatedAt: report.updatedAt.toISOString(),
           resolvedAt: report.resolvedAt?.toISOString() ?? null,
           takedownAt: report.takedownAt?.toISOString() ?? null,
           restoredAt: report.restoredAt?.toISOString() ?? null,
-          events: report.events.map((event) => ({ ...event, createdAt: event.createdAt.toISOString() }))
+          events: events.map((event) => {
+            const { actorCanonicalUserId: _actorCanonicalUserId, actorStaffPrincipalId: _actorStaffPrincipalId, evidence: eventEvidence, ...safeEvent } = event;
+            return {
+              ...safeEvent,
+              ...(canReadEvidence ? { evidence: eventEvidence } : {}),
+              createdAt: event.createdAt.toISOString()
+            };
+          })
         }
       });
     } catch (error) {

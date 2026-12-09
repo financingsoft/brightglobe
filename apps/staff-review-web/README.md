@@ -10,6 +10,7 @@ A dedicated privileged operations web application for Globe Play listing review,
 - The Worker enforces server-side RBAC, session validation, origin allowlisting, rate limits, private no-store responses and action-bound single-use TOTP.
 - No direct Neon access, database credentials, staff-role provisioning, or deployment from this app.
 - The browser never decides whether an action is authorized; missing permissions are returned by the API as 403.
+- V1 queue search/status filters operate only on the API's current bounded response (up to 100 rows); cursor pagination, priority/risk filters and configured SLA/escalation remain open acceptance work.
 
 ## Local development
 

@@ -6,8 +6,8 @@ const user = { canonicalUserId: "018f0000-0000-7000-8000-000000000001" };
 function createApp(options: { authenticated?: boolean; rateAllowed?: boolean; identityThrows?: boolean; rateThrows?: boolean } = {}) {
   const calls: string[] = [];
   const app = createMarketplaceReviewRoutes({
-    resolveIdentity: async () => options.authenticated === false ? null : user,
-    rateLimit: async () => options.rateAllowed !== false,
+    resolveIdentity: async () => { if (options.identityThrows) throw new Error("identity unavailable"); return options.authenticated === false ? null : user; },
+    rateLimit: async () => { if (options.rateThrows) throw new Error("limiter unavailable"); return options.rateAllowed !== false; },
     reviews: {
       submit: async (input) => { calls.push("submit:" + input.canonicalUserId); return { reviewId: "018f0000-0000-7000-8000-000000000002", status: "pending" }; },
       edit: async (input) => { calls.push("edit:" + input.canonicalUserId); return { status: "pending" }; },

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createStaffReviewApp, projectStaffReportDetail } from "./marketplace-staff-review-app.js";
+import { createStaffReviewApp, projectListingAssignmentHistory, projectStaffReportDetail } from "./marketplace-staff-review-app.js";
 import type { Database } from "./db/client.js";
 import type { BetterAuthInstance } from "./auth.js";
 
@@ -83,4 +83,24 @@ test("staff review API fails closed when edge rate limiting is unavailable", asy
   });
   assert.equal(response.status, 429);
   assert.equal(response.headers.get("Cache-Control"), "private, no-store, max-age=0");
+});
+
+
+test("listing assignment history projection omits staff identities, notes, evidence and idempotency data", () => {
+  const assignedAt = new Date("2026-12-09T10:00:00.000Z");
+  const history = projectListingAssignmentHistory([
+    { status: "completed", assignedAt, completedAt: new Date("2026-12-09T11:00:00.000Z"), reason: "Claimed for independent review." }
+  ], [
+    { eventType: "assigned", reasonCode: "reviewer_claimed", createdAt: assignedAt }
+  ]);
+  assert.deepEqual(history.assignments[0], {
+    status: "completed", assignedAt: "2026-12-09T10:00:00.000Z",
+    completedAt: "2026-12-09T11:00:00.000Z", reason: "Claimed for independent review."
+  });
+  assert.deepEqual(history.events[0], {
+    eventType: "assigned", reasonCode: "reviewer_claimed", createdAt: "2026-12-09T10:00:00.000Z"
+  });
+  assert.equal(JSON.stringify(history).includes("staffPrincipalId"), false);
+  assert.equal(JSON.stringify(history).includes("evidence"), false);
+  assert.equal(JSON.stringify(history).includes("idempotencyKey"), false);
 });

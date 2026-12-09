@@ -99,7 +99,10 @@
     "website": "Website",
     "share": "Share app",
     "shareCopied": "Link copied",
-    "shareUnavailable": "Sharing is unavailable in this browser."
+    "shareUnavailable": "Sharing is unavailable in this browser.",
+    "saveApp": "Save app",
+    "saving": "Saving…",
+    "saved": "Saved"
   },
   "appReviews": {
     "breadcrumbs": "Breadcrumbs",
@@ -117,5 +120,47 @@
     "share": "Share app",
     "shareCopied": "Link copied",
     "shareUnavailable": "Sharing is unavailable in this browser."
+  },
+  "account": {
+    "library": "My library",
+    "myReviews": "My reviews",
+    "signOut": "Sign out",
+    "signIn": "Sign in",
+    "privatePrompt": "Sign in with your existing BrightGlobe account to view your private information."
+  },
+  "library": {
+    "checking": "Checking your BrightGlobe session…",
+    "savedApps": "Saved apps",
+    "refresh": "Refresh",
+    "loading": "Loading your library…",
+    "noSavedApps": "You have not saved any apps yet.",
+    "remove": "Remove",
+    "followedPublishers": "Followed publishers",
+    "noFollows": "You are not following any publishers yet."
+  },
+  "login": {
+    "email": "Email",
+    "password": "Password",
+    "notConfigured": "Sign-in is not configured for this site yet.",
+    "failed": "Sign-in failed.",
+    "working": "Signing in…",
+    "submit": "Sign in"
+  },
+  "myReviews": {
+    "checking": "Checking your BrightGlobe session…",
+    "loading": "Loading your reviews…",
+    "empty": "You have not submitted any reviews yet.",
+    "reviewForApp": "Your app review",
+    "appReference": "App reference",
+    "publishedVersion": "Published version",
+    "pendingVersion": "Pending revision",
+    "noRevision": "No review text is currently available.",
+    "updatedAt": "Last updated",
+    "status": {
+      "pending": "Pending review",
+      "published": "Published",
+      "rejected": "Rejected",
+      "other": "Not currently public"
+    }
   }
 }

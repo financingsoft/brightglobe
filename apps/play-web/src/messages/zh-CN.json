@@ -106,7 +106,9 @@
     "writeReview": "撰写评价",
     "followPublisher": "关注开发者",
     "following": "正在关注…",
-    "followed": "已关注"
+    "followed": "已关注",
+    "unfollowPublisher": "取消关注开发者",
+    "unfollowing": "正在取消关注…"
   },
   "appReviews": {
     "breadcrumbs": "面包屑导航",

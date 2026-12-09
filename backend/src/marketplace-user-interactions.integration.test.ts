@@ -16,7 +16,7 @@ import {
   editMarketplaceReview, listMarketplaceUserReviews, MarketplaceReviewError, submitMarketplaceReview, voteOnMarketplaceReview
 } from "./marketplace-reviews.js";
 import {
-  bookmarkMarketplaceApp, followMarketplaceDeveloper, followMarketplaceDeveloperBySlug, listMarketplaceUserLibrary,
+  bookmarkMarketplaceApp, followMarketplaceDeveloper, followMarketplaceDeveloperBySlug, getMarketplaceDeveloperFollowStatusBySlug, listMarketplaceUserLibrary,
   removeMarketplaceAppBookmark, unfollowMarketplaceDeveloper, unfollowMarketplaceDeveloperBySlug
 } from "./marketplace-user-interactions.js";
 
@@ -174,6 +174,9 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
     const followReplay = await followMarketplaceDeveloperBySlug(db, { developerSlug: "round8-interactions-" + ownerId.slice(-8), canonicalUserId: ownerId, now });
     assert.equal(followOne.changed, true);
     assert.equal(followReplay.changed, false);
+    assert.deepEqual(await getMarketplaceDeveloperFollowStatusBySlug(db, {
+      developerSlug: "round8-interactions-" + ownerId.slice(-8), canonicalUserId: ownerId
+    }), { following: true });
 
     const ownerReviews = await listMarketplaceUserReviews(db, { canonicalUserId: ownerId, limit: 10 });
     assert.equal(ownerReviews.length, 1);
@@ -199,6 +202,9 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
     const unfollowedReplay = await unfollowMarketplaceDeveloperBySlug(db, { developerSlug: "round8-interactions-" + ownerId.slice(-8), canonicalUserId: ownerId });
     assert.equal(unfollowed.changed, true);
     assert.equal(unfollowedReplay.changed, false);
+    assert.deepEqual(await getMarketplaceDeveloperFollowStatusBySlug(db, {
+      developerSlug: "round8-interactions-" + ownerId.slice(-8), canonicalUserId: ownerId
+    }), { following: false });
 
     const [bookmarkCount] = await db.select({ appId: appBookmarks.appId }).from(appBookmarks)
       .where(eq(appBookmarks.appId, app.id)).limit(1);

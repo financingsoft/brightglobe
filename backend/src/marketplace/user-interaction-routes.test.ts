@@ -7,7 +7,7 @@ test("user interaction routes require server-resolved canonical identity", async
     resolveIdentity: async () => null,
     interactions: {
       bookmark: async () => ({}), unbookmark: async () => ({}), follow: async () => ({}),
-      unfollow: async () => ({}), followBySlug: async () => ({}), unfollowBySlug: async () => ({}), library: async () => ({})
+      unfollow: async () => ({}), followBySlug: async () => ({}), followStatus: async () => ({ following: false }), unfollowBySlug: async () => ({}), library: async () => ({})
     },
     rateLimit: async () => true
   });
@@ -22,7 +22,7 @@ test("library route passes only authenticated user and bounded limit to service"
     resolveIdentity: async () => ({ canonicalUserId: "018f0000-0000-7000-8000-000000000001" }),
     interactions: {
       bookmark: async () => ({}), unbookmark: async () => ({}), follow: async () => ({}),
-      unfollow: async () => ({}), followBySlug: async () => ({}), unfollowBySlug: async () => ({}),
+      unfollow: async () => ({}), followBySlug: async () => ({}), followStatus: async () => ({ following: false }), unfollowBySlug: async () => ({}),
       library: async (input) => { received = input; return { bookmarks: [], follows: [] }; }
     },
     rateLimit: async () => true
@@ -37,7 +37,7 @@ test("library route rejects unbounded pagination", async () => {
     resolveIdentity: async () => ({ canonicalUserId: "018f0000-0000-7000-8000-000000000001" }),
     interactions: {
       bookmark: async () => ({}), unbookmark: async () => ({}), follow: async () => ({}),
-      unfollow: async () => ({}), followBySlug: async () => ({}), unfollowBySlug: async () => ({}), library: async () => ({})
+      unfollow: async () => ({}), followBySlug: async () => ({}), followStatus: async () => ({ following: false }), unfollowBySlug: async () => ({}), library: async () => ({})
     },
     rateLimit: async () => true
   });
@@ -53,6 +53,7 @@ test("publisher follow by public slug is authenticated and server-identity scope
       bookmark: async () => ({}), unbookmark: async () => ({}), follow: async () => ({}),
       unfollow: async () => ({}), library: async () => ({}),
       followBySlug: async (input) => { received = input; return { following: true, changed: true }; },
+      followStatus: async (input) => { received = input; return { following: true }; },
       unfollowBySlug: async () => ({ following: false, changed: true })
     },
     rateLimit: async () => true
@@ -62,12 +63,30 @@ test("publisher follow by public slug is authenticated and server-identity scope
   assert.deepEqual(received, { developerSlug: "studio-example", canonicalUserId: "018f0000-0000-7000-8000-000000000001" });
 });
 
+test("publisher follow status is authenticated, canonical-user scoped and private", async () => {
+  let received: unknown;
+  const app = createMarketplaceUserInteractionRoutes({
+    resolveIdentity: async () => ({ canonicalUserId: "018f0000-0000-7000-8000-000000000001" }),
+    interactions: {
+      bookmark: async () => ({}), unbookmark: async () => ({}), follow: async () => ({}),
+      unfollow: async () => ({}), followBySlug: async () => ({}),
+      followStatus: async (input) => { received = input; return { following: true }; },
+      unfollowBySlug: async () => ({}), library: async () => ({})
+    },
+    rateLimit: async () => true
+  });
+  const response = await app.request("/developers/by-slug/studio-example/follow");
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("cache-control") ?? "", /private, no-store/);
+  assert.deepEqual(received, { developerSlug: "studio-example", canonicalUserId: "018f0000-0000-7000-8000-000000000001" });
+});
+
 test("publisher follow by slug rejects malformed slugs", async () => {
   const app = createMarketplaceUserInteractionRoutes({
     resolveIdentity: async () => ({ canonicalUserId: "018f0000-0000-7000-8000-000000000001" }),
     interactions: {
       bookmark: async () => ({}), unbookmark: async () => ({}), follow: async () => ({}),
-      unfollow: async () => ({}), followBySlug: async () => ({}), unfollowBySlug: async () => ({}), library: async () => ({})
+      unfollow: async () => ({}), followBySlug: async () => ({}), followStatus: async () => ({ following: false }), unfollowBySlug: async () => ({}), library: async () => ({})
     },
     rateLimit: async () => true
   });

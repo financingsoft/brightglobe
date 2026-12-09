@@ -66,6 +66,8 @@ async function installStaffApi(page: Page) {
     }
 
     if (path === "/api/v1/staff/play/submissions?limit=100" || (path === "/api/v1/staff/play/submissions" && method === "GET")) {
+      activeAssignmentFilter = url.searchParams.get("assignment") ?? "all";
+      expect(["all", "mine", "assigned", "unassigned"]).toContain(activeAssignmentFilter);
       await json(route, { data: [{ id: listingId, appId: "app-001", appSlug: "example-app", status: "submitted", submittedAt: "2026-12-01T12:00:00.000Z", revisionCount: 1 }] });
       return;
     }
@@ -96,6 +98,8 @@ async function installStaffApi(page: Page) {
       return;
     }
     if (path === "/api/v1/staff/play/appeals?limit=100" || path === "/api/v1/staff/play/appeals") {
+      activeAssignmentFilter = url.searchParams.get("assignment") ?? "all";
+      expect(["all", "mine", "assigned", "unassigned"]).toContain(activeAssignmentFilter);
       await json(route, { data: [{ id: appealId, submissionId: listingId, status: "open", createdAt: "2026-12-02T12:00:00.000Z" }] });
       return;
     }
@@ -175,6 +179,8 @@ test.beforeEach(async ({ page }) => {
 test("listing queue supports detail, findings and action-bound TOTP approval", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Listing review" })).toBeVisible();
+  await page.getByLabel("Filter by assignment").selectOption("mine");
+  await page.getByLabel("Filter by assignment").selectOption("all");
   await page.getByLabel("Search loaded cases").fill("no-matching-app");
   await expect(page.getByText("No loaded cases match these filters.")).toBeVisible();
   await page.getByLabel("Search loaded cases").fill("example-app");

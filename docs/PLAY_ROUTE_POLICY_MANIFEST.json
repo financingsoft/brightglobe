@@ -899,7 +899,7 @@
       "locale": "none",
       "cacheKey": [],
       "invalidationTags": [],
-      "notes": "Independent listing appeal queue and detail; decision requires globe.play.appeal.decide and action-bound TOTP.",
+      "notes": "Independent listing appeal queue, atomic claim, reviewer findings and final decision. The assigned appeal reviewer must differ from the original listing review authors; final approver must differ from both the original reviewers and assigned appeal reviewer, with action-bound TOTP.",
       "implementationStatus": "implemented-shell"
     },
     {

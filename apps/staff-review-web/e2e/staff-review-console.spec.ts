@@ -126,6 +126,10 @@ test.beforeEach(async ({ page }) => {
 test("listing queue supports detail, findings and action-bound TOTP approval", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Listing review" })).toBeVisible();
+  await page.getByLabel("Search loaded cases").fill("no-matching-app");
+  await expect(page.getByText("No loaded cases match these filters.")).toBeVisible();
+  await page.getByLabel("Search loaded cases").fill("example-app");
+  await page.getByLabel("Filter by status").selectOption("submitted");
   await page.getByRole("button", { name: /example-app/ }).click();
   await expect(page.getByText("Immutable submitted snapshot")).toBeVisible();
   await expect(page.locator("pre.json")).toContainText("Example App");

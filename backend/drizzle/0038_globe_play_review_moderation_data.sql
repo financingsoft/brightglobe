@@ -278,3 +278,52 @@ $$;
 CREATE TRIGGER review_appeals_intake_guard
 BEFORE INSERT ON marketplace.review_appeals
 FOR EACH ROW EXECUTE FUNCTION marketplace.guard_review_appeal_intake();
+
+--> statement-breakpoint
+CREATE OR REPLACE FUNCTION marketplace.guard_review_moderation_event_actor()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.staff_principals sp
+    WHERE sp.id = NEW.actor_staff_principal_id AND sp.status = 'active'
+  ) THEN
+    RAISE EXCEPTION 'review moderation events require an active Staff Principal'
+      USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+--> statement-breakpoint
+CREATE TRIGGER review_moderation_events_actor_guard
+BEFORE INSERT ON marketplace.review_moderation_events
+FOR EACH ROW EXECUTE FUNCTION marketplace.guard_review_moderation_event_actor();
+--> statement-breakpoint
+CREATE OR REPLACE FUNCTION marketplace.guard_review_appeal_event_actor()
+RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  v_appellant_id uuid;
+BEGIN
+  SELECT appellant_canonical_user_id INTO v_appellant_id
+  FROM marketplace.review_appeals WHERE id = NEW.appeal_id;
+  IF NEW.actor_type = 'user' THEN
+    IF NEW.actor_canonical_user_id IS DISTINCT FROM v_appellant_id
+       OR NEW.event_type NOT IN ('opened','withdrawn') THEN
+      RAISE EXCEPTION 'review appeal user events are restricted to the appellant'
+        USING ERRCODE = '42501';
+    END IF;
+  ELSIF NEW.actor_type = 'staff' THEN
+    IF NOT EXISTS (
+      SELECT 1 FROM public.staff_principals sp
+      WHERE sp.id = NEW.actor_staff_principal_id AND sp.status = 'active'
+    ) THEN
+      RAISE EXCEPTION 'review appeal staff events require an active Staff Principal'
+        USING ERRCODE = '42501';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+--> statement-breakpoint
+CREATE TRIGGER review_appeal_events_actor_guard
+BEFORE INSERT ON marketplace.review_appeal_events
+FOR EACH ROW EXECUTE FUNCTION marketplace.guard_review_appeal_event_actor();

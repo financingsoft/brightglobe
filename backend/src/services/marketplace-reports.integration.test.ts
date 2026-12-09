@@ -18,7 +18,7 @@ import {
 
 const connectionString = process.env.LOCAL_DATABASE_URL;
 
-test("listing reports enforce copyright notice evidence, reporter privacy, four-eyes takedown and restoration", {
+test("listing reports enforce copyright notice evidence, reporter privacy and four-eyes takedown", {
   skip: !connectionString ? "LOCAL_DATABASE_URL is not configured; PostgreSQL integration test skipped." : false
 }, async () => {
   const pool = new PgPool({ connectionString });

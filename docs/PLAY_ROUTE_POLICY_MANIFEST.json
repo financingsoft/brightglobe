@@ -731,7 +731,7 @@
       "locale": "none",
       "cacheKey": [],
       "invalidationTags": [],
-      "notes": "Staff-only appeal details and append-only history; reviewer/staff actor IDs are omitted. Claim/finding requires globe.play.appeal.decide; final decision additionally requires action-bound TOTP and an independent second staff approver.",
+      "notes": "Staff-only appeal details and append-only history; reviewer/staff actor IDs are omitted. Appeal evidence and event evidence require globe.play.evidence.read and every restricted read is audited. Claim/finding requires globe.play.appeal.decide; final decision additionally requires action-bound TOTP and an independent second staff approver.",
       "implementationStatus": "implemented"
     },
     {

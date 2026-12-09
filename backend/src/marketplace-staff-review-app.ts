@@ -536,9 +536,17 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
   reportRoutes.get("/", async (context) => {
     const rawLimit = context.req.query("limit");
     const limit = rawLimit === undefined ? 50 : Number(rawLimit);
+    const rawQueue = context.req.query("queue") ?? "reports";
+    if (rawQueue !== "reports" && rawQueue !== "copyright" && rawQueue !== "takedowns") {
+      return privateJson({ error: { code: "INVALID_INPUT", message: "The report queue is invalid." } }, 400);
+    }
     try {
-      const reports = await listMarketplaceListingReports(options.db, limit);
-      return privateJson({ data: reports.map((report) => ({ ...report, createdAt: report.createdAt.toISOString() })) });
+      const reports = await listMarketplaceListingReports(options.db, limit, rawQueue);
+      return privateJson({ data: reports.map((report) => ({
+        ...report,
+        createdAt: report.createdAt.toISOString(),
+        takedownAt: report.takedownAt?.toISOString() ?? null
+      })) });
     } catch (error) {
       if (error instanceof MarketplaceReportError) {
         return privateJson({ error: { code: error.code, message: error.message } }, 400);

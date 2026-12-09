@@ -44,6 +44,7 @@ async function installSession(page: Page) {
 async function installStaffApi(page: Page) {
   let appealAssigned = false;
   let appealHasFinding = false;
+  let reportAssigned = false;
   await page.route(apiRoot + "/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -114,8 +115,21 @@ async function installStaffApi(page: Page) {
       await json(route, { data: [{ id: reportId, reportType: "copyright", reasonCode: "copyright.infringement", status: "open", createdAt: "2026-12-03T12:00:00.000Z" }] });
       return;
     }
+    if (path === "/api/v1/staff/play-reports/" + reportId + "/claim" && method === "POST") {
+      reportAssigned = true;
+      await json(route, { data: { reportId, assignedToStaffPrincipalId: "staff-reviewer", replayed: false } }, 201);
+      return;
+    }
     if (path === "/api/v1/staff/play-reports/" + reportId) {
-      await json(route, { data: { id: reportId, reportType: "copyright", status: "open", details: "A rights holder reported an infringing listing.", events: [] } });
+      await json(route, { data: {
+        id: reportId, reportType: "copyright", status: "in_review",
+        details: "A rights holder reported an infringing listing.",
+        ...(reportAssigned ? {
+          copyrightNotice: { claimantName: "Rights Holder", claimantEmail: "rights@example.invalid" },
+          evidence: { objectVersionId: "private-object-version" }
+        } : {}),
+        events: []
+      } });
       return;
     }
     if ((path === "/api/v1/staff/step-up/" || path === "/api/v1/staff/step-up") && method === "POST") {
@@ -176,4 +190,8 @@ test("appeal and report queues are separate staff work surfaces", async ({ page 
   await expect(page.getByText("Copyright notice")).toBeVisible();
   await expect(page.getByText("Claimant contact fields and copyright declarations are restricted.")).toBeVisible();
   await expect(page.getByText("Evidence metadata is restricted.")).toBeVisible();
+  await page.getByRole("button", { name: "Claim report" }).click();
+  await expect(page.getByRole("status")).toContainText("Action recorded successfully");
+  await expect(page.getByText(/rights@example\.invalid/)).toBeVisible();
+  await expect(page.getByText(/private-object-version/)).toBeVisible();
 });

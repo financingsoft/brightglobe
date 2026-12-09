@@ -48,7 +48,9 @@ function createApp(options: {
       getApp: async () => ({ id: developerId }),
       createApp: async () => ({ id: developerId }),
       updateAppDraft: async () => ({ id: developerId }),
-      submitApp: async () => ({ id: developerId, status: "submitted" })
+      submitApp: async () => ({ id: developerId, status: "submitted" }),
+      submitAppeal: async () => ({ appealId: developerId, status: "open", replayed: false }),
+      getAppeal: async () => ({ id: developerId, status: "open" })
     },
     rateLimit: async () => true
   };

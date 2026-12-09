@@ -58,6 +58,13 @@ test("staff RBAC resolves only active, current server-side grants and protects a
     assert.equal(grantsByRole.get("globe_play_listing_approver")?.has("globe.play.release.approve"), false);
     assert.equal(grantsByRole.get("globe_play_listing_approver")?.has("globe.play.distribution.revoke"), false);
     assert.equal(grantsByRole.get("globe_play_release_approver")?.has("globe.play.distribution.revoke"), true);
+    assert.equal(grantsByRole.get("globe_play_appeal_approver")?.has("globe.play.appeal.read"), true);
+    assert.equal(grantsByRole.get("globe_play_appeal_approver")?.has("globe.play.appeal.decide"), true);
+    assert.equal(grantsByRole.get("globe_play_appeal_approver")?.has("globe.play.listing.approve"), false);
+    assert.equal(grantsByRole.get("globe_play_appeal_approver")?.has("globe.play.listing.review"), false);
+    assert.equal(grantsByRole.get("globe_play_appeal_approver")?.has("globe.play.report.review"), false);
+    assert.equal(grantsByRole.get("globe_play_listing_approver")?.has("globe.play.appeal.decide"), false);
+    assert.equal(grantsByRole.get("globe_play_trust_safety_reviewer")?.has("globe.play.listing.takedown"), false);
 
     // Keep this fixture compatible with the reward-engine CI user table and the
     // full Better Auth schema by writing only its stable identity columns.

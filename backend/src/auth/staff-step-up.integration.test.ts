@@ -85,6 +85,35 @@ test("staff step-up grants are hashed, session/action-bound, expiring and single
       operation: "globe.play.listing.approve",
       token: marketplaceApprovalGrant.token
     }, now), false);
+    const listingTakedownGrant = await issueStaffStepUpGrant(db, {
+      ...binding,
+      operation: "globe.play.listing.takedown"
+    }, now);
+    assert.equal(await consumeStaffStepUpGrant(db, {
+      ...binding,
+      operation: "globe.play.listing.takedown",
+      token: listingTakedownGrant.token
+    }, now), true);
+    assert.equal(await consumeStaffStepUpGrant(db, {
+      ...binding,
+      operation: "globe.play.distribution.revoke",
+      token: listingTakedownGrant.token
+    }, now), false);
+
+    const appealDecisionGrant = await issueStaffStepUpGrant(db, {
+      ...binding,
+      operation: "globe.play.appeal.decide"
+    }, now);
+    assert.equal(await consumeStaffStepUpGrant(db, {
+      ...binding,
+      operation: "globe.play.appeal.decide",
+      token: appealDecisionGrant.token
+    }, now), true);
+    assert.equal(await consumeStaffStepUpGrant(db, {
+      ...binding,
+      operation: "globe.play.listing.approve",
+      token: appealDecisionGrant.token
+    }, now), false);
   } finally {
     await client.query("ROLLBACK").catch(() => undefined);
     client.release();

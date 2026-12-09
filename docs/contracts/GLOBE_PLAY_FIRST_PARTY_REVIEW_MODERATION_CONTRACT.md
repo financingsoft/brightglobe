@@ -252,3 +252,100 @@ Round 8 may be marked **CLOSED** only when:
 7. comments and download history/update subscriptions are either implemented under approved contracts or explicitly deferred from V1 by Product.
 
 Until then, Round 8 remains **IN_PROGRESS** or **BLOCKED**, not complete based on a green CI subset or the presence of write APIs.
+
+
+## 14. Delegated Product & Governance Decision Record — Round 8
+
+**Decision status:** Decided by the project owner through explicit delegation to the product/technical decision agent on 2026-12-10. This section resolves the product and implementation-policy questions in §12 for Round 8. It does not authorize shared Neon/ Staging migrations, staff account grants, Worker deployment, Production operations or legal-policy exceptions.
+
+### 14.1 V1 product scope
+
+1. V1 includes first-party app reviews with a required 1–5 integer rating and required plain-text body (1–5,000 characters); title is optional (maximum 160 characters).
+2. One canonical user may have one active review per app, not per app version. A review describes the user's overall app experience; the user may edit it to reflect a new version or experience. Edits create immutable revisions.
+3. A pending first submission is not public. For an already published review, the last approved revision remains public while a new revision is pending.
+4. V1 includes helpful/not-helpful voting, one mutable vote per canonical user/review. Authors cannot vote on their own review. Public helpfulness totals remain omitted until a separately bounded aggregate/projection path is implemented.
+5. V1 includes review reporting, private user review history and a single publisher response per published review.
+6. Arbitrary user-to-user comments, threaded discussions and public comment feeds are explicitly deferred from V1. They are not a Round 8 blocker.
+7. Publisher response is V1: one response per published review, authored only by an active member of that app's developer organization with an approved response-capable role. It is separately labeled, cannot change the review/rating/votes, is versioned on edit, and is public only after staff moderation approval. No response is allowed on pending, hidden or removed reviews.
+
+### 14.2 Review states, editing, withdrawal and appeals
+
+The review aggregate uses six explicit states: `pending`, `published`, `rejected`, `hidden`, `removed`, and `withdrawn`. `withdrawn` is a distinct author-initiated terminal state, not a staff enforcement outcome. Revision moderation uses `pending`, `approved`, and `rejected`.
+
+- First submission: `pending` review + `pending` immutable revision.
+- First approval: publish the approved revision and set the review to `published`.
+- First rejection: set the revision and review to `rejected`; do not expose its content.
+- Published edit: keep the old published pointer while the new revision is pending. Approve switches the pointer; reject only rejects the pending revision and preserves the old public revision.
+- Hide: temporary removal from public surfaces while a report/policy case is investigated. Hidden reviews do not contribute to ratings.
+- Remove: final policy removal after review/enforcement decision; preserve private audit/history, do not expose the content publicly, and exclude it from ratings.
+- Restore: only through the enforcement workflow after a reasoned decision; restore the last approved revision, never a pending/rejected revision.
+- Author withdrawal: the author may withdraw their own review; atomically set the review state to `withdrawn`, clear its public projection eligibility, and subtract its currently eligible aggregate contribution exactly once. Withdrawal is not a staff moderation finding. A withdrawn review cannot be restored by staff; the author may submit a replacement only after the 30-day cooldown.
+- Reposting: one review per user/app remains enforced. After a final rejected first submission or voluntary withdrawal, a replacement may be submitted after a 30-day cooldown using the existing repost eligibility mechanism. A hidden/removed review cannot be bypassed by creating another review during investigation or appeal.
+
+A user may appeal a rejection, hide or removal once, within 30 calendar days of the decision notice. An appeal must be reviewed by a different Staff Principal from the original decision-maker. The appeal decision is final for that revision/case; materially new evidence may be submitted as a new report, not as an unlimited appeal loop. The appeal does not automatically republish content.
+
+### 14.3 Reason-code taxonomy
+
+Use a stable internal reason-code allowlist; never accept arbitrary staff-provided strings as the canonical decision code:
+
+- `spam_or_advertising`
+- `off_topic_or_not_firsthand`
+- `abusive_or_hateful`
+- `threat_or_violence`
+- `personal_or_sensitive_data`
+- `impersonation_or_fraud`
+- `illegal_or_dangerous_content`
+- `sexual_or_exploitative_content`
+- `copyright_or_ip`
+- `undisclosed_publisher_affiliation`
+- `coordinated_rating_manipulation`
+- `other_policy_violation`
+
+Decision outcomes are `approve`, `reject`, `hide`, `remove`, `restore`, `dismiss_report`, and `uphold_appeal` / `grant_appeal` as appropriate to the state machine. Every reject/hide/remove decision requires a reason code and a user-safe explanation. Internal notes and evidence are never returned to the author or publisher. A low star rating, criticism, negative sentiment, grammar, or disagreement with the publisher is not by itself a valid reason to reject or suppress a review.
+
+### 14.4 Staff authorization and separation of duties
+
+Reuse the existing Staff Principal, Better Auth staff session, RBAC, assignment, audit and action-bound TOTP foundation. Do not create a second staff identity or use `review_revisions.reviewed_by_canonical_user_id` for a Staff Principal.
+
+Add the following permission definitions as additive catalog entries; grants remain definition-only until the existing dual-control access-governance process provisions real staff:
+
+| Permission | Purpose | Step-up |
+|---|---|---|
+| `globe.play.review.read` | Read assigned review queue/detail and permitted metadata | No |
+| `globe.play.review.moderate` | Claim assigned work; approve/reject a pending revision; moderate a publisher response | No |
+| `globe.play.review.enforce` | Hide/remove/restore an already published review | Action-bound TOTP; two distinct Staff Principals |
+| `globe.play.review.appeal.read` | Read an assigned review appeal | No |
+| `globe.play.review.appeal.decide` | Decide an appeal independently of the original decision-maker | Action-bound TOTP |
+
+Role definitions:
+- `globe_play_review_moderator`: review.read + review.moderate.
+- `globe_play_review_enforcement_approver`: review.read + review.enforce.
+- `globe_play_review_appeal_approver`: review.read + review.appeal.read + review.appeal.decide.
+
+A normal first-submission/edit decision requires one assigned, conflict-free moderator. Hide/remove/restore of already-published content requires a distinct preparer and final approver, with action-bound TOTP on the final action. An appeal decision requires a different Staff Principal from the original decision-maker. A publisher-affiliated Staff Principal is ineligible for the affected app's review cases. The author, active app publisher members, original reporter where conflict exists, and any principal with a material conflict are excluded from assignment/decision. Every read of restricted evidence is audited. No real staff grants are made by this contract.
+
+### 14.5 Publisher affiliation and rating aggregation
+
+- `publisher_affiliation='none'` is eligible for the numeric rating aggregate when the review is published and has a valid published revision.
+- `employee`, `contractor`, and `other` affiliated reviews may be shown only with a clear publisher-affiliated disclosure and are excluded from the numeric aggregate and rating distribution.
+- Pending, rejected, hidden, removed, withdrawn, or otherwise non-public reviews never contribute.
+- An edit changes the aggregate from the prior published revision to the newly approved revision exactly once. Rejection of an edit leaves the prior contribution unchanged. Hide/remove subtracts the currently eligible contribution; restore adds it once.
+- Aggregate scope is global per app across locales and app versions. Review text remains in its authored language unless the author explicitly supplies a translation; do not silently machine-translate UGC.
+- Maintain `rating_count`, `rating_sum`, and five integer distribution buckets (`rating_1_count` through `rating_5_count`) transactionally; enforce non-negative buckets and `rating_count = rating_1_count + ... + rating_5_count`, with `rating_sum` constrained to the corresponding 1–5 weighted range. Derive average as `rating_sum / rating_count`; never scan review rows on public page requests to calculate aggregates. Display one decimal place. Display average, count and 1–5 star distribution only when at least five eligible reviews exist; below that threshold show “Not enough ratings” and do not emit rating structured data.
+- Public helpfulness totals remain omitted until their own bounded, privacy-safe projection update path exists. Never aggregate votes on public page requests.
+
+The aggregate count/sum/bucket mutation, review state/pointer mutation and sanitized versioned outbox event are one transaction. Approval of an edit must atomically subtract the previous eligible rating bucket and add the new approved rating bucket; hide/remove/withdraw subtract once; restore adds once. Use an idempotent event/aggregate-version guard so retries cannot double-apply a bucket change. Use the existing `domain_outbox`, `projection_event_receipts`, `projection_aggregate_watermarks` and review projection events. No new queue, relay or cache subsystem is authorized.
+
+### 14.6 Privacy, retention and operational boundaries
+
+- Public projections may include only approved review/response text, rating, public review ID, app reference, disclosed affiliation label, aggregate summary and public timestamps. Never include canonical user IDs, email, private experience context, reporter identity, staff identity, internal notes, pending revisions or evidence.
+- User review history, vote state, reports, appeals and staff queue/detail are private/no-store.
+- Follow the existing Globe privacy, export, deletion and legal-hold contracts. This decision does not invent a new retention period or waive a legal hold. If the existing privacy contract does not cover review/appeal evidence, that narrow retention schedule must be resolved before production activation.
+- Projection relay, purge credentials, retry/DLQ alerts and Staging acceptance use the existing projection/platform contracts. CI does not prove runtime cache invalidation or Neon cost.
+- No new database migration is applied to shared Neon or Staging, no staff grants are provisioned, and no Worker is deployed by this decision record.
+
+### 14.7 Implementation sequence and closure
+
+Implement in this order: (1) permission catalog and review-specific staff assignment/event model reusing the Round 7 Staff Principal foundations; (2) staff moderation queue and transactional review state transitions; (3) appeal and two-person enforcement; (4) publisher response and moderation; (5) transactional aggregate maintenance and sanitized projection/outbox; (6) public review projection and cache invalidation; (7) abuse, privacy, SEO, localization and E2E verification.
+
+This decision resolves the product-policy blockers in §12 for the choices above. Remaining operational/legal gates (actual staff provisioning, retention schedule where absent, relay credentials, Staging evidence and Production authorization) remain separate and cannot be marked complete by a contract decision or green CI alone. Round 8 remains IN_PROGRESS until its implementation and acceptance evidence pass.

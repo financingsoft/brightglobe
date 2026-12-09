@@ -128,6 +128,7 @@ export async function voteOnMarketplaceReview(db: Database, input: {
     throw new MarketplaceReviewError("INVALID_INPUT", "A valid review, user and vote are required.");
   }
   const now = input.now ?? new Date();
+  if (Number.isNaN(now.getTime())) throw new MarketplaceReviewError("INVALID_INPUT", "A valid timestamp is required.");
   return db.transaction(async (tx) => {
     const [review] = await tx.select({ id: reviews.id, canonicalUserId: reviews.canonicalUserId, status: reviews.status })
       .from(reviews).where(eq(reviews.id, input.reviewId)).limit(1);

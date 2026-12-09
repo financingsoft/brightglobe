@@ -623,6 +623,20 @@
       "implementationStatus": "implemented-module"
     },
     {
+      "id": "staff-review-assignment-history-api",
+      "pattern": "/api/v1/staff/play/submissions/{submissionId}/assignment-history",
+      "surface": "staff-review-api",
+      "access": "privileged",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "notes": "Read-only, bounded listing assignment history. Reuses globe.play.listing.read; returns assignment state, timestamps and reason codes without staff principal IDs, internal review notes, evidence payloads or idempotency keys.",
+      "implementationStatus": "implemented-module"
+    },
+    {
       "id": "staff-review-step-up-api",
       "pattern": "/api/v1/staff/step-up/",
       "surface": "admin-console",

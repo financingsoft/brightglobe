@@ -38,6 +38,25 @@ function privateJson(data: unknown, status = 200) {
   });
 }
 
+export function projectListingAssignmentHistory(
+  assignments: Array<{ status: string; assignedAt: Date; completedAt: Date | null; reason: string }>,
+  events: Array<{ eventType: string; reasonCode: string | null; createdAt: Date }>
+) {
+  return {
+    assignments: assignments.map((assignment) => ({
+      status: assignment.status,
+      assignedAt: assignment.assignedAt.toISOString(),
+      completedAt: assignment.completedAt?.toISOString() ?? null,
+      reason: assignment.reason
+    })),
+    events: events.map((event) => ({
+      eventType: event.eventType,
+      reasonCode: event.reasonCode,
+      createdAt: event.createdAt.toISOString()
+    }))
+  };
+}
+
 /** Dedicated privileged review surface. Never mount this app on the developer Worker. */
 export function projectStaffReportDetail(report: object, permissions: ReadonlySet<string>): Record<string, unknown> {
   const source = report as Record<string, unknown>;
@@ -212,6 +231,36 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
         events: events.map((event) => ({ ...event, createdAt: event.createdAt.toISOString() }))
       }
     });
+  });
+
+  listingRoutes.get("/submissions/:submissionId/assignment-history", async (context) => {
+    const submissionId = context.req.param("submissionId");
+    if (!isUuidV7(submissionId)) {
+      return privateJson({ error: { code: "NOT_FOUND", message: "The listing submission was not found." } }, 404);
+    }
+    const [submission] = await options.db.select({ id: appListingSubmissions.id })
+      .from(appListingSubmissions).where(eq(appListingSubmissions.id, submissionId)).limit(1);
+    if (!submission) {
+      return privateJson({ error: { code: "NOT_FOUND", message: "The listing submission was not found." } }, 404);
+    }
+    const [assignments, events] = await Promise.all([
+      options.db.select({
+        status: appListingReviewAssignments.status,
+        assignedAt: appListingReviewAssignments.assignedAt,
+        completedAt: appListingReviewAssignments.completedAt,
+        reason: appListingReviewAssignments.reason
+      }).from(appListingReviewAssignments)
+        .where(eq(appListingReviewAssignments.submissionId, submissionId))
+        .orderBy(desc(appListingReviewAssignments.assignedAt)).limit(100),
+      options.db.select({
+        eventType: appListingReviewEvents.eventType,
+        reasonCode: appListingReviewEvents.reasonCode,
+        createdAt: appListingReviewEvents.createdAt
+      }).from(appListingReviewEvents)
+        .where(and(eq(appListingReviewEvents.submissionId, submissionId), eq(appListingReviewEvents.eventType, "assigned")))
+        .orderBy(desc(appListingReviewEvents.createdAt)).limit(100)
+    ]);
+    return privateJson({ data: projectListingAssignmentHistory(assignments, events) });
   });
 
   listingRoutes.post(

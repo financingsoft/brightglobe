@@ -1,4 +1,6 @@
-const apiBase = (process.env.NEXT_PUBLIC_STAFF_REVIEW_API_URL ?? "https://api.globeapps.com/staging/play-staff").replace(/\/$/, "");
+const configuredApiBase = process.env.NEXT_PUBLIC_STAFF_REVIEW_API_URL;
+if (!configuredApiBase) throw new Error("NEXT_PUBLIC_STAFF_REVIEW_API_URL is required.");
+const apiBase = configuredApiBase.replace(/\/$/, "");
 
 export class StaffApiError extends Error {
   constructor(

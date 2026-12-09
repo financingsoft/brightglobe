@@ -1059,9 +1059,10 @@
       "cacheKey": [],
       "invalidationTags": [],
       "methods": [
+        "GET",
         "POST"
       ],
-      "notes": "One vote per canonical user/review, upserted atomically; only published reviews are votable and authors cannot vote on themselves.",
+      "notes": "Private per-user vote state read plus one vote per canonical user/review, upserted atomically; only published reviews are votable and authors cannot vote on themselves.",
       "implementationStatus": "implemented-module"
     },
     {

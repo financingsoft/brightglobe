@@ -120,6 +120,41 @@ export async function editMarketplaceReview(db: Database, input: {
   });
 }
 
+
+export async function listMarketplaceUserReviews(db: Database, input: {
+  canonicalUserId: string; limit?: number;
+}) {
+  if (!isUuidV7(input.canonicalUserId)) {
+    throw new MarketplaceReviewError("INVALID_INPUT", "A valid canonical UUIDv7 identity is required.");
+  }
+  const limit = input.limit ?? 20;
+  if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
+    throw new MarketplaceReviewError("INVALID_INPUT", "Review history limit must be an integer between 1 and 50.");
+  }
+  const owned = await db.select({
+    id: reviews.id, appId: reviews.appId, status: reviews.status,
+    publisherAffiliation: reviews.publisherAffiliation,
+    publishedRevisionId: reviews.publishedRevisionId, pendingRevisionId: reviews.pendingRevisionId,
+    createdAt: reviews.createdAt, updatedAt: reviews.updatedAt, publishedAt: reviews.publishedAt
+  }).from(reviews).where(eq(reviews.canonicalUserId, input.canonicalUserId))
+    .orderBy(desc(reviews.updatedAt), desc(reviews.id)).limit(limit);
+  const revisionIds = [...new Set(owned.flatMap((review) =>
+    [review.publishedRevisionId, review.pendingRevisionId].filter((id): id is string => id !== null)
+  ))];
+  const revisions = revisionIds.length === 0 ? [] : await db.select({
+    id: reviewRevisions.id, reviewId: reviewRevisions.reviewId,
+    revisionNumber: reviewRevisions.revisionNumber, rating: reviewRevisions.rating,
+    title: reviewRevisions.title, body: reviewRevisions.body,
+    moderationStatus: reviewRevisions.moderationStatus, createdAt: reviewRevisions.createdAt
+  }).from(reviewRevisions).where(inArray(reviewRevisions.id, revisionIds));
+  const byId = new Map(revisions.map((revision) => [revision.id, revision]));
+  return owned.map((review) => ({
+    ...review,
+    publishedRevision: review.publishedRevisionId ? byId.get(review.publishedRevisionId) ?? null : null,
+    pendingRevision: review.pendingRevisionId ? byId.get(review.pendingRevisionId) ?? null : null
+  }));
+}
+
 export async function voteOnMarketplaceReview(db: Database, input: {
   reviewId: string; canonicalUserId: string; vote: "helpful" | "not_helpful"; now?: Date;
 }) {

@@ -578,7 +578,8 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
       }
       const report = await getMarketplaceListingReportForStaff(options.db, reportId, {
         includeEvidence: canReadEvidence,
-        includeCopyrightNotice: canReadCopyright
+        includeCopyrightNotice: canReadCopyright,
+        staffPrincipalId: staff.staffPrincipalId
       });
       const projected = projectStaffReportDetail(report, staff.permissions);
       return privateJson({

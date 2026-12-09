@@ -120,6 +120,10 @@ async function installStaffApi(page: Page) {
       await json(route, { data: { reportId, assignedToStaffPrincipalId: "staff-reviewer", replayed: false } }, 201);
       return;
     }
+    if (path === "/api/v1/staff/play-reports/" + reportId + "/takedown" && method === "POST") {
+      await json(route, { data: { reportId, status: "takedown", replayed: false } }, 201);
+      return;
+    }
     if (path === "/api/v1/staff/play-reports/" + reportId) {
       await json(route, { data: {
         id: reportId, reportType: "copyright", status: "in_review",
@@ -134,7 +138,7 @@ async function installStaffApi(page: Page) {
     }
     if ((path === "/api/v1/staff/step-up/" || path === "/api/v1/staff/step-up") && method === "POST") {
       const body = request.postDataJSON() as { operation?: string; code?: string };
-      expect(body.operation).toBe("globe.play.listing.approve");
+      expect(["globe.play.listing.approve", "globe.play.listing.takedown"]).toContain(body.operation);
       expect(body.code).toBe("123456");
       await json(route, { operation: body.operation, token: "mock-single-use-step-up", expiresAt: "2027-01-03T12:05:00.000Z", singleUse: true }, 201);
       return;
@@ -194,4 +198,8 @@ test("appeal and report queues are separate staff work surfaces", async ({ page 
   await expect(page.getByRole("status")).toContainText("Action recorded successfully");
   await expect(page.getByText(/rights@example\.invalid/)).toBeVisible();
   await expect(page.getByText(/private-object-version/)).toBeVisible();
+  await page.getByLabel("Finding / decision note").last().fill("The assigned reviewer substantiated the rights complaint.");
+  await page.getByLabel("Authenticator code (required for takedown)").fill("123456");
+  await page.getByRole("button", { name: "Execute listing takedown" }).click();
+  await expect(page.getByRole("status")).toContainText("Action recorded successfully");
 });

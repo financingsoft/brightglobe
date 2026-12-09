@@ -418,6 +418,14 @@ export async function decideMarketplaceListingAppeal(
     }
     if (appeal.status !== "open") throw new MarketplaceAppealError("INVALID_STATE", "Only an open appeal can receive a decision.");
     if (!appeal.assignedToStaffPrincipalId) throw new MarketplaceAppealError("INVALID_STATE", "The appeal must be claimed and reviewed before a decision.");
+    const [assignedReviewerConflict] = await tx.select({ id: appListingReviewEvents.id }).from(appListingReviewEvents).where(and(
+      eq(appListingReviewEvents.submissionId, appeal.submissionId),
+      eq(appListingReviewEvents.actorStaffPrincipalId, appeal.assignedToStaffPrincipalId),
+      inArray(appListingReviewEvents.eventType, ["finding", "approved", "rejected"])
+    )).limit(1);
+    if (assignedReviewerConflict) {
+      throw new MarketplaceAppealError("FOUR_EYES_REQUIRED", "The assigned appeal reviewer must be independent of the original listing review.");
+    }
     if (appeal.assignedToStaffPrincipalId === input.staffPrincipalId) {
       throw new MarketplaceAppealError("FOUR_EYES_REQUIRED", "The appeal decision-maker must differ from the assigned appeal reviewer.");
     }

@@ -869,6 +869,27 @@ export const appListingSubmissionRevisions = marketplace.table("app_listing_subm
   check("app_listing_submission_revisions_checksum_check", sql.raw("metadata_checksum ~ '^[a-f0-9]{64}$'"))
 ]);
 
+
+export const appBookmarks = marketplace.table("app_bookmarks", {
+  appId: uuid("app_id").notNull().references(() => apps.id, { onDelete: "restrict" }),
+  canonicalUserId: uuid("canonical_user_id").notNull().references(() => canonicalUsers.id, { onDelete: "restrict" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
+}, (t) => [
+  primaryKey({ columns: [t.appId, t.canonicalUserId], name: "app_bookmarks_pk" }),
+  index("app_bookmarks_user_created_idx").on(t.canonicalUserId, t.createdAt),
+  index("app_bookmarks_app_created_idx").on(t.appId, t.createdAt)
+]);
+
+export const developerFollows = marketplace.table("developer_follows", {
+  developerId: uuid("developer_id").notNull().references(() => developers.id, { onDelete: "restrict" }),
+  canonicalUserId: uuid("canonical_user_id").notNull().references(() => canonicalUsers.id, { onDelete: "restrict" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
+}, (t) => [
+  primaryKey({ columns: [t.developerId, t.canonicalUserId], name: "developer_follows_pk" }),
+  index("developer_follows_user_created_idx").on(t.canonicalUserId, t.createdAt),
+  index("developer_follows_developer_created_idx").on(t.developerId, t.createdAt)
+]);
+
 export const marketplaceSchema = {
   developers,
   developerMemberships,
@@ -901,6 +922,8 @@ export const marketplaceSchema = {
   distributionSources,
   reviews,
   reviewRevisions,
+  appBookmarks,
+  developerFollows,
   reviewVotes,
   appRatingAggregates,
   moderationCases,

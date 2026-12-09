@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createMarketplaceUserInteractionRoutes } from "./user-interaction-routes.js";
+
+test("user interaction routes require server-resolved canonical identity", async () => {
+  const app = createMarketplaceUserInteractionRoutes({
+    resolveIdentity: async () => null,
+    interactions: {
+      bookmark: async () => ({}), unbookmark: async () => ({}), follow: async () => ({}),
+      unfollow: async () => ({}), library: async () => ({})
+    },
+    rateLimit: async () => true
+  });
+  const response = await app.request("/me/library");
+  assert.equal(response.status, 401);
+  assert.match(response.headers.get("cache-control") ?? "", /private, no-store/);
+});
+
+test("library route passes only authenticated user and bounded limit to service", async () => {
+  let received: unknown;
+  const app = createMarketplaceUserInteractionRoutes({
+    resolveIdentity: async () => ({ canonicalUserId: "018f0000-0000-7000-8000-000000000001" }),
+    interactions: {
+      bookmark: async () => ({}), unbookmark: async () => ({}), follow: async () => ({}),
+      unfollow: async () => ({}),
+      library: async (input) => { received = input; return { bookmarks: [], follows: [] }; }
+    },
+    rateLimit: async () => true
+  });
+  const response = await app.request("/me/library?limit=15");
+  assert.equal(response.status, 200);
+  assert.deepEqual(received, { canonicalUserId: "018f0000-0000-7000-8000-000000000001", limit: 15 });
+});
+
+test("library route rejects unbounded pagination", async () => {
+  const app = createMarketplaceUserInteractionRoutes({
+    resolveIdentity: async () => ({ canonicalUserId: "018f0000-0000-7000-8000-000000000001" }),
+    interactions: {
+      bookmark: async () => ({}), unbookmark: async () => ({}), follow: async () => ({}),
+      unfollow: async () => ({}), library: async () => ({})
+    },
+    rateLimit: async () => true
+  });
+  const response = await app.request("/me/library?limit=5000");
+  assert.equal(response.status, 400);
+});

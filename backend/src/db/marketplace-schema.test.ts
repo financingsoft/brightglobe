@@ -35,6 +35,8 @@ const expectedTables = [
   "reviews",
   "reviewRevisions",
   "reviewVotes",
+  "appBookmarks",
+  "developerFollows",
   "appRatingAggregates",
   "moderationCases",
   "auditEvents",

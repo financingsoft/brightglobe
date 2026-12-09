@@ -6,7 +6,7 @@ test("user interaction routes require server-resolved canonical identity", async
   const app = createMarketplaceUserInteractionRoutes({
     resolveIdentity: async () => null,
     interactions: {
-      bookmark: async () => ({}), unbookmark: async () => ({}), follow: async () => ({}),
+      bookmark: async () => ({}), bookmarkStatus: async () => ({ bookmarked: false }), unbookmark: async () => ({}), follow: async () => ({}),
       unfollow: async () => ({}), followBySlug: async () => ({}), followStatus: async () => ({ following: false }), unfollowBySlug: async () => ({}), library: async () => ({})
     },
     rateLimit: async () => true
@@ -14,6 +14,25 @@ test("user interaction routes require server-resolved canonical identity", async
   const response = await app.request("/me/library");
   assert.equal(response.status, 401);
   assert.match(response.headers.get("cache-control") ?? "", /private, no-store/);
+});
+
+test("bookmark status is authenticated, canonical-user scoped and private", async () => {
+  let received: unknown;
+  const app = createMarketplaceUserInteractionRoutes({
+    resolveIdentity: async () => ({ canonicalUserId: "018f0000-0000-7000-8000-000000000001" }),
+    interactions: {
+      bookmark: async () => ({}),
+      bookmarkStatus: async (input) => { received = input; return { bookmarked: true }; },
+      unbookmark: async () => ({}), follow: async () => ({}), unfollow: async () => ({}),
+      followBySlug: async () => ({}), followStatus: async () => ({ following: false }),
+      unfollowBySlug: async () => ({}), library: async () => ({})
+    },
+    rateLimit: async () => true
+  });
+  const response = await app.request("/apps/018f0000-0000-7000-8000-000000000001/bookmark");
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("cache-control") ?? "", /private, no-store/);
+  assert.deepEqual(received, { appId: "018f0000-0000-7000-8000-000000000001", canonicalUserId: "018f0000-0000-7000-8000-000000000001" });
 });
 
 test("library route passes only authenticated user and bounded limit to service", async () => {

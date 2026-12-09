@@ -1,0 +1,41 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createMarketplaceReviewRoutes } from "./review-routes.js";
+
+const user = { canonicalUserId: "018f0000-0000-7000-8000-000000000001" };
+function createApp(options: { authenticated?: boolean; rateAllowed?: boolean } = {}) {
+  const calls: string[] = [];
+  const app = createMarketplaceReviewRoutes({
+    resolveIdentity: async () => options.authenticated === false ? null : user,
+    rateLimit: async () => options.rateAllowed !== false,
+    reviews: {
+      submit: async (input) => { calls.push("submit:" + input.canonicalUserId); return { reviewId: "018f0000-0000-7000-8000-000000000002", status: "pending" }; },
+      edit: async (input) => { calls.push("edit:" + input.canonicalUserId); return { status: "pending" }; },
+      vote: async (input) => { calls.push("vote:" + input.canonicalUserId); return { vote: input.vote }; }
+    }
+  });
+  return { app, calls };
+}
+const appId = "018f0000-0000-7000-8000-000000000003";
+const reviewId = "018f0000-0000-7000-8000-000000000004";
+test("review submit requires a canonical session and returns private no-store", async () => {
+  const { app } = createApp({ authenticated: false });
+  const denied = await app.request("/apps/" + appId + "/reviews", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rating: 5, body: "Useful" }) });
+  assert.equal(denied.status, 401);
+  const allowed = await createApp().app.request("/apps/" + appId + "/reviews", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rating: 5, body: "Useful" }) });
+  assert.equal(allowed.status, 201);
+  assert.equal(allowed.headers.get("Cache-Control"), "private, no-store, max-age=0");
+});
+test("review routes reject invalid ratings and votes before invoking services", async () => {
+  const { app, calls } = createApp();
+  const badReview = await app.request("/apps/" + appId + "/reviews", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rating: 8, body: "bad" }) });
+  const badVote = await app.request("/reviews/" + reviewId + "/votes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ vote: "maybe" }) });
+  assert.equal(badReview.status, 400);
+  assert.equal(badVote.status, 400);
+  assert.deepEqual(calls, []);
+});
+test("review vote route limits authenticated users", async () => {
+  const { app } = createApp({ rateAllowed: false });
+  const response = await app.request("/reviews/" + reviewId + "/votes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ vote: "helpful" }) });
+  assert.equal(response.status, 429);
+});

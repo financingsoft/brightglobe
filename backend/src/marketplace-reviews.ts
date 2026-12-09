@@ -1,0 +1,144 @@
+import { and, desc, eq, inArray } from "drizzle-orm";
+import type { Database } from "./db/client.js";
+import { apps, developerMemberships, moderationCases, reviewRevisions, reviews, reviewVotes } from "./db/marketplace-schema.js";
+import { createUuidV7, isUuidV7 } from "./identity/ids.js";
+
+export type MarketplaceReviewErrorCode = "INVALID_INPUT" | "NOT_FOUND" | "CONFLICT" | "INVALID_STATE";
+export class MarketplaceReviewError extends Error {
+  constructor(readonly code: MarketplaceReviewErrorCode, message: string) {
+    super(message);
+    this.name = "MarketplaceReviewError";
+  }
+}
+
+function validateText(input: { appId?: string; reviewId?: string; canonicalUserId: string; rating?: number; title?: string | null; body?: string }) {
+  if (!isUuidV7(input.canonicalUserId) ||
+      (input.appId !== undefined && !isUuidV7(input.appId)) ||
+      (input.reviewId !== undefined && !isUuidV7(input.reviewId)) ||
+      (input.rating !== undefined && (!Number.isInteger(input.rating) || input.rating < 1 || input.rating > 5)) ||
+      (input.title !== undefined && input.title !== null && (typeof input.title !== "string" || input.title.trim().length > 160)) ||
+      (input.body !== undefined && (typeof input.body !== "string" || input.body.trim().length < 1 || input.body.trim().length > 5000))) {
+    throw new MarketplaceReviewError("INVALID_INPUT", "Review fields or canonical identifiers are invalid.");
+  }
+}
+
+async function createModerationCase(tx: Parameters<Parameters<Database["transaction"]>[0]>[0], reviewId: string, userId: string, revisionId: string, now: Date) {
+  const details = "Review revision " + revisionId + " submitted for moderation.";
+  const [existing] = await tx.select({ id: moderationCases.id }).from(moderationCases)
+    .where(and(
+      eq(moderationCases.targetType, "review"),
+      eq(moderationCases.targetId, reviewId),
+      inArray(moderationCases.status, ["open", "investigating"])
+    )).limit(1).for("update");
+  if (existing) {
+    await tx.update(moderationCases).set({ details, updatedAt: now }).where(eq(moderationCases.id, existing.id));
+    return;
+  }
+  await tx.insert(moderationCases).values({
+    id: createUuidV7(now.getTime() + 2),
+    targetType: "review",
+    targetId: reviewId,
+    reporterCanonicalUserId: userId,
+    reasonCode: "review_submitted",
+    details,
+    status: "open",
+    createdAt: now,
+    updatedAt: now
+  });
+}
+
+export async function submitMarketplaceReview(db: Database, input: {
+  appId: string; canonicalUserId: string; rating: number; title?: string | null; body: string; now?: Date;
+}) {
+  validateText(input);
+  const now = input.now ?? new Date();
+  if (Number.isNaN(now.getTime())) throw new MarketplaceReviewError("INVALID_INPUT", "A valid timestamp is required.");
+  return db.transaction(async (tx) => {
+    const [app] = await tx.select({ id: apps.id, developerId: apps.developerId }).from(apps)
+      .where(and(eq(apps.id, input.appId), eq(apps.status, "published"))).limit(1);
+    if (!app) throw new MarketplaceReviewError("NOT_FOUND", "The published app was not found.");
+    const [prior] = await tx.select({ id: reviews.id }).from(reviews)
+      .where(and(eq(reviews.appId, input.appId), eq(reviews.canonicalUserId, input.canonicalUserId))).limit(1);
+    if (prior) throw new MarketplaceReviewError("CONFLICT", "A review already exists for this user and app.");
+    const reviewId = createUuidV7(now.getTime());
+    const revisionId = createUuidV7(now.getTime() + 1);
+    const [developerMembership] = await tx.select({ canonicalUserId: developerMemberships.canonicalUserId })
+      .from(developerMemberships).where(and(
+        eq(developerMemberships.developerId, app.developerId),
+        eq(developerMemberships.canonicalUserId, input.canonicalUserId),
+        eq(developerMemberships.status, "active")
+      )).limit(1);
+    const [createdReview] = await tx.insert(reviews).values({
+      id: reviewId, appId: input.appId, canonicalUserId: input.canonicalUserId,
+      status: "pending", publisherAffiliation: developerMembership ? "employee" : "none", pendingRevisionId: null,
+      aggregateVersion: 1, createdAt: now, updatedAt: now
+    }).onConflictDoNothing().returning({ id: reviews.id });
+    if (!createdReview) throw new MarketplaceReviewError("CONFLICT", "A review already exists for this user and app.");
+    await tx.insert(reviewRevisions).values({
+      id: revisionId, reviewId, revisionNumber: 1, rating: input.rating,
+      title: input.title?.trim() || null, body: input.body.trim(),
+      experienceContext: {}, changeReason: null, createdByCanonicalUserId: input.canonicalUserId,
+      moderationStatus: "pending", createdAt: now
+    });
+    await tx.update(reviews).set({ pendingRevisionId: revisionId, updatedAt: now }).where(eq(reviews.id, reviewId));
+    await createModerationCase(tx, reviewId, input.canonicalUserId, revisionId, now);
+    return { reviewId, revisionId, status: "pending" as const, moderation: "required" as const };
+  });
+}
+
+export async function editMarketplaceReview(db: Database, input: {
+  reviewId: string; canonicalUserId: string; rating: number; title?: string | null; body: string; changeReason?: string; now?: Date;
+}) {
+  validateText(input);
+  const now = input.now ?? new Date();
+  const changeReason = input.changeReason?.trim() ?? "";
+  if (changeReason.length > 500 || Number.isNaN(now.getTime())) throw new MarketplaceReviewError("INVALID_INPUT", "The change reason or timestamp is invalid.");
+  return db.transaction(async (tx) => {
+    const [review] = await tx.select({
+      id: reviews.id, appId: reviews.appId, canonicalUserId: reviews.canonicalUserId,
+      status: reviews.status, publishedRevisionId: reviews.publishedRevisionId
+    }).from(reviews).where(eq(reviews.id, input.reviewId)).limit(1).for("update");
+    if (!review) throw new MarketplaceReviewError("NOT_FOUND", "The review was not found.");
+    if (review.canonicalUserId !== input.canonicalUserId) throw new MarketplaceReviewError("NOT_FOUND", "The review was not found.");
+    if (!["pending", "published"].includes(review.status)) throw new MarketplaceReviewError("INVALID_STATE", "This review cannot be edited in its current state.");
+    const [latest] = await tx.select({ revisionNumber: reviewRevisions.revisionNumber }).from(reviewRevisions)
+      .where(eq(reviewRevisions.reviewId, review.id)).orderBy(desc(reviewRevisions.revisionNumber)).limit(1);
+    const revisionNumber = (latest?.revisionNumber ?? 0) + 1;
+    const revisionId = createUuidV7(now.getTime());
+    await tx.insert(reviewRevisions).values({
+      id: revisionId, reviewId: review.id, revisionNumber, rating: input.rating,
+      title: input.title?.trim() || null, body: input.body.trim(),
+      experienceContext: {}, changeReason: changeReason || null,
+      createdByCanonicalUserId: input.canonicalUserId, moderationStatus: "pending", createdAt: now
+    });
+    await tx.update(reviews).set({
+      status: review.publishedRevisionId ? "published" : "pending",
+      pendingRevisionId: revisionId, updatedAt: now
+    }).where(eq(reviews.id, review.id));
+    await createModerationCase(tx, review.id, input.canonicalUserId, revisionId, now);
+    return { reviewId: review.id, revisionId, revisionNumber, status: "pending" as const, moderation: "required" as const };
+  });
+}
+
+export async function voteOnMarketplaceReview(db: Database, input: {
+  reviewId: string; canonicalUserId: string; vote: "helpful" | "not_helpful"; now?: Date;
+}) {
+  if (!isUuidV7(input.reviewId) || !isUuidV7(input.canonicalUserId) ||
+      !["helpful", "not_helpful"].includes(input.vote)) {
+    throw new MarketplaceReviewError("INVALID_INPUT", "A valid review, user and vote are required.");
+  }
+  const now = input.now ?? new Date();
+  return db.transaction(async (tx) => {
+    const [review] = await tx.select({ id: reviews.id, canonicalUserId: reviews.canonicalUserId, status: reviews.status })
+      .from(reviews).where(eq(reviews.id, input.reviewId)).limit(1);
+    if (!review || review.status !== "published") throw new MarketplaceReviewError("NOT_FOUND", "The published review was not found.");
+    if (review.canonicalUserId === input.canonicalUserId) throw new MarketplaceReviewError("INVALID_STATE", "Authors cannot vote on their own reviews.");
+    const [saved] = await tx.insert(reviewVotes).values({
+      reviewId: review.id, canonicalUserId: input.canonicalUserId, vote: input.vote, createdAt: now, updatedAt: now
+    }).onConflictDoUpdate({
+      target: [reviewVotes.reviewId, reviewVotes.canonicalUserId],
+      set: { vote: input.vote, updatedAt: now }
+    }).returning({ vote: reviewVotes.vote });
+    return { reviewId: review.id, vote: saved?.vote ?? input.vote };
+  });
+}

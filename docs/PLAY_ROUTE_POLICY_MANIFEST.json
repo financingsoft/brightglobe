@@ -1010,6 +1010,57 @@
       ],
       "notes": "Idempotently follows or unfollows an active developer for the authenticated user.",
       "implementationStatus": "implemented-module"
+    },
+    {
+      "id": "user-review-submit-api",
+      "pattern": "/api/v1/play/apps/{appId}/reviews",
+      "surface": "marketplace-private-api",
+      "access": "authenticated",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "methods": [
+        "POST"
+      ],
+      "notes": "Creates a pending user review and moderation case; never publishes user content directly.",
+      "implementationStatus": "implemented-module"
+    },
+    {
+      "id": "user-review-edit-api",
+      "pattern": "/api/v1/play/reviews/{reviewId}",
+      "surface": "marketplace-private-api",
+      "access": "authenticated",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "methods": [
+        "PATCH"
+      ],
+      "notes": "Owner-only review revision submission; new revisions remain pending moderation.",
+      "implementationStatus": "implemented-module"
+    },
+    {
+      "id": "user-review-vote-api",
+      "pattern": "/api/v1/play/reviews/{reviewId}/votes",
+      "surface": "marketplace-private-api",
+      "access": "authenticated",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "methods": [
+        "POST"
+      ],
+      "notes": "One vote per canonical user/review, upserted atomically; only published reviews are votable and authors cannot vote on themselves.",
+      "implementationStatus": "implemented-module"
     }
   ]
 }

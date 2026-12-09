@@ -58,7 +58,7 @@ BEGIN
     WHERE r.role_key = 'globe_play_trust_safety_reviewer'
       AND p.permission_key = 'globe.play.copyright.read'
   ) THEN
-    RAISE EXCEPTION 'Restricted report access leaked to takedown, appeal or ordinary trust roles';
+    RAISE EXCEPTION 'Copyright claimant contact access leaked to takedown, appeal or ordinary trust roles';
   END IF;
 
   RAISE NOTICE 'Restricted copyright and evidence RBAC assertions passed.';

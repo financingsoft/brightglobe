@@ -21,11 +21,11 @@ test("review APIs require UUIDv7 canonical identities", async () => {
 test("review vote status rejects invalid identifiers before database access", async () => {
   const valid = "018f0000-0000-7000-8000-000000000001";
   await assert.rejects(
-    () => getMarketplaceReviewVoteStatus({} as Database, { reviewId: bad, canonicalUserId: valid }),
+    () => getMarketplaceReviewVoteStatuses({} as Database, { reviewIds: [bad], canonicalUserId: valid }),
     (error: unknown) => error instanceof MarketplaceReviewError && error.code === "INVALID_INPUT"
   );
   await assert.rejects(
-    () => getMarketplaceReviewVoteStatus({} as Database, { reviewId: valid, canonicalUserId: bad }),
+    () => getMarketplaceReviewVoteStatuses({} as Database, { reviewIds: [valid], canonicalUserId: bad }),
     (error: unknown) => error instanceof MarketplaceReviewError && error.code === "INVALID_INPUT"
   );
 });

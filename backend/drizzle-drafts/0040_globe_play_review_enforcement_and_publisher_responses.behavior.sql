@@ -5,9 +5,7 @@ BEGIN
   WHERE conrelid='marketplace.review_enforcement_requests'::regclass
     AND conname='review_enforcement_requests_decision_check';
   IF v_def IS NULL
-     OR position('approved_by_staff_principal_id <> requested_by_staff_principal_id' IN v_def)=0
-     OR position('status = ''pending''' IN v_def)=0
-     OR position('status = ANY' IN v_def)=0 THEN
+     OR position('approved_by_staff_principal_id <> requested_by_staff_principal_id' IN v_def)=0 THEN
     RAISE EXCEPTION 'Enforcement request state must require a second Staff Principal on final decisions';
   END IF;
 

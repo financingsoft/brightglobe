@@ -1065,6 +1065,23 @@
       "implementationStatus": "implemented-module"
     },
     {
+      "id": "user-review-vote-state-api",
+      "pattern": "/api/v1/play/reviews/{reviewId}/votes/me",
+      "surface": "marketplace-private-api",
+      "access": "authenticated",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "methods": [
+        "GET"
+      ],
+      "notes": "Returns only the authenticated canonical user's vote for a published review; author identity and other voters are never exposed; response is private no-store and rate limited.",
+      "implementationStatus": "implemented-module"
+    },
+    {
       "id": "my-reviews-api",
       "pattern": "/api/v1/play/me/reviews",
       "surface": "marketplace-api",

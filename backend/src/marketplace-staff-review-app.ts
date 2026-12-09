@@ -137,6 +137,19 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
       return privateJson({ error: { code: "INVALID_LIMIT", message: "Limit must be an integer between 1 and 100." } }, 400);
     }
+    const assignmentFilter = context.req.query("assignment") ?? "all";
+    if (!["all", "mine", "assigned", "unassigned"].includes(assignmentFilter)) {
+      return privateJson({ error: { code: "INVALID_ASSIGNMENT_FILTER", message: "Assignment filter must be all, mine, assigned or unassigned." } }, 400);
+    }
+    const activeAssignments = options.db.select({ submissionId: appListingReviewAssignments.submissionId })
+      .from(appListingReviewAssignments).where(eq(appListingReviewAssignments.status, "active"));
+    const assignmentCondition = assignmentFilter === "mine"
+      ? inArray(appListingSubmissions.id, options.db.select({ submissionId: appListingReviewAssignments.submissionId }).from(appListingReviewAssignments).where(and(eq(appListingReviewAssignments.status, "active"), eq(appListingReviewAssignments.reviewerStaffPrincipalId, context.get("staffAuth").staffPrincipalId))))
+      : assignmentFilter === "assigned"
+        ? inArray(appListingSubmissions.id, activeAssignments)
+        : assignmentFilter === "unassigned"
+          ? notInArray(appListingSubmissions.id, activeAssignments)
+          : undefined;
     const rows = await options.db.select({
       id: appListingSubmissions.id,
       appId: appListingSubmissions.appId,
@@ -150,7 +163,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
       snapshotChecksum: appListingSubmissions.snapshotChecksum
     }).from(appListingSubmissions)
       .innerJoin(apps, eq(appListingSubmissions.appId, apps.id))
-      .where(inArray(appListingSubmissions.status, ["submitted", "in_review"]))
+      .where(and(inArray(appListingSubmissions.status, ["submitted", "in_review"]), assignmentCondition))
       .orderBy(desc(appListingSubmissions.submittedAt), desc(appListingSubmissions.id))
       .limit(limit);
     return privateJson({ data: rows.map((row) => ({ ...row, submittedAt: row.submittedAt.toISOString() })) });
@@ -353,6 +366,18 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
       return privateJson({ error: { code: "INVALID_LIMIT", message: "Limit must be an integer between 1 and 100." } }, 400);
     }
+    const assignmentFilter = context.req.query("assignment") ?? "all";
+    if (!["all", "mine", "assigned", "unassigned"].includes(assignmentFilter)) {
+      return privateJson({ error: { code: "INVALID_ASSIGNMENT_FILTER", message: "Assignment filter must be all, mine, assigned or unassigned." } }, 400);
+    }
+    const staffPrincipalId = context.get("staffAuth").staffPrincipalId;
+    const assignmentCondition = assignmentFilter === "mine"
+      ? eq(appListingAppeals.assignedToStaffPrincipalId, staffPrincipalId)
+      : assignmentFilter === "assigned"
+        ? isNotNull(appListingAppeals.assignedToStaffPrincipalId)
+        : assignmentFilter === "unassigned"
+          ? isNull(appListingAppeals.assignedToStaffPrincipalId)
+          : undefined;
     const rows = await options.db.select({
       id: appListingAppeals.id,
       submissionId: appListingAppeals.submissionId,
@@ -362,7 +387,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
       assigned: sql`${appListingAppeals.assignedToStaffPrincipalId} IS NOT NULL`,
       createdAt: appListingAppeals.createdAt
     }).from(appListingAppeals)
-      .where(eq(appListingAppeals.status, "open"))
+      .where(and(eq(appListingAppeals.status, "open"), assignmentCondition))
       .orderBy(desc(appListingAppeals.createdAt), desc(appListingAppeals.id))
       .limit(limit);
     return privateJson({ data: rows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() })) });

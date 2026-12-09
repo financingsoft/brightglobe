@@ -98,7 +98,7 @@ async function installStaffApi(page: Page) {
       await json(route, { data: { id: appealId, submissionId: listingId, status: "open", reason: "We have corrected the policy issue.", evidence: { references: ["evidence-1"] }, events: [] } });
       return;
     }
-    if (path === "/api/v1/staff/play-reports?limit=100" || path === "/api/v1/staff/play-reports") {
+    if (path === "/api/v1/staff/play-reports/" || path === "/api/v1/staff/play-reports") {
       await json(route, { data: [{ id: reportId, reportType: "copyright", reasonCode: "copyright.infringement", status: "open", createdAt: "2026-12-03T12:00:00.000Z" }] });
       return;
     }
@@ -106,7 +106,7 @@ async function installStaffApi(page: Page) {
       await json(route, { data: { id: reportId, reportType: "copyright", status: "open", details: "A rights holder reported an infringing listing.", events: [] } });
       return;
     }
-    if (path === "/api/v1/staff/step-up" && method === "POST") {
+    if ((path === "/api/v1/staff/step-up/" || path === "/api/v1/staff/step-up") && method === "POST") {
       const body = request.postDataJSON() as { operation?: string; code?: string };
       expect(body.operation).toBe("globe.play.listing.approve");
       expect(body.code).toBe("123456");

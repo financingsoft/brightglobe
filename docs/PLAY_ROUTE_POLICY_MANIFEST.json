@@ -957,6 +957,91 @@
       "invalidationTags": [],
       "notes": "Assigned appeal reviewer appends bounded reason-coded findings/evidence; idempotent and audited. Requires globe.play.appeal.decide.",
       "implementationStatus": "implemented"
+    },
+    {
+      "id": "user-library-api",
+      "pattern": "/api/v1/play/me/library",
+      "surface": "marketplace-api",
+      "access": "authenticated",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "methods": [
+        "GET"
+      ],
+      "notes": "Returns only the authenticated canonical user's saved apps and active developer follows; bounded limit; private no-store.",
+      "implementationStatus": "implemented-module"
+    },
+    {
+      "id": "app-bookmark-create-api",
+      "pattern": "/api/v1/play/apps/{appId}/bookmark",
+      "surface": "marketplace-api",
+      "access": "authenticated",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "methods": [
+        "POST"
+      ],
+      "notes": "Creates an idempotent private bookmark for a published app; identity is resolved server-side.",
+      "implementationStatus": "implemented-module"
+    },
+    {
+      "id": "app-bookmark-delete-api",
+      "pattern": "/api/v1/play/apps/{appId}/bookmark",
+      "surface": "marketplace-api",
+      "access": "authenticated",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "methods": [
+        "DELETE"
+      ],
+      "notes": "Removes only the authenticated canonical user's bookmark; private no-store.",
+      "implementationStatus": "implemented-module"
+    },
+    {
+      "id": "developer-follow-create-api",
+      "pattern": "/api/v1/play/developers/{developerId}/follow",
+      "surface": "marketplace-api",
+      "access": "authenticated",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "methods": [
+        "POST"
+      ],
+      "notes": "Creates an idempotent private follow for an active developer; identity is resolved server-side.",
+      "implementationStatus": "implemented-module"
+    },
+    {
+      "id": "developer-follow-delete-api",
+      "pattern": "/api/v1/play/developers/{developerId}/follow",
+      "surface": "marketplace-api",
+      "access": "authenticated",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "methods": [
+        "DELETE"
+      ],
+      "notes": "Removes only the authenticated canonical user's follow; private no-store.",
+      "implementationStatus": "implemented-module"
     }
   ]
 }

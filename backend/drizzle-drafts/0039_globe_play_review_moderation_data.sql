@@ -11,7 +11,7 @@ ALTER TABLE marketplace.review_revisions
   REFERENCES public.staff_principals(id) ON DELETE RESTRICT;
 --> statement-breakpoint
 CREATE OR REPLACE FUNCTION marketplace.guard_review_revision_immutable()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql AS $review_revision_immutable$
 BEGIN
   IF TG_OP = 'DELETE' THEN
     RAISE EXCEPTION 'review revision history cannot be deleted by application roles' USING ERRCODE = '23514';
@@ -28,7 +28,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$review_revision_immutable$;
 --> statement-breakpoint
 CREATE UNIQUE INDEX review_revisions_review_id_id_uidx
   ON marketplace.review_revisions(review_id, id);

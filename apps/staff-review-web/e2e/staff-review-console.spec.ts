@@ -165,6 +165,8 @@ test("appeal and report queues are separate staff work surfaces", async ({ page 
   await page.getByLabel("Finding / decision note").fill("The appeal evidence addresses the original decision.");
   await page.getByRole("button", { name: "Record appeal finding" }).click();
   await expect(page.getByRole("status")).toContainText("Action recorded successfully");
+  await page.getByLabel("Finding / decision note").fill("A separate staff approver must decide this appeal.");
+  await expect(page.getByRole("button", { name: "Uphold rejection" })).toBeDisabled();
 
   await page.getByRole("button", { name: "Reports & copyright" }).click();
   await expect(page.getByRole("heading", { name: "Reports & copyright" })).toBeVisible();

@@ -19,7 +19,7 @@ export default async function LibraryPage({ params }: { params: Promise<{ locale
       </div></header>
       <div className="container account-page">
         <div className="page-heading"><div className="eyebrow">{locale === "en" ? "Your account" : "你的账户"}</div><h1>{locale === "en" ? "My library" : "我的收藏库"}</h1><p className="section-copy">{locale === "en" ? "Your saved apps and followed publishers, private to your BrightGlobe account." : "仅你本人可见的应用收藏和关注开发者。"}</p></div>
-        <PrivateLibrary />
+        <PrivateLibrary locale={locale} />
       </div>
     </main>
   );

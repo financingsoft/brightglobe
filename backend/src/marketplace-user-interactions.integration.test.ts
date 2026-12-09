@@ -16,7 +16,7 @@ import {
   editMarketplaceReview, listMarketplaceUserReviews, MarketplaceReviewError, submitMarketplaceReview, voteOnMarketplaceReview
 } from "./marketplace-reviews.js";
 import {
-  bookmarkMarketplaceApp, followMarketplaceDeveloper, followMarketplaceDeveloperBySlug, getMarketplaceDeveloperFollowStatusBySlug, listMarketplaceUserLibrary,
+  bookmarkMarketplaceApp, followMarketplaceDeveloper, followMarketplaceDeveloperBySlug, getMarketplaceAppBookmarkStatus, getMarketplaceDeveloperFollowStatusBySlug, listMarketplaceUserLibrary,
   removeMarketplaceAppBookmark, unfollowMarketplaceDeveloper, unfollowMarketplaceDeveloperBySlug
 } from "./marketplace-user-interactions.js";
 
@@ -170,6 +170,7 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
     const bookmarkReplay = await bookmarkMarketplaceApp(db, { appId: app.id, canonicalUserId: ownerId, now });
     assert.equal(bookmarkOne.changed, true);
     assert.equal(bookmarkReplay.changed, false);
+    assert.deepEqual(await getMarketplaceAppBookmarkStatus(db, { appId: app.id, canonicalUserId: ownerId }), { bookmarked: true });
     const followOne = await followMarketplaceDeveloperBySlug(db, { developerSlug: "round8-interactions-" + ownerId.slice(-8), canonicalUserId: ownerId, now });
     const followReplay = await followMarketplaceDeveloperBySlug(db, { developerSlug: "round8-interactions-" + ownerId.slice(-8), canonicalUserId: ownerId, now });
     assert.equal(followOne.changed, true);
@@ -198,6 +199,7 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
     const unbookmarkedReplay = await removeMarketplaceAppBookmark(db, { appId: app.id, canonicalUserId: ownerId });
     assert.equal(unbookmarked.changed, true);
     assert.equal(unbookmarkedReplay.changed, false);
+    assert.deepEqual(await getMarketplaceAppBookmarkStatus(db, { appId: app.id, canonicalUserId: ownerId }), { bookmarked: false });
     const unfollowed = await unfollowMarketplaceDeveloperBySlug(db, { developerSlug: "round8-interactions-" + ownerId.slice(-8), canonicalUserId: ownerId });
     const unfollowedReplay = await unfollowMarketplaceDeveloperBySlug(db, { developerSlug: "round8-interactions-" + ownerId.slice(-8), canonicalUserId: ownerId });
     assert.equal(unfollowed.changed, true);

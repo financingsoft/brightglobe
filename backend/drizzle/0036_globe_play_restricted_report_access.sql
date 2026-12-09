@@ -14,6 +14,8 @@ INSERT INTO public.staff_role_permissions (role_id, permission_id)
 SELECT r.id, p.id
 FROM (VALUES
   ('globe_play_trust_safety_reviewer', 'globe.play.evidence.read'),
+  ('globe_play_takedown_approver', 'globe.play.evidence.read'),
+  ('globe_play_appeal_approver', 'globe.play.evidence.read'),
   ('globe_play_copyright_reviewer', 'globe.play.report.read'),
   ('globe_play_copyright_reviewer', 'globe.play.report.review'),
   ('globe_play_copyright_reviewer', 'globe.play.copyright.read'),

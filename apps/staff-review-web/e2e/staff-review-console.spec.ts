@@ -121,6 +121,8 @@ async function installStaffApi(page: Page) {
       return;
     }
     if (path === "/api/v1/staff/play-reports/" + reportId + "/takedown" && method === "POST") {
+      expect(request.headers()["x-bg-staff-step-up"]).toBe("mock-single-use-step-up");
+      expect(request.headers()["idempotency-key"]).toBeTruthy();
       await json(route, { data: { reportId, status: "takedown", replayed: false } }, 201);
       return;
     }

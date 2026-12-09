@@ -76,6 +76,17 @@ test("staff RBAC resolves only active, current server-side grants and protects a
     assert.equal(grantsByRole.get("globe_play_takedown_approver")?.has("globe.play.evidence.read"), false);
     assert.equal(grantsByRole.get("globe_play_appeal_approver")?.has("globe.play.copyright.read"), false);
     assert.equal(grantsByRole.get("globe_play_appeal_approver")?.has("globe.play.evidence.read"), false);
+    assert.equal(grantsByRole.get("globe_play_trust_safety_reviewer")?.has("globe.play.evidence.read"), true);
+    assert.equal(grantsByRole.get("globe_play_trust_safety_reviewer")?.has("globe.play.copyright.read"), false);
+    assert.equal(grantsByRole.get("globe_play_copyright_reviewer")?.has("globe.play.report.read"), true);
+    assert.equal(grantsByRole.get("globe_play_copyright_reviewer")?.has("globe.play.report.review"), true);
+    assert.equal(grantsByRole.get("globe_play_copyright_reviewer")?.has("globe.play.copyright.read"), true);
+    assert.equal(grantsByRole.get("globe_play_copyright_reviewer")?.has("globe.play.evidence.read"), true);
+    assert.equal(grantsByRole.get("globe_play_copyright_reviewer")?.has("globe.play.listing.takedown"), false);
+    assert.equal(grantsByRole.get("globe_play_takedown_approver")?.has("globe.play.copyright.read"), false);
+    assert.equal(grantsByRole.get("globe_play_takedown_approver")?.has("globe.play.evidence.read"), false);
+    assert.equal(grantsByRole.get("globe_play_appeal_approver")?.has("globe.play.copyright.read"), false);
+    assert.equal(grantsByRole.get("globe_play_appeal_approver")?.has("globe.play.evidence.read"), false);
 
     // Keep this fixture compatible with the reward-engine CI user table and the
     // full Better Auth schema by writing only its stable identity columns.

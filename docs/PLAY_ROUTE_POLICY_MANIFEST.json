@@ -102,7 +102,7 @@
         "category",
         "locale"
       ],
-      "notes": "Published app projection only.",
+      "notes": "Published app projection only. Supports client-initiated sharing of the current canonical localized URL; share action carries no account or user-generated review data.",
       "implementationStatus": "implemented-shell"
     },
     {
@@ -124,7 +124,7 @@
         "app:{slug}:rating",
         "locale"
       ],
-      "notes": "Published reviews only; bounded signed-cursor pagination is exposed by the consumer Web route. Index only after review quality/moderation thresholds.",
+      "notes": "Published reviews only; bounded signed-cursor pagination is exposed by the consumer Web route. Index only after review quality/moderation thresholds. Supports client-initiated sharing of the current canonical localized URL; share action carries no account or user-generated review data.",
       "implementationStatus": "implemented-api-backed"
     },
     {

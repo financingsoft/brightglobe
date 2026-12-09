@@ -1,0 +1,61 @@
+name: Globe Play Staff Review Web CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/staff-review-web/**"
+      - "backend/src/marketplace-staff-review-app.ts"
+      - "backend/src/services/marketplace-*.ts"
+      - "docs/PLAY_ROUTE_POLICY_MANIFEST.json"
+      - ".github/workflows/globe-play-staff-review-web-ci.yml"
+  pull_request:
+    paths:
+      - "apps/staff-review-web/**"
+      - "backend/src/marketplace-staff-review-app.ts"
+      - "backend/src/services/marketplace-*.ts"
+      - "docs/PLAY_ROUTE_POLICY_MANIFEST.json"
+      - ".github/workflows/globe-play-staff-review-web-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  staff-review-web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/staff-review-web
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/staff-review-web/package.json
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build private staff console
+        run: npm run build
+        env:
+          NEXT_PUBLIC_AUTH_URL: https://api.globeapps.com/staging/api/auth
+          NEXT_PUBLIC_STAFF_REVIEW_API_URL: https://api.globeapps.com/staging/play-staff
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Staff Review Console E2E
+        run: npm run test:e2e
+        env:
+          CI: "true"
+          NEXT_PUBLIC_AUTH_URL: https://api.globeapps.com/staging/api/auth
+          NEXT_PUBLIC_STAFF_REVIEW_API_URL: https://api.globeapps.com/staging/play-staff

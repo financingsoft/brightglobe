@@ -72,6 +72,10 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
       [reviewerId, authUserId]
     );
     await pool.query(
+      "UPDATE marketplace.app_listing_revisions SET status = 'submitted' WHERE id = $1",
+      [listingRevision.id]
+    );
+    await pool.query(
       "UPDATE marketplace.app_listing_revisions SET status = 'approved', reviewed_by_staff_principal_id = $2, reviewed_by_canonical_user_id = NULL, reviewed_at = $3 WHERE id = $1",
       [listingRevision.id, reviewerId, now]
     );

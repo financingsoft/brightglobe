@@ -388,15 +388,16 @@ export function StaffConsole() {
                       </div>
                       <div className="detail-section">
                         <h3>Trust & safety actions</h3>
-                        <button className="btn secondary" disabled={actionBusy} onClick={() => void runAction("report-claim", "/api/v1/staff/play-reports/" + selected.id + "/claim")}>Claim report</button>
+                        <p className="detail-value">Assignment: {detail.assigned === true ? "Claimed" : "Unassigned"}. {detail.assignedToCurrentStaff === true ? "You are the assigned reviewer; an independent staff approver must handle takedown." : detail.assigned === true ? "Another staff reviewer owns this case; you may act only where your independent approval permission allows." : "Claim the report before recording findings or dismissing it."}</p>
+                        <button className="btn secondary" disabled={actionBusy || detail.assigned === true} onClick={() => void runAction("report-claim", "/api/v1/staff/play-reports/" + selected.id + "/claim")}>Claim report</button>
                         <div className="field"><label htmlFor="report-reason-code">Reason code</label><input id="report-reason-code" value={reasonCode} onChange={(event) => setReasonCode(event.target.value)} /></div>
                         <div className="field"><label htmlFor="report-note">Finding / decision note</label><textarea id="report-note" value={note} onChange={(event) => setNote(event.target.value)} /></div>
                         <div className="btn-row">
-                          <button className="btn secondary" disabled={actionBusy || !note.trim()} onClick={() => void runAction("report-finding", "/api/v1/staff/play-reports/" + selected.id + "/findings", { reasonCode, note, evidence: {} })}>Record finding</button>
-                          <button className="btn secondary" disabled={actionBusy || !note.trim()} onClick={() => void runAction("report-dismiss", "/api/v1/staff/play-reports/" + selected.id + "/dismiss", { reasonCode, note })}>Dismiss report</button>
+                          <button className="btn secondary" disabled={actionBusy || !note.trim() || detail.assignedToCurrentStaff !== true} onClick={() => void runAction("report-finding", "/api/v1/staff/play-reports/" + selected.id + "/findings", { reasonCode, note, evidence: {} })}>Record finding</button>
+                          <button className="btn secondary" disabled={actionBusy || !note.trim() || detail.assignedToCurrentStaff !== true} onClick={() => void runAction("report-dismiss", "/api/v1/staff/play-reports/" + selected.id + "/dismiss", { reasonCode, note })}>Dismiss report</button>
                         </div>
                         <div className="field"><label htmlFor="report-totp">Authenticator code (required for takedown)</label><input id="report-totp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={totpCode} onChange={(event) => setTotpCode(event.target.value.replace(/\D/g, "").slice(0, 6))} /></div>
-                        <button className="btn danger" disabled={actionBusy || !note.trim()} onClick={() => void runAction("report-takedown", "/api/v1/staff/play-reports/" + selected.id + "/takedown", { reasonCode, note }, "globe.play.listing.takedown")}>Execute listing takedown</button>
+                        <button className="btn danger" disabled={actionBusy || !note.trim() || detail.assigned !== true || detail.assignedToCurrentStaff === true} onClick={() => void runAction("report-takedown", "/api/v1/staff/play-reports/" + selected.id + "/takedown", { reasonCode, note }, "globe.play.listing.takedown")}>Execute listing takedown</button>
                       </div>
                     </>
                   ) : null}

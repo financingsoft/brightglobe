@@ -1,9 +1,6 @@
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import {
-  bookmarkMarketplaceApp, followMarketplaceDeveloper, listMarketplaceUserLibrary,
-  MarketplaceInteractionError, removeMarketplaceAppBookmark, unfollowMarketplaceDeveloper
-} from "../marketplace-user-interactions.js";
+import { MarketplaceInteractionError } from "../marketplace-user-interactions.js";
 
 export interface MarketplaceUserInteractionDependencies {
   resolveIdentity(request: Request): Promise<{ canonicalUserId: string } | null>;

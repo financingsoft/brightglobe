@@ -171,6 +171,7 @@ export function StaffConsole() {
   }, [session, queue, loadQueue]);
 
   const selectedEvents = useMemo(() => list(detail?.events), [detail]);
+  const hasAppealFinding = useMemo(() => selectedEvents.some((event) => event.eventType === "finding"), [selectedEvents]);
   const statusOptions = useMemo(() => Array.from(new Set(items.map((item) => value(item.status, "unknown")))).sort(), [items]);
   const filteredItems = useMemo(() => {
     const query = searchText.trim().toLowerCase();
@@ -361,7 +362,7 @@ export function StaffConsole() {
                       <button className="btn secondary" type="button" disabled={actionBusy || !note.trim() || detail.assignedToCurrentStaff !== true} onClick={() => void runAction("appeal-finding", "/api/v1/staff/play/appeals/" + selected.id + "/findings", { reasonCode, note, evidence: {} })}>Record appeal finding</button>
                       <div className="field"><label htmlFor="appeal-totp">Authenticator code for independent decision</label><input id="appeal-totp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={totpCode} onChange={(event) => setTotpCode(event.target.value.replace(/\D/g, "").slice(0, 6))} /></div>
                       <div className="btn-row">
-                        <button className="btn danger" disabled={actionBusy || !note.trim() || detail.assigned !== true || detail.assignedToCurrentStaff === true} onClick={() => void runAction("appeal-upheld", "/api/v1/staff/play/appeals/" + selected.id + "/decision", { outcome: "upheld", reasonCode, note }, "globe.play.appeal.decide")}>Uphold rejection</button>
+                        <button className="btn danger" disabled={actionBusy || !note.trim() || detail.assigned !== true || detail.assignedToCurrentStaff === true || !hasAppealFinding} onClick={() => void runAction("appeal-upheld", "/api/v1/staff/play/appeals/" + selected.id + "/decision", { outcome: "upheld", reasonCode, note }, "globe.play.appeal.decide")}>Uphold rejection</button>
                         <button className="btn success" disabled={actionBusy || !note.trim() || detail.assigned !== true || detail.assignedToCurrentStaff === true} onClick={() => void runAction("appeal-overturned", "/api/v1/staff/play/appeals/" + selected.id + "/decision", { outcome: "overturned", reasonCode, note }, "globe.play.appeal.decide")}>Overturn · create fresh draft</button>
                       </div>
                     </div>

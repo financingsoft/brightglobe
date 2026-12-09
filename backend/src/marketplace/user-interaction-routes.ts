@@ -10,6 +10,7 @@ export interface MarketplaceUserInteractionDependencies {
     follow(input: { developerId: string; canonicalUserId: string }): Promise<unknown>;
     unfollow(input: { developerId: string; canonicalUserId: string }): Promise<unknown>;
     followBySlug(input: { developerSlug: string; canonicalUserId: string }): Promise<unknown>;
+    followStatus(input: { developerSlug: string; canonicalUserId: string }): Promise<unknown>;
     unfollowBySlug(input: { developerSlug: string; canonicalUserId: string }): Promise<unknown>;
     library(input: { canonicalUserId: string; limit?: number }): Promise<unknown>;
   };
@@ -107,6 +108,22 @@ export function createMarketplaceUserInteractionRoutes(dependencies: Marketplace
     if (rate) return rate;
     try { return respond(context, { data: await dependencies.interactions.unfollow({ developerId, canonicalUserId: user.canonicalUserId }) }); }
     catch { return respond(context, { error: { code: "INTERNAL_SERVER_ERROR", message: "The developer could not be unfollowed." } }, 500); }
+  });
+
+  routes.get("/developers/by-slug/:slug/follow", async (context) => {
+    const user = await actor(context, dependencies);
+    if (!user) return respond(context, { error: { code: "UNAUTHORIZED", message: "A valid BrightGlobe session is required." } }, 401);
+    const developerSlug = context.req.param("slug");
+    if (!/^[a-z0-9](?:[a-z0-9-]{1,78}[a-z0-9])?$/.test(developerSlug)) {
+      return respond(context, { error: { code: "INVALID_INPUT", message: "A valid developer slug is required." } }, 400);
+    }
+    const rate = await limited(context, dependencies, user.canonicalUserId, "follow-read");
+    if (rate) return rate;
+    try { return respond(context, { data: await dependencies.interactions.followStatus({ developerSlug, canonicalUserId: user.canonicalUserId }) }); }
+    catch (error) {
+      if (error instanceof MarketplaceInteractionError) return respond(context, { error: { code: error.code, message: error.message } }, error.code === "NOT_FOUND" ? 404 : 400);
+      return respond(context, { error: { code: "INTERNAL_SERVER_ERROR", message: "The follow status could not be loaded." } }, 500);
+    }
   });
 
   routes.post("/developers/by-slug/:slug/follow", async (context) => {

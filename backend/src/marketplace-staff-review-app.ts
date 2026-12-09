@@ -1,10 +1,10 @@
-import { desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, notInArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import type { BetterAuthInstance } from "./auth.js";
 import { createRequireStaffPermission, createRequireStaffPermissionWithStepUp, type StaffAuthVariables } from "./middleware/require-staff-permission.js";
 import type { Database } from "./db/client.js";
-import { appListingAppealEvents, appListingAppeals, appListingReviewEvents, appListingSubmissions, apps } from "./db/marketplace-schema.js";
+import { appListingAppealEvents, appListingAppeals, appListingReviewAssignments, appListingReviewEvents, appListingSubmissions, apps } from "./db/marketplace-schema.js";
 import { createStaffStepUpRoutes } from "./routes/staff-step-up.js";
 import { staffAuditEvents } from "./db/schema.js";
 import { createUuidV7, isUuidV7 } from "./identity/ids.js";
@@ -137,10 +137,11 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
       return privateJson({ error: { code: "INVALID_LIMIT", message: "Limit must be an integer between 1 and 100." } }, 400);
     }
-    const assignmentFilter = context.req.query("assignment") ?? "all";
-    if (!["all", "mine", "assigned", "unassigned"].includes(assignmentFilter)) {
+    const rawAssignmentFilter = context.req.query("assignment") ?? "all";
+    if (!["all", "mine", "assigned", "unassigned"].includes(rawAssignmentFilter)) {
       return privateJson({ error: { code: "INVALID_ASSIGNMENT_FILTER", message: "Assignment filter must be all, mine, assigned or unassigned." } }, 400);
     }
+    const assignmentFilter = rawAssignmentFilter as "all" | "mine" | "assigned" | "unassigned";
     const activeAssignments = options.db.select({ submissionId: appListingReviewAssignments.submissionId })
       .from(appListingReviewAssignments).where(eq(appListingReviewAssignments.status, "active"));
     const assignmentCondition = assignmentFilter === "mine"
@@ -366,10 +367,11 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
       return privateJson({ error: { code: "INVALID_LIMIT", message: "Limit must be an integer between 1 and 100." } }, 400);
     }
-    const assignmentFilter = context.req.query("assignment") ?? "all";
-    if (!["all", "mine", "assigned", "unassigned"].includes(assignmentFilter)) {
+    const rawAssignmentFilter = context.req.query("assignment") ?? "all";
+    if (!["all", "mine", "assigned", "unassigned"].includes(rawAssignmentFilter)) {
       return privateJson({ error: { code: "INVALID_ASSIGNMENT_FILTER", message: "Assignment filter must be all, mine, assigned or unassigned." } }, 400);
     }
+    const assignmentFilter = rawAssignmentFilter as "all" | "mine" | "assigned" | "unassigned";
     const staffPrincipalId = context.get("staffAuth").staffPrincipalId;
     const assignmentCondition = assignmentFilter === "mine"
       ? eq(appListingAppeals.assignedToStaffPrincipalId, staffPrincipalId)
@@ -566,10 +568,11 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
       return privateJson({ error: { code: "INVALID_INPUT", message: "The report queue is invalid." } }, 400);
     }
     try {
-      const assignmentFilter = context.req.query("assignment") ?? "all";
-      if (!["all", "mine", "assigned", "unassigned"].includes(assignmentFilter)) {
+      const rawAssignmentFilter = context.req.query("assignment") ?? "all";
+      if (!["all", "mine", "assigned", "unassigned"].includes(rawAssignmentFilter)) {
         return privateJson({ error: { code: "INVALID_ASSIGNMENT_FILTER", message: "Assignment filter must be all, mine, assigned or unassigned." } }, 400);
       }
+      const assignmentFilter = rawAssignmentFilter as "all" | "mine" | "assigned" | "unassigned";
       const reports = await listMarketplaceListingReports(
         options.db, limit, rawQueue, assignmentFilter, context.get("staffAuth").staffPrincipalId
       );

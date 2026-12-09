@@ -250,6 +250,7 @@ export async function getMarketplaceListingReportForReporter(
     reportType: appListingReports.reportType,
     reasonCode: appListingReports.reasonCode,
     status: appListingReports.status,
+    assignedToStaffPrincipalId: appListingReports.assignedToStaffPrincipalId,
     decisionCode: appListingReports.decisionCode,
     createdAt: appListingReports.createdAt,
     resolvedAt: appListingReports.resolvedAt
@@ -503,23 +504,82 @@ export async function listMarketplaceListingReports(db: Database, limit = 50) {
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
     throw new MarketplaceReportError("INVALID_INPUT", "Limit must be an integer between 1 and 100.");
   }
-  return db.select({
+  const rows = await db.select({
     id: appListingReports.id, appId: appListingReports.appId, revisionId: appListingReports.revisionId,
-    reporterCanonicalUserId: appListingReports.reporterCanonicalUserId, reportType: appListingReports.reportType,
-    reasonCode: appListingReports.reasonCode, status: appListingReports.status,
-    assignedToStaffPrincipalId: appListingReports.assignedToStaffPrincipalId,
+    reportType: appListingReports.reportType, reasonCode: appListingReports.reasonCode,
+    status: appListingReports.status, assignedToStaffPrincipalId: appListingReports.assignedToStaffPrincipalId,
     createdAt: appListingReports.createdAt
   }).from(appListingReports)
     .where(inArray(appListingReports.status, ["open", "in_review"]))
     .orderBy(desc(appListingReports.createdAt), desc(appListingReports.id)).limit(limit);
+  return rows.map(({ assignedToStaffPrincipalId, ...report }) => ({
+    ...report,
+    assigned: assignedToStaffPrincipalId !== null
+  }));
 }
 
-export async function getMarketplaceListingReportForStaff(db: Database, reportId: string) {
+export async function isMarketplaceListingReportAssignedToStaff(
+  db: Database,
+  reportId: string,
+  staffPrincipalId: string
+): Promise<boolean> {
+  if (!isUuidV7(reportId) || !isUuidV7(staffPrincipalId)) return false;
+  const [assignment] = await db.select({ id: appListingReports.id })
+    .from(appListingReports)
+    .where(and(
+      eq(appListingReports.id, reportId),
+      eq(appListingReports.assignedToStaffPrincipalId, staffPrincipalId),
+      inArray(appListingReports.status, ["open", "in_review"])
+    ))
+    .limit(1);
+  return Boolean(assignment);
+}
+
+export async function getMarketplaceListingReportForStaff(
+  db: Database,
+  reportId: string,
+  access: {
+    includeEvidence: boolean;
+    includeCopyrightNotice: boolean;
+    staffPrincipalId: string;
+  }
+) {
   if (!isUuidV7(reportId)) throw new MarketplaceReportError("NOT_FOUND", "The report was not found.");
-  const [report] = await db.select().from(appListingReports).where(eq(appListingReports.id, reportId)).limit(1);
+  const [report] = await db.select({
+    id: appListingReports.id,
+    appId: appListingReports.appId,
+    revisionId: appListingReports.revisionId,
+    reportType: appListingReports.reportType,
+    reasonCode: appListingReports.reasonCode,
+    details: appListingReports.details,
+    ...(access.includeEvidence ? { evidence: appListingReports.evidence } : {}),
+    ...(access.includeCopyrightNotice ? { copyrightNotice: appListingReports.copyrightNotice } : {}),
+    status: appListingReports.status,
+    assignedToStaffPrincipalId: appListingReports.assignedToStaffPrincipalId,
+    decisionCode: appListingReports.decisionCode,
+    decisionNote: appListingReports.decisionNote,
+    resolvedAt: appListingReports.resolvedAt,
+    takedownAt: appListingReports.takedownAt,
+    restoredAt: appListingReports.restoredAt,
+    createdAt: appListingReports.createdAt,
+    updatedAt: appListingReports.updatedAt
+  }).from(appListingReports).where(eq(appListingReports.id, reportId)).limit(1);
   if (!report) throw new MarketplaceReportError("NOT_FOUND", "The report was not found.");
-  const events = await db.select().from(appListingReportEvents)
+  const events = await db.select({
+    id: appListingReportEvents.id,
+    eventType: appListingReportEvents.eventType,
+    reasonCode: appListingReportEvents.reasonCode,
+    note: appListingReportEvents.note,
+    ...(access.includeEvidence ? { evidence: appListingReportEvents.evidence } : {}),
+    createdAt: appListingReportEvents.createdAt
+  }).from(appListingReportEvents)
     .where(eq(appListingReportEvents.reportId, reportId))
     .orderBy(desc(appListingReportEvents.createdAt)).limit(100);
-  return { ...report, events };
+  const { assignedToStaffPrincipalId, ...safeReport } = report;
+  return {
+    ...safeReport,
+    assigned: assignedToStaffPrincipalId !== null,
+    assignedToCurrentStaff: assignedToStaffPrincipalId === access.staffPrincipalId,
+    events
+  };
 }

@@ -1,9 +1,10 @@
-name: Globe Play Developer Web CI
+name: Globe Play Web Surfaces CI
 
 on:
   pull_request:
     paths:
       - "apps/developer-web/**"
+      - "apps/staff-review-web/**"
       - "backend/src/marketplace/**"
       - "backend/src/services/marketplace-developers.ts"
       - "backend/src/marketplace-worker.ts"
@@ -31,6 +32,33 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  staff-review-web:
+    name: Build Globe Play Staff Review Console
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/staff-review-web
+    env:
+      NEXT_PUBLIC_AUTH_URL: https://api.globeapps.com/staging/api/auth
+      NEXT_PUBLIC_STAFF_REVIEW_API_URL: https://api.globeapps.com/staging/play-staff
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: TypeScript strict typecheck
+        run: npm run typecheck
+      - name: Build private staff console
+        run: npm run build
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Verify staff review queues and TOTP actions
+        run: npm run test:e2e
+
   developer-web:
     name: Build Globe Play Developer Portal
     runs-on: ubuntu-latest

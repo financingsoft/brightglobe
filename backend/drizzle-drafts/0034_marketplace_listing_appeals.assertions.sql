@@ -13,6 +13,8 @@ BEGIN
     RAISE EXCEPTION 'developer appeal role grants exceed open/read-only outcome scope';
   END IF;
   IF NOT has_table_privilege(v_staff, 'marketplace.app_listing_appeals', 'SELECT')
+     OR NOT has_column_privilege(v_staff, 'marketplace.app_listing_appeals', 'assigned_to_staff_principal_id', 'UPDATE')
+     OR NOT has_column_privilege(v_staff, 'marketplace.app_listing_appeals', 'assigned_at', 'UPDATE')
      OR NOT has_column_privilege(v_staff, 'marketplace.app_listing_appeals', 'status', 'UPDATE')
      OR NOT has_column_privilege(v_staff, 'marketplace.app_listing_appeal_events', 'id', 'INSERT')
      OR NOT has_column_privilege(v_staff, 'marketplace.app_listing_appeal_events', 'actor_canonical_user_id', 'INSERT')

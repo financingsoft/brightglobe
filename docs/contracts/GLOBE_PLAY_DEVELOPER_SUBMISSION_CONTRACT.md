@@ -1,6 +1,6 @@
 # Globe Play V1 — Developer Listing Submission Contract
 
-- Status: immutable submission foundation is merged; appeal API and lifecycle are implemented on the current Round 7 branch and await PR review. No Staging or Production deployment.
+- Status: immutable submission foundation and the appeal API/lifecycle are merged in PR #125. No Staging or Production deployment.
 - Delivery stage: Round 6 developer submission foundation plus Round 7 appeal lifecycle.
 - Authority: `docs/PLAY_MARKETPLACE_IMPLEMENTATION_PLAN.md`, `docs/PLAY_MARKETPLACE_MASTER_CONTRACT.md`, and the Marketplace Data Contract.
 - Scope: authenticated developer submission of localized listing revisions as one immutable review envelope, plus one owner/admin appeal of a rejected submission.

@@ -4,6 +4,8 @@ import type { Database } from "../db/client.js";
 import { createUuidV7 } from "../identity/ids.js";
 import {
   MarketplaceAppealError,
+  claimMarketplaceListingAppeal,
+  recordMarketplaceListingAppealFinding,
   submitMarketplaceListingAppeal,
   decideMarketplaceListingAppeal
 } from "./marketplace-appeals.js";
@@ -68,6 +70,32 @@ test("appeal decision requires a fresh idempotency key and independent outcome",
       outcome: "invalid" as unknown as "upheld",
       reasonCode: "appeal.reopened",
       note: "The original rejection did not address the submitted evidence."
+    }),
+    (error: unknown) => error instanceof MarketplaceAppealError && error.code === "INVALID_INPUT"
+  );
+});
+
+test("appeal claim requires a valid idempotency key and reason before opening a transaction", async () => {
+  await assert.rejects(
+    () => claimMarketplaceListingAppeal({} as Database, {
+      appealId: createUuidV7(),
+      staffPrincipalId: createUuidV7(),
+      idempotencyKey: "short",
+      reason: "Claiming this appeal for review."
+    }),
+    (error: unknown) => error instanceof MarketplaceAppealError && error.code === "INVALID_INPUT"
+  );
+});
+
+test("appeal findings require a valid bounded evidence object before opening a transaction", async () => {
+  await assert.rejects(
+    () => recordMarketplaceListingAppealFinding({} as Database, {
+      appealId: createUuidV7(),
+      staffPrincipalId: createUuidV7(),
+      idempotencyKey: "appeal-finding-key-0001",
+      reasonCode: "appeal.evidence_review",
+      note: "This finding contains an evidence payload that exceeds the supported limit.",
+      evidence: { content: "x".repeat(17000) }
     }),
     (error: unknown) => error instanceof MarketplaceAppealError && error.code === "INVALID_INPUT"
   );

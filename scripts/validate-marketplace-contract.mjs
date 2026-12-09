@@ -57,8 +57,9 @@ if (manifest) {
     }
     if (ids.has(route.id)) fail.push("Duplicate route id: " + route.id);
     ids.add(route.id);
-    if (patterns.has(route.pattern)) fail.push("Duplicate route pattern: " + route.pattern);
-    patterns.add(route.pattern);
+    const routeKey = String(route.surface) + ":" + String(route.pattern);
+    if (patterns.has(routeKey)) fail.push("Duplicate route pattern within surface " + route.surface + ": " + route.pattern);
+    patterns.add(routeKey);
     if (typeof route.pattern !== "string" || !route.pattern.startsWith("/")) fail.push(label + ": pattern must start with /");
     if (!["public","authenticated","privileged"].includes(route.access)) fail.push(label + ": invalid access class");
     if (!["public-edge","private-no-store"].includes(route.cache)) fail.push(label + ": invalid cache class");

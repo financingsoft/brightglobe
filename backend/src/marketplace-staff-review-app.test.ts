@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createStaffReviewApp } from "./marketplace-staff-review-app.js";
+import { createStaffReviewApp, projectStaffReportDetail } from "./marketplace-staff-review-app.js";
 import type { Database } from "./db/client.js";
 import type { BetterAuthInstance } from "./auth.js";
 
@@ -15,6 +15,44 @@ function createApp(rateAllowed = true) {
   });
   return app;
 }
+
+test("staff report detail hides reporter IDs, copyright and evidence fields without explicit permissions", () => {
+  const report = {
+    id: "report-1",
+    reporterCanonicalUserId: "private-reporter-id",
+    details: "A report summary.",
+    evidence: { objectVersionId: "private-object-version" },
+    copyrightNotice: { claimantEmail: "claimant@example.invalid", workDescription: "Protected work" },
+    events: [{
+      id: "event-1",
+      actorCanonicalUserId: "private-user-id",
+      actorStaffPrincipalId: "private-staff-id",
+      eventType: "finding",
+      note: "A safe internal note.",
+      evidence: { objectVersionId: "private-event-object-version" }
+    }]
+  };
+
+  const ordinary = projectStaffReportDetail(report, new Set(["globe.play.report.read"]));
+  assert.equal("reporterCanonicalUserId" in ordinary, false);
+  assert.equal("evidence" in ordinary, false);
+  assert.equal("copyrightNotice" in ordinary, false);
+  const ordinaryEvents = ordinary.events as Array<Record<string, unknown>>;
+  assert.equal("actorCanonicalUserId" in ordinaryEvents[0]!, false);
+  assert.equal("actorStaffPrincipalId" in ordinaryEvents[0]!, false);
+  assert.equal("evidence" in ordinaryEvents[0]!, false);
+
+  const restricted = projectStaffReportDetail(report, new Set([
+    "globe.play.report.read",
+    "globe.play.copyright.read",
+    "globe.play.evidence.read"
+  ]));
+  assert.deepEqual(restricted.evidence, report.evidence);
+  assert.deepEqual(restricted.copyrightNotice, report.copyrightNotice);
+  const restrictedEvents = restricted.events as Array<Record<string, unknown>>;
+  assert.deepEqual(restrictedEvents[0]?.evidence, report.events[0]?.evidence);
+  assert.equal("actorStaffPrincipalId" in restrictedEvents[0]!, false);
+});
 
 test("staff review health endpoint is private and does not require database or rate-limit availability", async () => {
   const response = await createApp(false).request("/health/live");

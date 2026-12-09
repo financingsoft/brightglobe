@@ -12,8 +12,10 @@ import {
 import { createUuidV7 } from "../identity/ids.js";
 import { createDeveloperOrganization } from "./marketplace-developers.js";
 import {
+  claimMarketplaceListingAppeal,
   decideMarketplaceListingAppeal,
   MarketplaceAppealError,
+  recordMarketplaceListingAppealFinding,
   submitMarketplaceListingAppeal
 } from "./marketplace-appeals.js";
 
@@ -56,6 +58,7 @@ test("listing appeals are tenant-authorized, idempotent, append-only and four-ey
     const reviewerId = await addStaffPrincipal("Original Reviewer");
     const approverId = await addStaffPrincipal("Original Approver");
     const appealReviewerId = await addStaffPrincipal("Independent Appeal Reviewer");
+    const appealApproverId = await addStaffPrincipal("Independent Appeal Approver");
 
     const client = await pool.connect();
     try {
@@ -145,6 +148,52 @@ test("listing appeals are tenant-authorized, idempotent, append-only and four-ey
     assert.equal(replay.replayed, true);
 
     await assert.rejects(
+      () => claimMarketplaceListingAppeal(db, {
+        appealId: opened.appealId,
+        staffPrincipalId: reviewerId,
+        idempotencyKey: "appeal-original-reviewer-0001",
+        reason: "The original reviewer must not review this appeal."
+      }),
+      (error: unknown) => error instanceof MarketplaceAppealError && error.code === "FOUR_EYES_REQUIRED"
+    );
+
+    const claimed = await claimMarketplaceListingAppeal(db, {
+      appealId: opened.appealId,
+      staffPrincipalId: appealReviewerId,
+      idempotencyKey: "appeal-claim-reviewer-0001",
+      reason: "Claiming this appeal for an independent evidence review."
+    });
+    assert.equal(claimed.assignedToStaffPrincipalId, appealReviewerId);
+    assert.equal(claimed.replayed, false);
+    const claimReplay = await claimMarketplaceListingAppeal(db, {
+      appealId: opened.appealId,
+      staffPrincipalId: appealReviewerId,
+      idempotencyKey: "appeal-claim-reviewer-0001",
+      reason: "Claiming this appeal for an independent evidence review."
+    });
+    assert.equal(claimReplay.replayed, true);
+
+    const finding = await recordMarketplaceListingAppealFinding(db, {
+      appealId: opened.appealId,
+      staffPrincipalId: appealReviewerId,
+      idempotencyKey: "appeal-finding-reviewer-0001",
+      reasonCode: "appeal.evidence_review",
+      note: "The submitted evidence materially addresses the original rejection reason.",
+      evidence: { evidenceRef: "private://appeal/reviewed-evidence" }
+    });
+    assert.equal(finding.replayed, false);
+    const findingReplay = await recordMarketplaceListingAppealFinding(db, {
+      appealId: opened.appealId,
+      staffPrincipalId: appealReviewerId,
+      idempotencyKey: "appeal-finding-reviewer-0001",
+      reasonCode: "appeal.evidence_review",
+      note: "The submitted evidence materially addresses the original rejection reason.",
+      evidence: { evidenceRef: "private://appeal/reviewed-evidence" }
+    });
+    assert.equal(findingReplay.eventId, finding.eventId);
+    assert.equal(findingReplay.replayed, true);
+
+    await assert.rejects(
       () => decideMarketplaceListingAppeal(db, {
         appealId: opened.appealId, staffPrincipalId: reviewerId,
         idempotencyKey: "appeal-reviewer-key-0001",
@@ -154,9 +203,29 @@ test("listing appeals are tenant-authorized, idempotent, append-only and four-ey
       (error: unknown) => error instanceof MarketplaceAppealError && error.code === "FOUR_EYES_REQUIRED"
     );
 
+    await assert.rejects(
+      () => decideMarketplaceListingAppeal(db, {
+        appealId: opened.appealId, staffPrincipalId: approverId,
+        idempotencyKey: "appeal-original-approver-0001",
+        outcome: "overturned", reasonCode: "appeal.reopened",
+        note: "The original listing approver must not decide this appeal."
+      }),
+      (error: unknown) => error instanceof MarketplaceAppealError && error.code === "FOUR_EYES_REQUIRED"
+    );
+
+    await assert.rejects(
+      () => decideMarketplaceListingAppeal(db, {
+        appealId: opened.appealId, staffPrincipalId: appealReviewerId,
+        idempotencyKey: "appeal-reviewer-key-0002",
+        outcome: "overturned", reasonCode: "appeal.reopened",
+        note: "The assigned appeal reviewer cannot approve their own recommendation."
+      }),
+      (error: unknown) => error instanceof MarketplaceAppealError && error.code === "FOUR_EYES_REQUIRED"
+    );
+
     const decision = await decideMarketplaceListingAppeal(db, {
-      appealId: opened.appealId, staffPrincipalId: appealReviewerId,
-      idempotencyKey: "appeal-reviewer-key-0002",
+      appealId: opened.appealId, staffPrincipalId: appealApproverId,
+      idempotencyKey: "appeal-approver-key-0001",
       outcome: "overturned", reasonCode: "appeal.reopened",
       note: "The original rejection did not address the evidence; submit a fresh revision."
     });
@@ -165,8 +234,8 @@ test("listing appeals are tenant-authorized, idempotent, append-only and four-ey
     assert.equal(decision.replayed, false);
 
     const decisionReplay = await decideMarketplaceListingAppeal(db, {
-      appealId: opened.appealId, staffPrincipalId: appealReviewerId,
-      idempotencyKey: "appeal-reviewer-key-0002",
+      appealId: opened.appealId, staffPrincipalId: appealApproverId,
+      idempotencyKey: "appeal-approver-key-0001",
       outcome: "overturned", reasonCode: "appeal.reopened",
       note: "The original rejection did not address the evidence; submit a fresh revision."
     });
@@ -181,9 +250,11 @@ test("listing appeals are tenant-authorized, idempotent, append-only and four-ey
     const [draft] = await db.select().from(appListingRevisions).where(eq(appListingRevisions.id, decision.draftRevisionIds[0]!));
     assert.equal(draft?.status, "draft");
     const events = await db.select().from(appListingAppealEvents).where(eq(appListingAppealEvents.appealId, opened.appealId));
-    assert.equal(events.length, 2);
+    assert.equal(events.length, 4);
+    assert.ok(events.some((event) => event.eventType === "assigned" && event.actorStaffPrincipalId === appealReviewerId));
+    assert.ok(events.some((event) => event.eventType === "finding" && event.actorStaffPrincipalId === appealReviewerId));
     const timeline = await db.select().from(appListingReviewEvents).where(eq(appListingReviewEvents.submissionId, submissionId));
-    assert.ok(timeline.some((event) => event.eventType === "appeal_decided" && event.actorStaffPrincipalId === appealReviewerId));
+    assert.ok(timeline.some((event) => event.eventType === "appeal_decided" && event.actorStaffPrincipalId === appealApproverId));
   } finally {
     await pool.end();
   }

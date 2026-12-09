@@ -86,6 +86,7 @@ jobs:
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle/0033_globe_play_staff_review_rbac.sql
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle/0034_globe_play_listing_approval_separation.sql
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle/0035_globe_play_report_takedown_rbac.sql
+          psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle/0036_globe_play_restricted_report_access.sql
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE TABLE public."session" (id text PRIMARY KEY, expires_at timestamptz NOT NULL, token text NOT NULL UNIQUE, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(), ip_address text, user_agent text, user_id text NOT NULL REFERENCES public."user"(id) ON DELETE CASCADE);'
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE INDEX session_user_id_idx ON public."session" (user_id);'
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE TABLE public.provider_identities (id uuid PRIMARY KEY, canonical_user_id uuid NOT NULL, provider varchar(32) NOT NULL, provider_subject varchar(256) NOT NULL, verified_at timestamptz, created_at timestamptz NOT NULL DEFAULT now());'
@@ -138,6 +139,7 @@ jobs:
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle-drafts/0034_marketplace_listing_appeals.behavior.sql
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle-drafts/0035_marketplace_listing_reports_takedown.sql
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle-drafts/0035_marketplace_listing_reports_takedown.assertions.sql
+          psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle-drafts/0036_globe_play_restricted_report_access.assertions.sql
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'SET ROLE brightglobe_play_staff_review_app; BEGIN; SELECT id, status, takedown_report_id FROM marketplace.apps; SELECT id, status, report_type FROM marketplace.app_listing_reports; SELECT id, event_type FROM marketplace.app_listing_report_events; ROLLBACK;'
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'SET ROLE brightglobe_play_developer_app; BEGIN; SELECT id FROM marketplace.developers FOR UPDATE; SELECT developer_id FROM marketplace.developer_memberships FOR UPDATE; SELECT id FROM marketplace.developer_invitations FOR UPDATE; SELECT id FROM marketplace.apps FOR UPDATE; SELECT id FROM marketplace.app_listing_revisions FOR UPDATE; SELECT id, status, reason, evidence FROM marketplace.app_listing_appeals; ROLLBACK;'
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'SET ROLE brightglobe_play_staff_review_app; BEGIN; SELECT id FROM marketplace.app_listing_submissions; SELECT id FROM marketplace.app_listing_review_assignments; SELECT id FROM marketplace.app_listing_review_events; SELECT id FROM marketplace.app_listing_appeals; SELECT id FROM marketplace.app_listing_appeal_events; ROLLBACK;'

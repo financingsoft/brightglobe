@@ -56,6 +56,8 @@ CREATE TABLE marketplace.app_listing_appeals (
   reason text NOT NULL,
   evidence jsonb NOT NULL DEFAULT '{}'::jsonb,
   status varchar(16) NOT NULL DEFAULT 'open',
+  assigned_to_staff_principal_id uuid REFERENCES public.staff_principals(id) ON DELETE RESTRICT,
+  assigned_at timestamptz,
   decision_code varchar(48),
   decision_note text,
   decided_by_staff_principal_id uuid REFERENCES public.staff_principals(id) ON DELETE RESTRICT,
@@ -66,6 +68,7 @@ CREATE TABLE marketplace.app_listing_appeals (
   CONSTRAINT app_listing_appeals_reason_check CHECK (length(btrim(reason)) BETWEEN 8 AND 5000),
   CONSTRAINT app_listing_appeals_idempotency_check CHECK (length(btrim(idempotency_key)) BETWEEN 16 AND 128),
   CONSTRAINT app_listing_appeals_evidence_check CHECK (jsonb_typeof(evidence) = 'object'),
+  CONSTRAINT app_listing_appeals_assignment_check CHECK ((assigned_to_staff_principal_id IS NULL AND assigned_at IS NULL) OR (assigned_to_staff_principal_id IS NOT NULL AND assigned_at IS NOT NULL)),
   CONSTRAINT app_listing_appeals_decision_check CHECK (
     (status IN ('open','withdrawn') AND decision_code IS NULL AND decision_note IS NULL AND decided_by_staff_principal_id IS NULL AND decided_at IS NULL)
     OR
@@ -75,6 +78,7 @@ CREATE TABLE marketplace.app_listing_appeals (
   CONSTRAINT app_listing_appeals_idempotency_uidx UNIQUE (submission_id, idempotency_key)
 );
 CREATE INDEX app_listing_appeals_status_created_idx ON marketplace.app_listing_appeals(status, created_at DESC);
+CREATE INDEX app_listing_appeals_assignee_status_idx ON marketplace.app_listing_appeals(assigned_to_staff_principal_id, status, created_at DESC);
 CREATE INDEX app_listing_appeals_developer_created_idx ON marketplace.app_listing_appeals(developer_id, created_at DESC);
 
 CREATE OR REPLACE FUNCTION marketplace.guard_listing_submission_immutable()
@@ -155,9 +159,9 @@ CREATE TABLE marketplace.app_listing_appeal_events (
   CONSTRAINT app_listing_appeal_events_actor_check CHECK (
     (actor_type = 'developer' AND actor_canonical_user_id IS NOT NULL AND actor_staff_principal_id IS NULL AND event_type IN ('opened','withdrawn'))
     OR
-    (actor_type = 'staff' AND actor_canonical_user_id IS NULL AND actor_staff_principal_id IS NOT NULL AND event_type IN ('finding','decided'))
+    (actor_type = 'staff' AND actor_canonical_user_id IS NULL AND actor_staff_principal_id IS NOT NULL AND event_type IN ('assigned','finding','decided'))
   ),
-  CONSTRAINT app_listing_appeal_events_type_check CHECK (event_type IN ('opened','finding','decided','withdrawn')),
+  CONSTRAINT app_listing_appeal_events_type_check CHECK (event_type IN ('opened','assigned','finding','decided','withdrawn')),
   CONSTRAINT app_listing_appeal_events_reason_check CHECK (reason_code IS NULL OR reason_code ~ '^[a-z][a-z0-9_.-]{1,47}$'),
   CONSTRAINT app_listing_appeal_events_note_check CHECK (note IS NULL OR length(note) <= 10000),
   CONSTRAINT app_listing_appeal_events_evidence_check CHECK (jsonb_typeof(evidence) = 'object'),
@@ -192,7 +196,7 @@ BEGIN
     END IF;
   ELSIF current_user = 'brightglobe_play_staff_review_app' THEN
     IF NEW.actor_type <> 'staff' OR NEW.actor_canonical_user_id IS NOT NULL
-       OR NEW.actor_staff_principal_id IS NULL OR NEW.event_type NOT IN ('finding','decided')
+       OR NEW.actor_staff_principal_id IS NULL OR NEW.event_type NOT IN ('assigned','finding','decided')
        OR NOT EXISTS (
          SELECT 1 FROM public.staff_principals sp
          WHERE sp.id = NEW.actor_staff_principal_id AND sp.status = 'active'
@@ -243,7 +247,7 @@ GRANT INSERT (
   event_type, reason_code, note, evidence, idempotency_key, created_at
 ) ON TABLE marketplace.app_listing_appeal_events TO brightglobe_play_staff_review_app;
 GRANT UPDATE (
-  status, decision_code, decision_note, decided_by_staff_principal_id, decided_at, updated_at
+  assigned_to_staff_principal_id, assigned_at, status, decision_code, decision_note, decided_by_staff_principal_id, decided_at, updated_at
 ) ON TABLE marketplace.app_listing_appeals TO brightglobe_play_staff_review_app;
 GRANT UPDATE (reviewed_by_staff_principal_id, reviewed_at, decision_code, decision_note, updated_at)
   ON TABLE marketplace.app_listing_submissions TO brightglobe_play_staff_review_app;

@@ -6,12 +6,13 @@ import { createRequireStaffPermission, createRequireStaffPermissionWithStepUp, t
 import type { Database } from "./db/client.js";
 import { appListingAppealEvents, appListingAppeals, appListingReviewEvents, appListingSubmissions, apps } from "./db/marketplace-schema.js";
 import { createStaffStepUpRoutes } from "./routes/staff-step-up.js";
-import { isUuidV7 } from "./identity/ids.js";
+import { staffAuditEvents } from "./db/schema.js";
+import { createUuidV7, isUuidV7 } from "./identity/ids.js";
 import { claimListingReview, ListingReviewAssignmentError, recordListingReviewFinding, ListingReviewFindingError, requestListingChanges, ListingReviewChangesRequestedError, decideListingReview, ListingReviewDecisionError } from "./marketplace-listing-review-service.js";
-import { decideMarketplaceListingAppeal, MarketplaceAppealError } from "./services/marketplace-appeals.js";
+import { claimMarketplaceListingAppeal, decideMarketplaceListingAppeal, MarketplaceAppealError, recordMarketplaceListingAppealFinding } from "./services/marketplace-appeals.js";
 import {
   claimMarketplaceListingReport, dismissMarketplaceListingReport, executeMarketplaceListingTakedown,
-  getMarketplaceListingReportForStaff, listMarketplaceListingReports, MarketplaceReportError,
+  getMarketplaceListingReportForStaff, isMarketplaceListingReportAssignedToStaff, listMarketplaceListingReports, MarketplaceReportError,
   recordMarketplaceListingReportFinding
 } from "./services/marketplace-reports.js";
 
@@ -38,6 +39,41 @@ function privateJson(data: unknown, status = 200) {
 }
 
 /** Dedicated privileged review surface. Never mount this app on the developer Worker. */
+export function projectStaffReportDetail(report: object, permissions: ReadonlySet<string>): Record<string, unknown> {
+  const source = report as Record<string, unknown>;
+  const canReadCopyright = permissions.has("globe.play.copyright.read");
+  const canReadEvidence = permissions.has("globe.play.evidence.read");
+  const {
+    reporterCanonicalUserId: _reporterCanonicalUserId,
+    evidence,
+    copyrightNotice,
+    events: rawEvents,
+    ...safeReport
+  } = source;
+  void _reporterCanonicalUserId;
+  const events = Array.isArray(rawEvents) ? rawEvents : [];
+  return {
+    ...safeReport,
+    ...(canReadEvidence ? { evidence } : {}),
+    ...(canReadCopyright ? { copyrightNotice } : {}),
+    events: events.map((entry) => {
+      const event = entry as Record<string, unknown>;
+      const {
+        actorCanonicalUserId: _actorCanonicalUserId,
+        actorStaffPrincipalId: _actorStaffPrincipalId,
+        evidence: eventEvidence,
+        ...safeEvent
+      } = event;
+      void _actorCanonicalUserId;
+      void _actorStaffPrincipalId;
+      return {
+        ...safeEvent,
+        ...(canReadEvidence ? { evidence: eventEvidence } : {})
+      };
+    })
+  };
+}
+
 export function createStaffReviewApp(options: StaffReviewAppOptions) {
   const app = new Hono();
   const origins = new Set(options.allowedOrigins);
@@ -321,11 +357,9 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
       id: appListingAppeals.id,
       submissionId: appListingAppeals.submissionId,
       appId: appListingAppeals.appId,
-      developerId: appListingAppeals.developerId,
-      appellantCanonicalUserId: appListingAppeals.appellantCanonicalUserId,
       reason: appListingAppeals.reason,
-      evidence: appListingAppeals.evidence,
       status: appListingAppeals.status,
+      assigned: sql`${appListingAppeals.assignedToStaffPrincipalId} IS NOT NULL`,
       createdAt: appListingAppeals.createdAt
     }).from(appListingAppeals)
       .where(eq(appListingAppeals.status, "open"))
@@ -337,16 +371,54 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
   appealRoutes.get("/appeals/:appealId", async (context) => {
     const appealId = context.req.param("appealId");
     if (!isUuidV7(appealId)) return privateJson({ error: { code: "NOT_FOUND", message: "The listing appeal was not found." } }, 404);
-    const [appeal] = await options.db.select().from(appListingAppeals)
-      .where(eq(appListingAppeals.id, appealId)).limit(1);
+    const staff = context.get("staffAuth");
+    const canReadEvidence = staff.permissions.has("globe.play.evidence.read");
+    if (canReadEvidence) {
+      const now = new Date();
+      await options.db.insert(staffAuditEvents).values({
+        id: createUuidV7(now.getTime()),
+        actorStaffId: staff.staffPrincipalId,
+        subjectStaffId: null,
+        action: "globe.play.evidence.read",
+        reason: "Read restricted appeal evidence metadata for an authorized appeal review.",
+        metadata: { appealId },
+        createdAt: now
+      });
+    }
+    const [appeal] = await options.db.select({
+      id: appListingAppeals.id,
+      submissionId: appListingAppeals.submissionId,
+      appId: appListingAppeals.appId,
+      reason: appListingAppeals.reason,
+      ...(canReadEvidence ? { evidence: appListingAppeals.evidence } : {}),
+      status: appListingAppeals.status,
+      assigned: sql`${appListingAppeals.assignedToStaffPrincipalId} IS NOT NULL`,
+      assignedToStaffPrincipalId: appListingAppeals.assignedToStaffPrincipalId,
+      assignedAt: appListingAppeals.assignedAt,
+      decisionCode: appListingAppeals.decisionCode,
+      decisionNote: appListingAppeals.decisionNote,
+      decidedAt: appListingAppeals.decidedAt,
+      createdAt: appListingAppeals.createdAt,
+      updatedAt: appListingAppeals.updatedAt
+    }).from(appListingAppeals).where(eq(appListingAppeals.id, appealId)).limit(1);
     if (!appeal) return privateJson({ error: { code: "NOT_FOUND", message: "The listing appeal was not found." } }, 404);
-    const events = await options.db.select().from(appListingAppealEvents)
+    const events = await options.db.select({
+      id: appListingAppealEvents.id,
+      eventType: appListingAppealEvents.eventType,
+      reasonCode: appListingAppealEvents.reasonCode,
+      note: appListingAppealEvents.note,
+      ...(canReadEvidence ? { evidence: appListingAppealEvents.evidence } : {}),
+      createdAt: appListingAppealEvents.createdAt
+    }).from(appListingAppealEvents)
       .where(eq(appListingAppealEvents.appealId, appealId))
       .orderBy(desc(appListingAppealEvents.createdAt))
       .limit(100);
+    const { assignedToStaffPrincipalId, ...safeAppeal } = appeal;
     return privateJson({
       data: {
-        ...appeal,
+        ...safeAppeal,
+        assignedToCurrentStaff: assignedToStaffPrincipalId === staff.staffPrincipalId,
+        assignedAt: appeal.assignedAt?.toISOString() ?? null,
         createdAt: appeal.createdAt.toISOString(),
         updatedAt: appeal.updatedAt.toISOString(),
         decidedAt: appeal.decidedAt?.toISOString() ?? null,
@@ -354,6 +426,71 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
       }
     });
   });
+
+  appealRoutes.post(
+    "/appeals/:appealId/claim",
+    createRequireStaffPermission(options.db, options.auth, "globe.play.appeal.decide"),
+    async (context) => {
+      const appealId = context.req.param("appealId");
+      if (!isUuidV7(appealId)) return privateJson({ error: { code: "NOT_FOUND", message: "The listing appeal was not found." } }, 404);
+      const body = await context.req.json().catch(() => null) as { reason?: unknown } | null;
+      if (!body || typeof body.reason !== "string") return privateJson({ error: { code: "INVALID_INPUT", message: "A claim reason is required." } }, 400);
+      try {
+        const result = await claimMarketplaceListingAppeal(options.db, {
+          appealId,
+          staffPrincipalId: context.get("staffAuth").staffPrincipalId,
+          idempotencyKey: context.req.header("Idempotency-Key") ?? "",
+          reason: body.reason
+        });
+        return privateJson({ data: result }, result.replayed ? 200 : 201);
+      } catch (error) {
+        if (error instanceof MarketplaceAppealError) {
+          const status = error.code === "NOT_FOUND" ? 404
+            : error.code === "INVALID_INPUT" ? 400
+            : error.code === "FORBIDDEN" ? 403
+            : error.code === "CONFLICT" || error.code === "IDEMPOTENCY_CONFLICT" ? 409 : 422;
+          return privateJson({ error: { code: error.code, message: error.message } }, status);
+        }
+        throw error;
+      }
+    }
+  );
+
+  appealRoutes.post(
+    "/appeals/:appealId/findings",
+    createRequireStaffPermission(options.db, options.auth, "globe.play.appeal.decide"),
+    async (context) => {
+      const appealId = context.req.param("appealId");
+      if (!isUuidV7(appealId)) return privateJson({ error: { code: "NOT_FOUND", message: "The listing appeal was not found." } }, 404);
+      const body = await context.req.json().catch(() => null) as {
+        reasonCode?: unknown; note?: unknown; evidence?: unknown;
+      } | null;
+      if (!body || typeof body.reasonCode !== "string" || typeof body.note !== "string" ||
+          (body.evidence !== undefined && (!body.evidence || typeof body.evidence !== "object" || Array.isArray(body.evidence)))) {
+        return privateJson({ error: { code: "INVALID_INPUT", message: "An appeal finding reason, note and object evidence are required." } }, 400);
+      }
+      try {
+        const result = await recordMarketplaceListingAppealFinding(options.db, {
+          appealId,
+          staffPrincipalId: context.get("staffAuth").staffPrincipalId,
+          idempotencyKey: context.req.header("Idempotency-Key") ?? "",
+          reasonCode: body.reasonCode,
+          note: body.note,
+          evidence: body.evidence as Record<string, unknown> | undefined
+        });
+        return privateJson({ data: result }, result.replayed ? 200 : 201);
+      } catch (error) {
+        if (error instanceof MarketplaceAppealError) {
+          const status = error.code === "NOT_FOUND" ? 404
+            : error.code === "INVALID_INPUT" ? 400
+            : error.code === "FORBIDDEN" ? 403
+            : error.code === "CONFLICT" || error.code === "IDEMPOTENCY_CONFLICT" ? 409 : 422;
+          return privateJson({ error: { code: error.code, message: error.message } }, status);
+        }
+        throw error;
+      }
+    }
+  );
 
   appealRoutes.post(
     "/appeals/:appealId/decision",
@@ -412,16 +549,51 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
 
   reportRoutes.get("/:reportId", async (context) => {
     try {
-      const report = await getMarketplaceListingReportForStaff(options.db, context.req.param("reportId"));
+      const reportId = context.req.param("reportId");
+      const staff = context.get("staffAuth");
+      const assignedToCurrentStaff = await isMarketplaceListingReportAssignedToStaff(
+        options.db, reportId, staff.staffPrincipalId
+      );
+      const canReadCopyright = assignedToCurrentStaff && staff.permissions.has("globe.play.copyright.read");
+      const canReadEvidence = assignedToCurrentStaff && staff.permissions.has("globe.play.evidence.read");
+      const restrictedReads: Array<{ action: string; reason: string }> = [];
+      if (canReadCopyright) restrictedReads.push({
+        action: "globe.play.copyright.read",
+        reason: "Read restricted copyright claimant notice fields for an assigned report."
+      });
+      if (canReadEvidence) restrictedReads.push({
+        action: "globe.play.evidence.read",
+        reason: "Read restricted report evidence metadata for an assigned report."
+      });
+      if (restrictedReads.length > 0) {
+        const now = new Date();
+        await options.db.insert(staffAuditEvents).values(restrictedReads.map((read, index) => ({
+          id: createUuidV7(now.getTime() + index),
+          actorStaffId: staff.staffPrincipalId,
+          action: read.action,
+          reason: read.reason,
+          metadata: { reportId },
+          createdAt: now
+        })));
+      }
+      const report = await getMarketplaceListingReportForStaff(options.db, reportId, {
+        includeEvidence: canReadEvidence,
+        includeCopyrightNotice: canReadCopyright,
+        staffPrincipalId: staff.staffPrincipalId
+      });
+      const projected = projectStaffReportDetail(report, staff.permissions);
       return privateJson({
         data: {
-          ...report,
+          ...projected,
           createdAt: report.createdAt.toISOString(),
           updatedAt: report.updatedAt.toISOString(),
           resolvedAt: report.resolvedAt?.toISOString() ?? null,
           takedownAt: report.takedownAt?.toISOString() ?? null,
           restoredAt: report.restoredAt?.toISOString() ?? null,
-          events: report.events.map((event) => ({ ...event, createdAt: event.createdAt.toISOString() }))
+          events: (projected.events as Array<Record<string, unknown>>).map((event) => ({
+            ...event,
+            createdAt: event.createdAt instanceof Date ? event.createdAt.toISOString() : event.createdAt
+          }))
         }
       });
     } catch (error) {

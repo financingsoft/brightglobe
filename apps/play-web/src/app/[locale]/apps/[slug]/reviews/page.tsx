@@ -4,7 +4,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
 import { getPublicReviews, type PublicLocale } from "@/lib/public-api";
 import { ShareAppButton } from "@/components/share-app-button";
-import { AccountNav } from "@/components/account-components";
+import { AccountNav, ReviewVoteControls } from "@/components/account-components";
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string; slug: string }> }): Promise<Metadata> {
   const { locale, slug } = await params;
@@ -54,7 +54,7 @@ export default async function AppReviewsPage({
             <div className="review-card-head"><strong>{review.author.displayName}</strong><time dateTime={review.createdAt}>{new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(review.createdAt))}</time></div>
             {review.rating !== null ? <div className="review-stars" aria-label={t("ratingOutOfFive", { rating: review.rating })}>{"★".repeat(Math.max(0, Math.min(5, review.rating)))}</div> : null}
             {review.title ? <h2>{review.title}</h2> : null}<p>{review.body}</p>
-            <div className="review-card-foot">{review.appVersion ? <span>{t("version", { version: review.appVersion })}</span> : null}<span>{t("helpfulCount", { count: review.helpfulCount })}</span>{review.author.publisherAffiliation !== "none" ? <span>{t("affiliationDisclosed")}</span> : null}</div>
+            <div className="review-card-foot">{review.appVersion ? <span>{t("version", { version: review.appVersion })}</span> : null}<ReviewVoteControls reviewId={review.id} locale={locale} />{review.author.publisherAffiliation !== "none" ? <span>{t("affiliationDisclosed")}</span> : null}</div>
           </article>) : <div className="empty-state">{t("empty")}</div>}
         </section>
         {reviews.pageInfo.hasNextPage && reviews.pageInfo.nextCursor ? (

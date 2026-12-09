@@ -258,13 +258,37 @@ export function ReviewVoteControls({ reviewId, locale }: { reviewId: string; loc
   const t = useTranslations("appReviews");
   const { data: session, isPending } = authClient.useSession();
   const [vote, setVote] = useState<"helpful" | "not_helpful" | null>(null);
+  const [canVote, setCanVote] = useState(false);
+  const [loadingVoteState, setLoadingVoteState] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => { setVote(null); }, [session?.user?.id]);
+  useEffect(() => {
+    if (!session?.user?.id) {
+      setVote(null);
+      setCanVote(false);
+      setLoadingVoteState(false);
+      setError("");
+      return;
+    }
+    const controller = new AbortController();
+    setLoadingVoteState(true);
+    setError("");
+    playUserApi<{ vote: "helpful" | "not_helpful" | null; canVote: boolean }>(
+      `/reviews/${encodeURIComponent(reviewId)}/votes`, { signal: controller.signal }
+    ).then((result) => {
+      setVote(result.vote);
+      setCanVote(result.canVote);
+    }).catch((caught) => {
+      if (!controller.signal.aborted) setError(errorMessage(caught));
+    }).finally(() => {
+      if (!controller.signal.aborted) setLoadingVoteState(false);
+    });
+    return () => controller.abort();
+  }, [session?.user?.id, reviewId]);
 
   async function cast(nextVote: "helpful" | "not_helpful") {
-    if (!session) return;
+    if (!session || !canVote) return;
     setBusy(true);
     setError("");
     try {
@@ -282,11 +306,14 @@ export function ReviewVoteControls({ reviewId, locale }: { reviewId: string; loc
 
   if (isPending) return null;
   if (!session) return <Link className="text-link" href={`/${locale}/login`}>{t("signInToVote")}</Link>;
-  if (vote) return <span className="interaction-success" role="status">{t("voteThanks")}</span>;
+  if (loadingVoteState) return null;
+  if (!canVote && !error) return <span className="muted-copy">{t("notEligibleToVote")}</span>;
+  if (error && vote === null && !canVote) return <span className="interaction-error" role="alert">{error}</span>;
   return (
     <div className="review-vote-controls">
-      <button type="button" className="text-button" disabled={busy} onClick={() => void cast("helpful")}>{t("helpful")}</button>
-      <button type="button" className="text-button" disabled={busy} onClick={() => void cast("not_helpful")}>{t("notHelpful")}</button>
+      {vote ? <span className="interaction-success" role="status">{vote === "helpful" ? t("yourVoteHelpful") : t("yourVoteNotHelpful")}</span> : null}
+      <button type="button" className="text-button" disabled={busy || !canVote} onClick={() => void cast("helpful")}>{t("helpful")}</button>
+      <button type="button" className="text-button" disabled={busy || !canVote} onClick={() => void cast("not_helpful")}>{t("notHelpful")}</button>
       {error ? <span className="interaction-error" role="alert">{error}</span> : null}
     </div>
   );

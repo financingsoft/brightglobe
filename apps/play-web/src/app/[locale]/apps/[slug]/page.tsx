@@ -4,7 +4,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
 import { getPublicApp, type PublicLocale } from "@/lib/public-api";
 import { ShareAppButton } from "@/components/share-app-button";
-import { AccountNav, BookmarkAppButton } from "@/components/account-components";
+import { AccountNav, BookmarkAppButton, ReviewSubmissionForm } from "@/components/account-components";
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://play.globeapps.com";
 
@@ -107,6 +107,10 @@ export default async function AppDetailPage({ params }: { params: Promise<{ loca
             <article className="detail-panel">
               <div className="panel-heading"><h2>{t("reviews")}</h2><Link href={`/apps/${app.slug}/reviews`}>{t("viewAll")}</Link></div>
               <p className="muted-copy">{t("reviewsIntro")}</p>
+            </article>
+            <article className="detail-panel">
+              <h2>{t("writeReview")}</h2>
+              <ReviewSubmissionForm appId={app.id} locale={locale} />
             </article>
           </section>
           <aside className="app-side-column">

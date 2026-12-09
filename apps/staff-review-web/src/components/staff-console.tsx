@@ -267,8 +267,7 @@ export function StaffConsole() {
   const copyrightNotice = record(detail?.copyrightNotice);
   const reportEvidence = detail?.evidence;
   const reportType = value(detail?.reportType);
-  const restrictedCopyright = queue === "reports" && reportType === "copyright" && !copyrightNotice;
-  const restrictedEvidence = queue === "reports" && reportEvidence === undefined;
+  const restrictedEvidence = (queue === "reports" || queue === "copyright") && reportEvidence === undefined;
 
   return (
     <div className="console">

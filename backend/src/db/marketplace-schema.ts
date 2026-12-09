@@ -719,11 +719,13 @@ export const appListingAppeals = marketplace.table("app_listing_appeals", {
   uniqueIndex("app_listing_appeals_submission_uidx").on(t.submissionId),
   uniqueIndex("app_listing_appeals_idempotency_uidx").on(t.submissionId, t.idempotencyKey),
   index("app_listing_appeals_status_created_idx").on(t.status, t.createdAt),
+  index("app_listing_appeals_assignee_status_idx").on(t.assignedToStaffPrincipalId, t.status, t.createdAt),
   index("app_listing_appeals_developer_created_idx").on(t.developerId, t.createdAt),
   check("app_listing_appeals_status_check", sql.raw("status IN ('open','upheld','overturned','withdrawn')")),
   check("app_listing_appeals_reason_check", sql.raw("length(btrim(reason)) BETWEEN 8 AND 5000")),
   check("app_listing_appeals_idempotency_check", sql.raw("length(btrim(idempotency_key)) BETWEEN 16 AND 128")),
   check("app_listing_appeals_evidence_check", sql.raw("jsonb_typeof(evidence) = 'object'")),
+  check("app_listing_appeals_assignment_check", sql.raw("(assigned_to_staff_principal_id IS NULL AND assigned_at IS NULL) OR (assigned_to_staff_principal_id IS NOT NULL AND assigned_at IS NOT NULL)")),
   check("app_listing_appeals_decision_check", sql.raw("((status IN ('open','withdrawn') AND decision_code IS NULL AND decision_note IS NULL AND decided_by_staff_principal_id IS NULL AND decided_at IS NULL) OR (status IN ('upheld','overturned') AND decision_code IS NOT NULL AND decision_note IS NOT NULL AND length(btrim(decision_note)) BETWEEN 8 AND 10000 AND decided_by_staff_principal_id IS NOT NULL AND decided_at IS NOT NULL))"))
 ]);
 

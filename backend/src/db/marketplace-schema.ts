@@ -541,6 +541,7 @@ export const reviewRevisions = marketplace.table("review_revisions", {
   createdByCanonicalUserId: uuid("created_by_canonical_user_id").notNull().references(() => canonicalUsers.id, { onDelete: "restrict" }),
   moderationStatus: varchar("moderation_status", { length: 16 }).notNull().default("pending"),
   reviewedByCanonicalUserId: uuid("reviewed_by_canonical_user_id").references(() => canonicalUsers.id, { onDelete: "restrict" }),
+  reviewedByStaffPrincipalId: uuid("reviewed_by_staff_principal_id").references(() => staffPrincipals.id, { onDelete: "restrict" }),
   decisionCode: varchar("decision_code", { length: 40 }),
   reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
@@ -650,6 +651,70 @@ export const reviewAppealEvents = marketplace.table("review_appeal_events", {
   check("review_appeal_events_evidence_check", sql.raw("jsonb_typeof(evidence) = 'object'")),
   check("review_appeal_events_idempotency_check", sql.raw("idempotency_key IS NULL OR length(btrim(idempotency_key)) BETWEEN 16 AND 128"))
 ]);
+
+export const reviewEnforcementRequests = marketplace.table("review_enforcement_requests", {
+  id: uuid("id").primaryKey(),
+  reviewId: uuid("review_id").notNull().references(() => reviews.id, { onDelete: "restrict" }),
+  actionType: varchar("action_type", { length: 16 }).notNull(),
+  requestedByStaffPrincipalId: uuid("requested_by_staff_principal_id").notNull().references(() => staffPrincipals.id, { onDelete: "restrict" }),
+  approvedByStaffPrincipalId: uuid("approved_by_staff_principal_id").references(() => staffPrincipals.id, { onDelete: "restrict" }),
+  status: varchar("status", { length: 16 }).notNull().default("pending"),
+  reasonCode: varchar("reason_code", { length: 48 }).notNull(),
+  note: text("note").notNull(),
+  idempotencyKey: varchar("idempotency_key", { length: 128 }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  decidedAt: timestamp("decided_at", { withTimezone: true })
+}, (t) => [
+  uniqueIndex("review_enforcement_requests_idempotency_uidx").on(t.reviewId, t.requestedByStaffPrincipalId, t.idempotencyKey),
+  index("review_enforcement_requests_status_created_idx").on(t.status, t.createdAt),
+  check("review_enforcement_requests_action_check", sql.raw("action_type IN ('hide','remove','restore')")),
+  check("review_enforcement_requests_status_check", sql.raw("status IN ('pending','approved','rejected')")),
+  check("review_enforcement_requests_reason_check", sql.raw("reason_code IN ('spam_or_advertising','off_topic_or_not_firsthand','abusive_or_hateful','threat_or_violence','personal_or_sensitive_data','impersonation_or_fraud','illegal_or_dangerous_content','sexual_or_exploitative_content','copyright_or_ip','undisclosed_publisher_affiliation','coordinated_rating_manipulation','other_policy_violation')")),
+  check("review_enforcement_requests_note_check", sql.raw("length(btrim(note)) BETWEEN 8 AND 10000")),
+  check("review_enforcement_requests_idempotency_check", sql.raw("length(btrim(idempotency_key)) BETWEEN 16 AND 128")),
+  check("review_enforcement_requests_decision_check", sql.raw("(status = 'pending' AND approved_by_staff_principal_id IS NULL AND decided_at IS NULL) OR (status IN ('approved','rejected') AND approved_by_staff_principal_id IS NOT NULL AND approved_by_staff_principal_id <> requested_by_staff_principal_id AND decided_at IS NOT NULL)"))
+]);
+
+export const publisherResponseRevisions = marketplace.table("publisher_response_revisions", {
+  id: uuid("id").primaryKey(),
+  responseId: uuid("response_id").notNull().references((): AnyPgColumn => publisherResponses.id, { onDelete: "restrict" }),
+  revisionNumber: integer("revision_number").notNull(),
+  body: text("body").notNull(),
+  moderationStatus: varchar("moderation_status", { length: 16 }).notNull().default("pending"),
+  reviewedByStaffPrincipalId: uuid("reviewed_by_staff_principal_id").references(() => staffPrincipals.id, { onDelete: "restrict" }),
+  decisionCode: varchar("decision_code", { length: 48 }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true })
+}, (t) => [
+  uniqueIndex("publisher_response_revisions_number_uidx").on(t.responseId, t.revisionNumber),
+  uniqueIndex("publisher_response_revisions_response_id_id_uidx").on(t.responseId, t.id),
+  check("publisher_response_revisions_number_check", sql.raw("revision_number > 0")),
+  check("publisher_response_revisions_body_check", sql.raw("length(btrim(body)) BETWEEN 1 AND 5000")),
+  check("publisher_response_revisions_status_check", sql.raw("moderation_status IN ('pending','approved','rejected')"))
+]);
+
+const publisherResponseRevisionResponseId = (): AnyPgColumn => publisherResponseRevisions.responseId;
+const publisherResponseRevisionId = (): AnyPgColumn => publisherResponseRevisions.id;
+
+export const publisherResponses = marketplace.table("publisher_responses", {
+  id: uuid("id").primaryKey(),
+  reviewId: uuid("review_id").notNull().references(() => reviews.id, { onDelete: "restrict" }),
+  developerId: uuid("developer_id").notNull().references(() => developers.id, { onDelete: "restrict" }),
+  authorCanonicalUserId: uuid("author_canonical_user_id").notNull().references(() => canonicalUsers.id, { onDelete: "restrict" }),
+  status: varchar("status", { length: 16 }).notNull().default("pending"),
+  publishedRevisionId: uuid("published_revision_id"),
+  pendingRevisionId: uuid("pending_revision_id"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
+}, (t) => [
+  uniqueIndex("publisher_responses_review_uidx").on(t.reviewId),
+  index("publisher_responses_developer_status_idx").on(t.developerId, t.status, t.createdAt),
+  foreignKey({ columns: [t.id, t.publishedRevisionId], foreignColumns: [publisherResponseRevisionResponseId(), publisherResponseRevisionId()], name: "publisher_responses_published_revision_fk" }),
+  foreignKey({ columns: [t.id, t.pendingRevisionId], foreignColumns: [publisherResponseRevisions.responseId, publisherResponseRevisions.id], name: "publisher_responses_pending_revision_fk" }),
+  check("publisher_responses_status_check", sql.raw("status IN ('pending','published','rejected','hidden','removed')")),
+  check("publisher_responses_published_pointer_check", sql.raw("status <> 'published' OR published_revision_id IS NOT NULL"))
+]);
+
 
 export const reviewVotes = marketplace.table("review_votes", {
   reviewId: uuid("review_id").notNull().references(() => reviews.id, { onDelete: "restrict" }),
@@ -1031,6 +1096,9 @@ export const marketplaceSchema = {
   reviewModerationEvents,
   reviewAppeals,
   reviewAppealEvents,
+  reviewEnforcementRequests,
+  publisherResponses,
+  publisherResponseRevisions,
   appBookmarks,
   developerFollows,
   reviewVotes,

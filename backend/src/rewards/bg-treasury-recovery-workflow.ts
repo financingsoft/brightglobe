@@ -119,7 +119,9 @@ async function assertStaffPermission(
       isNull(staffRoleAssignments.revokedAt),
       eq(staffRoles.status, "active")
     ))
-    .for("update");
+    // Lock only the actor's mutable assignments. Role/permission catalog rows are shared,
+    // immutable lookup data; locking them here can deadlock unrelated staff actions.
+    .for("update", { of: staffRoleAssignments });
 
   if (!grants.some((grant) => grant.permissionKey === permission)) {
     throw new TreasuryRecoveryWorkflowError("STAFF_PERMISSION_REVOKED", "The required staff permission is no longer active.");

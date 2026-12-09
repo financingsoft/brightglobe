@@ -116,8 +116,13 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
       (error: unknown) => error instanceof MarketplaceReviewError && error.code === "CONFLICT"
     );
 
-    await db.update(reviewRevisions).set({ moderationStatus: "approved" })
-      .where(eq(reviewRevisions.id, submitted.revisionId));
+    await db.update(reviewRevisions).set({
+      moderationStatus: "approved",
+      reviewedByStaffPrincipalId: reviewerId,
+      reviewedByCanonicalUserId: null,
+      decisionCode: "approved",
+      reviewedAt: now
+    }).where(eq(reviewRevisions.id, submitted.revisionId));
     await db.update(reviews).set({
       status: "published", publishedRevisionId: submitted.revisionId, pendingRevisionId: null, publishedAt: now
     }).where(eq(reviews.id, submitted.reviewId));

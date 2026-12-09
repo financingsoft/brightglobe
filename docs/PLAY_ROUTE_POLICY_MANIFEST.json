@@ -976,7 +976,7 @@
       "implementationStatus": "implemented-module"
     },
     {
-      "id": "app-bookmark-create-api",
+      "id": "app-bookmark-api",
       "pattern": "/api/v1/play/apps/{appId}/bookmark",
       "surface": "marketplace-api",
       "access": "authenticated",
@@ -987,30 +987,14 @@
       "cacheKey": [],
       "invalidationTags": [],
       "methods": [
-        "POST"
-      ],
-      "notes": "Creates an idempotent private bookmark for a published app; identity is resolved server-side.",
-      "implementationStatus": "implemented-module"
-    },
-    {
-      "id": "app-bookmark-delete-api",
-      "pattern": "/api/v1/play/apps/{appId}/bookmark",
-      "surface": "marketplace-api",
-      "access": "authenticated",
-      "cache": "private-no-store",
-      "ttlSeconds": 0,
-      "seo": "noindex",
-      "locale": "none",
-      "cacheKey": [],
-      "invalidationTags": [],
-      "methods": [
+        "POST",
         "DELETE"
       ],
-      "notes": "Removes only the authenticated canonical user's bookmark; private no-store.",
+      "notes": "Idempotently creates or removes the authenticated user's bookmark; creation is limited to published apps.",
       "implementationStatus": "implemented-module"
     },
     {
-      "id": "developer-follow-create-api",
+      "id": "developer-follow-api",
       "pattern": "/api/v1/play/developers/{developerId}/follow",
       "surface": "marketplace-api",
       "access": "authenticated",
@@ -1021,26 +1005,10 @@
       "cacheKey": [],
       "invalidationTags": [],
       "methods": [
-        "POST"
-      ],
-      "notes": "Creates an idempotent private follow for an active developer; identity is resolved server-side.",
-      "implementationStatus": "implemented-module"
-    },
-    {
-      "id": "developer-follow-delete-api",
-      "pattern": "/api/v1/play/developers/{developerId}/follow",
-      "surface": "marketplace-api",
-      "access": "authenticated",
-      "cache": "private-no-store",
-      "ttlSeconds": 0,
-      "seo": "noindex",
-      "locale": "none",
-      "cacheKey": [],
-      "invalidationTags": [],
-      "methods": [
+        "POST",
         "DELETE"
       ],
-      "notes": "Removes only the authenticated canonical user's follow; private no-store.",
+      "notes": "Idempotently follows or unfollows an active developer for the authenticated user.",
       "implementationStatus": "implemented-module"
     }
   ]

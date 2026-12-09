@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { authClient } from "@/lib/auth-client";
-import { newIdempotencyKey, staffAction, staffApi } from "@/lib/staff-api";
+import { newIdempotencyKey, staffAction, staffApi, StaffApiError } from "@/lib/staff-api";
 
 type QueueName = "listings" | "appeals" | "reports";
 type JsonRecord = Record<string, unknown>;
@@ -114,6 +114,10 @@ export function StaffConsole() {
       setItems(rows);
     } catch (caught) {
       setItems([]);
+      if (caught instanceof StaffApiError && (caught.status === 401 || caught.status === 403)) {
+        setSelected(null);
+        setDetail(null);
+      }
       setError(caught instanceof Error ? caught.message : "The queue could not be loaded.");
     } finally {
       setQueueBusy(false);

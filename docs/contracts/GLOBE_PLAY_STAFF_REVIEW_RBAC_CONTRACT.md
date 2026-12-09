@@ -1,6 +1,6 @@
 # Globe Play V1 — Staff Review RBAC Contract
 
-- Status: listing/release authority separation (#122), immutable queue and dedicated Staff Review Worker foundation (#123), listing findings/decisions (#124), and independent listing appeal plus report/takedown backend (#125) are merged. The dedicated Staff Review Console and restricted copyright/evidence access are in active implementation on the Round 7 branch. No Staff Review Worker deployment or real staff-role provisioning.
+- Status: PRs #122–#125 are merged. PR #127 implements the separate Staff Review Console, restricted copyright/evidence role grants and assignment-gated restricted reads. No Staff Review Worker deployment or real staff-role provisioning.
 - Scope: reuse the existing BrightGlobe staff principal, RBAC, access-governance and TOTP step-up foundation.
 - Authority: `docs/PLAY_MARKETPLACE_IMPLEMENTATION_PLAN.md` and the Globe Play V1 contracts.
 - Non-goals: creating a second staff identity system, changing Payload or Better Auth core, applying migrations to any shared database, or granting roles to real staff accounts.

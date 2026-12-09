@@ -516,7 +516,7 @@ export async function listMarketplaceListingReports(
     throw new MarketplaceReportError("INVALID_INPUT", "The report queue is invalid.");
   }
   if (!["all", "mine", "assigned", "unassigned"].includes(assignment) ||
-      (assignment === "mine" && !isUuidV7(staffPrincipalId))) {
+      (assignment === "mine" && (typeof staffPrincipalId !== "string" || !isUuidV7(staffPrincipalId)))) {
     throw new MarketplaceReportError("INVALID_INPUT", "The assignment filter is invalid.");
   }
   const assignmentCondition = assignment === "mine"

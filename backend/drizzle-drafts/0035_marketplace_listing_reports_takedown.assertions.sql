@@ -49,7 +49,7 @@ BEGIN
        JOIN public.staff_roles r ON r.id = rp.role_id
        JOIN public.staff_permissions p ON p.id = rp.permission_id
        WHERE r.role_key = 'globe_play_appeal_approver' AND p.permission_key = 'globe.play.appeal.decide'
-     ) OR position('globe.play.appeal.decide' in pg_get_constraintdef((SELECT oid FROM pg_constraint WHERE conname = 'staff_step_up_operation_check'))) = 0
+     ) OR position('globe.play.appeal.decide' in pg_get_constraintdef((SELECT oid FROM pg_constraint WHERE conrelid = 'public.staff_step_up_grants'::regclass AND conname = 'staff_step_up_operation_check'))) = 0
      OR EXISTS (
        SELECT 1 FROM public.staff_role_permissions rp
        JOIN public.staff_roles r ON r.id = rp.role_id

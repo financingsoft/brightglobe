@@ -46,6 +46,7 @@ async function installStaffApi(page: Page) {
   let appealHasFinding = false;
   let reportAssigned = false;
   let activeReportQueue = "reports";
+  let activeAssignmentFilter = "all";
   await page.route(apiRoot + "/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -114,6 +115,8 @@ async function installStaffApi(page: Page) {
     }
     if ((path === "/api/v1/staff/play-reports/" || path === "/api/v1/staff/play-reports") && method === "GET") {
       activeReportQueue = url.searchParams.get("queue") ?? "reports";
+      activeAssignmentFilter = url.searchParams.get("assignment") ?? "all";
+      expect(["all", "mine", "assigned", "unassigned"]).toContain(activeAssignmentFilter);
       expect(["reports", "copyright", "takedowns"]).toContain(activeReportQueue);
       if (activeReportQueue === "takedowns") {
         await json(route, { data: [{ id: reportId, appId: "app-001", reportType: "copyright", reasonCode: "copyright.infringement", status: "actioned", takedownAt: "2026-12-04T12:00:00.000Z", createdAt: "2026-12-03T12:00:00.000Z" }] });
@@ -219,6 +222,8 @@ test("appeal and report queues are separate staff work surfaces", async ({ page 
 
   await page.getByRole("button", { name: "User reports" }).click();
   await expect(page.getByRole("heading", { name: "User reports" })).toBeVisible();
+  await page.getByLabel("Filter by assignment").selectOption("mine");
+  await expect(page.getByRole("button", { name: "privacy · privacy.concern" })).toBeVisible();
   await expect(page.getByRole("button", { name: "privacy · privacy.concern" })).toBeVisible();
 
   await page.getByRole("button", { name: "Takedown history" }).click();

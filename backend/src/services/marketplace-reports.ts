@@ -503,15 +503,18 @@ export async function listMarketplaceListingReports(db: Database, limit = 50) {
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
     throw new MarketplaceReportError("INVALID_INPUT", "Limit must be an integer between 1 and 100.");
   }
-  return db.select({
+  const rows = await db.select({
     id: appListingReports.id, appId: appListingReports.appId, revisionId: appListingReports.revisionId,
-    reporterCanonicalUserId: appListingReports.reporterCanonicalUserId, reportType: appListingReports.reportType,
-    reasonCode: appListingReports.reasonCode, status: appListingReports.status,
-    assignedToStaffPrincipalId: appListingReports.assignedToStaffPrincipalId,
+    reportType: appListingReports.reportType, reasonCode: appListingReports.reasonCode,
+    status: appListingReports.status, assignedToStaffPrincipalId: appListingReports.assignedToStaffPrincipalId,
     createdAt: appListingReports.createdAt
   }).from(appListingReports)
     .where(inArray(appListingReports.status, ["open", "in_review"]))
     .orderBy(desc(appListingReports.createdAt), desc(appListingReports.id)).limit(limit);
+  return rows.map(({ assignedToStaffPrincipalId, ...report }) => ({
+    ...report,
+    assigned: assignedToStaffPrincipalId !== null
+  }));
 }
 
 export async function getMarketplaceListingReportForStaff(

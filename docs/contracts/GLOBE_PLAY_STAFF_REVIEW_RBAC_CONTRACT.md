@@ -9,11 +9,17 @@
 
 | Permission | Purpose | High-risk step-up |
 |---|---|---|
-| `globe.play.listing.read` | Read submitted immutable listing snapshots and evidence | No |
-| `globe.play.listing.review` | Record findings and request changes | No |
-| `globe.play.listing.approve` | Approve listing publication | Yes |
-| `globe.play.artifact.review` | Inspect quarantined artifacts and record security findings | No |
-| `globe.play.release.approve` | Approve a release after all gates pass | Yes |
+| `globe.play.listing.read` | Read submitted immutable listing snapshots and permitted evidence metadata | No |
+| `globe.play.listing.review` | Claim listing work, record findings and request changes | No |
+| `globe.play.listing.approve` | Approve or reject listing publication after independent review | Yes |
+| `globe.play.appeal.read` | Read private listing appeal metadata and permitted evidence | No |
+| `globe.play.appeal.decide` | Decide an appeal independently of the original decision-maker | Yes |
+| `globe.play.report.read` | Read scoped user-report metadata | No |
+| `globe.play.report.review` | Claim reports, append findings or dismiss non-actionable reports | No |
+| `globe.play.copyright.read` | Read restricted copyright claimant fields when assigned to the case | No |
+| `globe.play.evidence.read` | Read case-scoped restricted evidence metadata; every read is audited | No |
+| `globe.play.listing.takedown` | Execute an independently reviewed listing takedown | Yes |
+| `globe.play.release.approve` | Approve a release after all release gates pass | Yes |
 | `globe.play.distribution.revoke` | Revoke distribution authorization immediately | Yes |
 
 ## Seeded role matrix
@@ -21,10 +27,15 @@
 | Role | Granted permissions |
 |---|---|
 | `globe_play_listing_reviewer` | listing.read, listing.review, artifact.review |
+| `globe_play_listing_approver` | listing.read, listing.approve |
 | `globe_play_security_reviewer` | listing.read, artifact.review |
-| `globe_play_release_approver` | listing.read, listing.approve, release.approve, distribution.revoke |
+| `globe_play_release_approver` | listing.read, release.approve, distribution.revoke |
+| `globe_play_trust_safety_reviewer` | report.read, report.review, evidence.read |
+| `globe_play_takedown_approver` | report.read, listing.takedown, evidence.read |
+| `globe_play_appeal_approver` | appeal.read, appeal.decide, evidence.read |
+| `globe_play_copyright_reviewer` | report.read, report.review, copyright.read, evidence.read |
 
-Role grants are seeded as role definitions only. No staff principal receives any of these roles automatically. Provisioning and assignment continue through the existing dual-control staff access governance workflow.
+Role grants are seeded as role definitions only. No staff principal receives any of these roles automatically. Provisioning and assignment continue through the existing dual-control staff access governance workflow. Restricted copyright fields and evidence metadata are additionally gated by active case assignment; a role grant alone does not authorize cross-case access.
 
 ## Mandatory authorization rules for subsequent route implementation
 
@@ -44,7 +55,7 @@ The developer publishing stage submits localized draft revisions as an immutable
 
 ## Current implementation boundary
 
-Round 7 merged PRs #122–#124 add listing/release authority separation, immutable review queue/events, dedicated Staff Review Worker, transactional claim, idempotent findings, fresh draft revisions for changes requested, and TOTP-gated four-eyes listing decisions. The current branch adds developer owner/admin appeals, independent appeal decisions, fresh draft creation after an overturned rejection, staff audit records and least-privilege grants. Staff console UI/E2E, copyright/report/takedown lifecycle, Worker deployment, artifact scanner integration and download revocation remain open.
+Round 7 merged PRs #122–#125 add listing/release authority separation, immutable review queue/events, dedicated Staff Review Worker, transactional claim, idempotent findings, changes-requested revisions, four-eyes listing decisions, developer appeals, report/copyright intake, report findings and TOTP-gated takedown backend. PR #127 adds the separate Staff Review Console, restricted copyright/evidence role grants, assignment-gated restricted reads and browser E2E. Staff Review Worker deployment, counter-notice/restoration workflow, authoritative download revocation and end-to-end projection/CDN verification remain open.
 
 Draft migrations `0033_marketplace_staff_review_worker_role.sql` and `0034_marketplace_listing_appeals.sql` remain source-control/CI fixtures only. They have not been applied to Neon or any shared database.
 

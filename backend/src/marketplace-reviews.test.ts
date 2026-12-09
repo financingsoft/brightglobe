@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Database } from "./db/client.js";
-import { MarketplaceReviewError, submitMarketplaceReview, editMarketplaceReview, getMarketplaceReviewVoteStatus, listMarketplaceUserReviews, voteOnMarketplaceReview } from "./marketplace-reviews.js";
+import { MarketplaceReviewError, submitMarketplaceReview, editMarketplaceReview, getMarketplaceReviewVoteStatuses, listMarketplaceUserReviews, voteOnMarketplaceReview } from "./marketplace-reviews.js";
 
 const bad = "not-a-uuid";
 test("review writes reject invalid identifiers and content before database access", async () => {

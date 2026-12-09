@@ -1107,8 +1107,8 @@
     },
     {
       "id": "developer-follow-by-slug-api",
-      "pattern": "/play-private/api/v1/play/developers/by-slug/{slug}/follow",
-      "surface": "private-api",
+      "pattern": "/api/v1/play/developers/by-slug/{slug}/follow",
+      "surface": "marketplace-private-api",
       "access": "authenticated",
       "cache": "private-no-store",
       "ttlSeconds": 0,

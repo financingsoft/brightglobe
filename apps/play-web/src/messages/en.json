@@ -102,7 +102,8 @@
     "shareUnavailable": "Sharing is unavailable in this browser.",
     "saveApp": "Save app",
     "saving": "Saving…",
-    "saved": "Saved"
+    "saved": "Saved",
+    "writeReview": "Write a review"
   },
   "appReviews": {
     "breadcrumbs": "Breadcrumbs",
@@ -119,7 +120,11 @@
     "loadMore": "Load more reviews",
     "share": "Share app",
     "shareCopied": "Link copied",
-    "shareUnavailable": "Sharing is unavailable in this browser."
+    "shareUnavailable": "Sharing is unavailable in this browser.",
+    "helpful": "Helpful",
+    "notHelpful": "Not helpful",
+    "voteThanks": "Thanks for your feedback.",
+    "signInToVote": "Sign in to vote"
   },
   "account": {
     "library": "My library",
@@ -162,5 +167,17 @@
       "rejected": "Rejected",
       "other": "Not currently public"
     }
+  },
+  "reviewForm": {
+    "checking": "Checking your BrightGlobe session…",
+    "signInPrompt": "Sign in to share your experience.",
+    "rating": "Your rating",
+    "title": "Review title (optional)",
+    "body": "Your experience",
+    "submit": "Submit review",
+    "submitting": "Submitting…",
+    "pendingNotice": "Your review was submitted and is awaiting moderation.",
+    "moderationDisclosure": "Reviews are checked before publication.",
+    "alreadySubmitted": "You have already submitted a review for this app."
   }
 }

@@ -63,11 +63,11 @@ export async function listMarketplaceUserLibrary(db: Database, input: { canonica
   const [bookmarks, follows] = await Promise.all([
     db.select({ appId: appBookmarks.appId, slug: apps.slug, createdAt: appBookmarks.createdAt })
       .from(appBookmarks).innerJoin(apps, eq(apps.id, appBookmarks.appId))
-      .where(eq(appBookmarks.canonicalUserId, input.canonicalUserId))
+      .where(and(eq(appBookmarks.canonicalUserId, input.canonicalUserId), eq(apps.status, "published")))
       .orderBy(desc(appBookmarks.createdAt), desc(appBookmarks.appId)).limit(limit),
     db.select({ developerId: developerFollows.developerId, slug: developers.slug, displayName: developers.displayName, createdAt: developerFollows.createdAt })
       .from(developerFollows).innerJoin(developers, eq(developers.id, developerFollows.developerId))
-      .where(eq(developerFollows.canonicalUserId, input.canonicalUserId))
+      .where(and(eq(developerFollows.canonicalUserId, input.canonicalUserId), eq(developers.status, "active")))
       .orderBy(desc(developerFollows.createdAt), desc(developerFollows.developerId)).limit(limit)
   ]);
   return { bookmarks, follows };

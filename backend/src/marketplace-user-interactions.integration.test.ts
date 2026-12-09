@@ -71,6 +71,19 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
       "INSERT INTO public.staff_principals (id, auth_user_id, status, display_label) VALUES ($1, $2, 'active', 'Round 8 Test Reviewer')",
       [reviewerId, authUserId]
     );
+    const categoryId = createUuidV7(now.getTime());
+    await pool.query(
+      "INSERT INTO marketplace.categories (id, slug, status) VALUES ($1, $2, 'active')",
+      [categoryId, "round8-interactions-" + ownerId.slice(-8)]
+    );
+    await pool.query(
+      "INSERT INTO marketplace.app_listing_revision_categories (revision_id, category_id) VALUES ($1, $2)",
+      [listingRevision.id, categoryId]
+    );
+    await pool.query(
+      "INSERT INTO marketplace.app_listing_platform_targets (id, revision_id, platform) VALUES ($1, $2, 'android') ON CONFLICT DO NOTHING",
+      [createUuidV7(now.getTime()), listingRevision.id]
+    );
     await pool.query(
       "UPDATE marketplace.app_listing_revisions SET status = 'submitted' WHERE id = $1",
       [listingRevision.id]

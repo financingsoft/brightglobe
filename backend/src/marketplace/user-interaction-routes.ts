@@ -152,7 +152,10 @@ export function createMarketplaceUserInteractionRoutes(dependencies: Marketplace
     const rate = await limited(context, dependencies, user.canonicalUserId, "follow-write");
     if (rate) return rate;
     try { return respond(context, { data: await dependencies.interactions.unfollowBySlug({ developerSlug, canonicalUserId: user.canonicalUserId }) }); }
-    catch { return respond(context, { error: { code: "INTERNAL_SERVER_ERROR", message: "The developer could not be unfollowed." } }, 500); }
+    catch (error) {
+      if (error instanceof MarketplaceInteractionError) return respond(context, { error: { code: error.code, message: error.message } }, error.code === "NOT_FOUND" ? 404 : 400);
+      return respond(context, { error: { code: "INTERNAL_SERVER_ERROR", message: "The developer could not be unfollowed." } }, 500);
+    }
   });
 
   return routes;

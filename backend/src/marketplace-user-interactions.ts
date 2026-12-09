@@ -58,6 +58,28 @@ export async function followMarketplaceDeveloper(db: Database, input: { develope
   return { developerId: input.developerId, following: true, changed: Boolean(created) };
 }
 
+export async function followMarketplaceDeveloperBySlug(db: Database, input: { developerSlug: string; canonicalUserId: string; now?: Date }) {
+  if (!/^[a-z0-9](?:[a-z0-9-]{1,78}[a-z0-9])?$/.test(input.developerSlug)) {
+    throw new MarketplaceInteractionError("INVALID_INPUT", "A valid developer slug is required.");
+  }
+  requireUuid(input.canonicalUserId);
+  const [developer] = await db.select({ id: developers.id }).from(developers)
+    .where(and(eq(developers.slug, input.developerSlug), eq(developers.status, "active"))).limit(1);
+  if (!developer) throw new MarketplaceInteractionError("NOT_FOUND", "The developer was not found.");
+  return followMarketplaceDeveloper(db, { developerId: developer.id, canonicalUserId: input.canonicalUserId, now: input.now });
+}
+
+export async function unfollowMarketplaceDeveloperBySlug(db: Database, input: { developerSlug: string; canonicalUserId: string }) {
+  if (!/^[a-z0-9](?:[a-z0-9-]{1,78}[a-z0-9])?$/.test(input.developerSlug)) {
+    throw new MarketplaceInteractionError("INVALID_INPUT", "A valid developer slug is required.");
+  }
+  requireUuid(input.canonicalUserId);
+  const [developer] = await db.select({ id: developers.id }).from(developers)
+    .where(and(eq(developers.slug, input.developerSlug), eq(developers.status, "active"))).limit(1);
+  if (!developer) return { following: false, changed: false };
+  return unfollowMarketplaceDeveloper(db, { developerId: developer.id, canonicalUserId: input.canonicalUserId });
+}
+
 export async function unfollowMarketplaceDeveloper(db: Database, input: { developerId: string; canonicalUserId: string }) {
   requireUuid(input.developerId);
   requireUuid(input.canonicalUserId);

@@ -19,3 +19,8 @@ Never use this folder as a migration target in a deployment workflow.
 ## First-party review moderation data draft (0039)
 
 `0039_globe_play_review_moderation_data.sql` is an unpromoted Marketplace SQL candidate. It depends on the Marketplace source schema and Staff Principal/RBAC foundation. Keep it out of the Drizzle production migration journal until the Marketplace base schema itself is formally promoted, its legacy-data preflight is resolved, and the review-specific assertions and behavior tests run against a disposable PostgreSQL database. Never apply it to shared Neon, Staging or Production as part of this PR.
+
+
+## Review enforcement and publisher response draft (0040)
+
+`0040_globe_play_review_enforcement_and_publisher_responses.sql` depends on the review moderation data candidate `0039_globe_play_review_moderation_data.sql`. It adds only the two-person published-review enforcement request model and the one-response-per-review publisher response/revision model. The backend CI applies both drafts to disposable PostgreSQL, then runs the 0040 catalog and behavior assertions. These remain unpromoted drafts; no shared database is modified.

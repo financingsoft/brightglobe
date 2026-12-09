@@ -517,6 +517,23 @@ export async function listMarketplaceListingReports(db: Database, limit = 50) {
   }));
 }
 
+export async function isMarketplaceListingReportAssignedToStaff(
+  db: Database,
+  reportId: string,
+  staffPrincipalId: string
+): Promise<boolean> {
+  if (!isUuidV7(reportId) || !isUuidV7(staffPrincipalId)) return false;
+  const [assignment] = await db.select({ id: appListingReports.id })
+    .from(appListingReports)
+    .where(and(
+      eq(appListingReports.id, reportId),
+      eq(appListingReports.assignedToStaffPrincipalId, staffPrincipalId),
+      inArray(appListingReports.status, ["open", "in_review"])
+    ))
+    .limit(1);
+  return Boolean(assignment);
+}
+
 export async function getMarketplaceListingReportForStaff(
   db: Database,
   reportId: string,

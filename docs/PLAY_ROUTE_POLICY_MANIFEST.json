@@ -717,7 +717,7 @@
       "locale": "none",
       "cacheKey": [],
       "invalidationTags": [],
-      "notes": "Dedicated Staff Review Worker lists open appeals with private developer evidence under listing read permission. Requires globe.play.appeal.read; isolated from listing-review read authority.",
+      "notes": "Dedicated Staff Review Worker lists open appeals and exposes assignment state without internal staff principal IDs. Requires globe.play.appeal.read; isolated from listing-review read authority.",
       "implementationStatus": "implemented"
     },
     {
@@ -731,7 +731,7 @@
       "locale": "none",
       "cacheKey": [],
       "invalidationTags": [],
-      "notes": "Staff-only appeal details and append-only appeal event history; developer-facing status does not include internal staff notes. Requires globe.play.appeal.read; isolated from listing-review read authority.",
+      "notes": "Staff-only appeal details and append-only history; reviewer/staff actor IDs are omitted. Claim/finding requires globe.play.appeal.decide; final decision additionally requires action-bound TOTP and an independent second staff approver.",
       "implementationStatus": "implemented"
     },
     {
@@ -915,6 +915,34 @@
       "invalidationTags": [],
       "notes": "User report and copyright case queue. Copyright notices and evidence metadata are rendered only when their separate permissions are present; sensitive reads are audited.",
       "implementationStatus": "implemented-shell"
+    },
+    {
+      "id": "staff-play-appeal-claim-api",
+      "pattern": "/api/v1/staff/play/appeals/{appealId}/claim",
+      "surface": "staff-review-api",
+      "access": "privileged",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "notes": "Atomic claim of an open appeal, idempotency protected and appended to appeal history and staff audit. Requires globe.play.appeal.decide; only one active assigned reviewer.",
+      "implementationStatus": "implemented"
+    },
+    {
+      "id": "staff-play-appeal-findings-api",
+      "pattern": "/api/v1/staff/play/appeals/{appealId}/findings",
+      "surface": "staff-review-api",
+      "access": "privileged",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "notes": "Assigned appeal reviewer appends bounded reason-coded findings/evidence; idempotent and audited. Requires globe.play.appeal.decide.",
+      "implementationStatus": "implemented"
     }
   ]
 }

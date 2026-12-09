@@ -19,7 +19,7 @@ export default async function MyReviewsPage({ params }: { params: Promise<{ loca
       </div></header>
       <div className="container account-page">
         <div className="page-heading"><div className="eyebrow">{locale === "en" ? "Your account" : "你的账户"}</div><h1>{locale === "en" ? "My reviews" : "我的评价"}</h1><p className="section-copy">{locale === "en" ? "See published reviews and pending revisions without exposing them publicly." : "查看已发布评价和审核中的修改版本；这些内容不会公开展示。"}</p></div>
-        <PrivateReviewHistory />
+        <PrivateReviewHistory locale={locale} />
       </div>
     </main>
   );

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Database } from "./db/client.js";
-import { MarketplaceReviewError, submitMarketplaceReview, editMarketplaceReview, listMarketplaceUserReviews, voteOnMarketplaceReview } from "./marketplace-reviews.js";
+import { MarketplaceReviewError, submitMarketplaceReview, editMarketplaceReview, getMarketplaceReviewVoteStatuses, listMarketplaceUserReviews, voteOnMarketplaceReview } from "./marketplace-reviews.js";
 
 const bad = "not-a-uuid";
 test("review writes reject invalid identifiers and content before database access", async () => {
@@ -18,6 +18,17 @@ test("review APIs require UUIDv7 canonical identities", async () => {
     (error: unknown) => error instanceof MarketplaceReviewError && error.code === "INVALID_INPUT");
 });
 
+test("review vote status rejects invalid identifiers before database access", async () => {
+  const valid = "018f0000-0000-7000-8000-000000000001";
+  await assert.rejects(
+    () => getMarketplaceReviewVoteStatuses({} as Database, { reviewIds: [bad], canonicalUserId: valid }),
+    (error: unknown) => error instanceof MarketplaceReviewError && error.code === "INVALID_INPUT"
+  );
+  await assert.rejects(
+    () => getMarketplaceReviewVoteStatuses({} as Database, { reviewIds: [valid], canonicalUserId: bad }),
+    (error: unknown) => error instanceof MarketplaceReviewError && error.code === "INVALID_INPUT"
+  );
+});
 test("review vote rejects an invalid timestamp before database access", async () => {
   const valid = "018f0000-0000-7000-8000-000000000001";
   await assert.rejects(

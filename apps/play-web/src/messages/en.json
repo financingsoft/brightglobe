@@ -131,6 +131,9 @@
     "helpful": "Helpful",
     "notHelpful": "Not helpful",
     "voteThanks": "Thanks for your feedback.",
+    "yourVoteHelpful": "Your vote: Helpful",
+    "yourVoteNotHelpful": "Your vote: Not helpful",
+    "notEligibleToVote": "You cannot vote on your own review.",
     "signInToVote": "Sign in to vote"
   },
   "account": {

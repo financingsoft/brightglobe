@@ -131,6 +131,9 @@
     "helpful": "有帮助",
     "notHelpful": "没有帮助",
     "voteThanks": "感谢你的反馈。",
+    "yourVoteHelpful": "你的投票：有帮助",
+    "yourVoteNotHelpful": "你的投票：没有帮助",
+    "notEligibleToVote": "你不能为自己的评价投票。",
     "signInToVote": "登录后投票"
   },
   "account": {

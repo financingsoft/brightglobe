@@ -12,6 +12,7 @@ function createApp(options: { authenticated?: boolean; rateAllowed?: boolean } =
       submit: async (input) => { calls.push("submit:" + input.canonicalUserId); return { reviewId: "018f0000-0000-7000-8000-000000000002", status: "pending" }; },
       edit: async (input) => { calls.push("edit:" + input.canonicalUserId); return { status: "pending" }; },
       vote: async (input) => { calls.push("vote:" + input.canonicalUserId); return { vote: input.vote }; },
+      voteStatuses: async (input) => { calls.push("vote-status:" + input.canonicalUserId); return { votes: Object.fromEntries(input.reviewIds.map((id) => [id, { vote: "helpful", canVote: true }])) }; },
       listMine: async (input) => { calls.push("list:" + input.canonicalUserId); return { reviews: [] }; }
     }
   });
@@ -34,6 +35,22 @@ test("review routes reject invalid ratings and votes before invoking services", 
   assert.equal(badReview.status, 400);
   assert.equal(badVote.status, 400);
   assert.deepEqual(calls, []);
+});
+test("batch review vote status is authenticated, private and canonical-user scoped", async () => {
+  const { app, calls } = createApp();
+  const response = await app.request("/me/review-votes?reviewIds=" + reviewId);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("Cache-Control"), "private, no-store, max-age=0");
+  assert.deepEqual(calls, ["vote-status:" + user.canonicalUserId]);
+  const denied = await createApp({ authenticated: false }).app.request("/me/review-votes?reviewIds=" + reviewId);
+  assert.equal(denied.status, 401);
+  const invalid = await createApp().app.request("/me/review-votes?reviewIds=bad");
+  assert.equal(invalid.status, 400);
+});
+test("batch review vote status has an independent read rate limit", async () => {
+  const { app } = createApp({ rateAllowed: false });
+  const response = await app.request("/me/review-votes?reviewIds=" + reviewId);
+  assert.equal(response.status, 429);
 });
 test("review vote route limits authenticated users", async () => {
   const { app } = createApp({ rateAllowed: false });

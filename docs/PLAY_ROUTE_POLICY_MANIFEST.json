@@ -1065,6 +1065,23 @@
       "implementationStatus": "implemented-module"
     },
     {
+      "id": "my-review-vote-states-api",
+      "pattern": "/api/v1/play/me/review-votes",
+      "surface": "marketplace-private-api",
+      "access": "authenticated",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "methods": [
+        "GET"
+      ],
+      "notes": "One bounded read returns only the authenticated canonical user's vote state for up to 50 published review IDs; no voter identities or public vote counts are exposed.",
+      "implementationStatus": "implemented"
+    },
+    {
       "id": "my-reviews-api",
       "pattern": "/api/v1/play/me/reviews",
       "surface": "marketplace-api",

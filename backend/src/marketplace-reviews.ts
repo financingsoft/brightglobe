@@ -178,3 +178,24 @@ export async function voteOnMarketplaceReview(db: Database, input: {
     return { reviewId: review.id, vote: saved?.vote ?? input.vote };
   });
 }
+
+export async function getMarketplaceReviewVoteStatuses(db: Database, input: {
+  reviewIds: string[]; canonicalUserId: string;
+}) {
+  if (!isUuidV7(input.canonicalUserId) || !Array.isArray(input.reviewIds) ||
+      input.reviewIds.length < 1 || input.reviewIds.length > 50 ||
+      new Set(input.reviewIds).size !== input.reviewIds.length ||
+      input.reviewIds.some((id) => !isUuidV7(id))) {
+    throw new MarketplaceReviewError("INVALID_INPUT", "Between 1 and 50 unique review UUIDv7 identifiers and a canonical user are required.");
+  }
+  const rows = await db.select({
+    reviewId: reviews.id, authorId: reviews.canonicalUserId, status: reviews.status, vote: reviewVotes.vote
+  }).from(reviews).leftJoin(reviewVotes, and(
+    eq(reviewVotes.reviewId, reviews.id), eq(reviewVotes.canonicalUserId, input.canonicalUserId)
+  )).where(inArray(reviews.id, input.reviewIds));
+  const votes = Object.fromEntries(rows.filter((row) => row.status === "published").map((row) => [
+    row.reviewId,
+    row.authorId === input.canonicalUserId ? { vote: null, canVote: false } : { vote: row.vote ?? null, canVote: true }
+  ]));
+  return { votes };
+}

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { createContext, useContext, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { authClient } from "@/lib/auth-client";
 import { playUserApi, PlayUserApiError } from "@/lib/user-api";
@@ -254,17 +254,74 @@ export function ReviewSubmissionForm({ appId, locale }: { appId: string; locale:
   );
 }
 
+type ReviewVote = "helpful" | "not_helpful";
+type ReviewVoteState = { vote: ReviewVote | null; canVote: boolean };
+type ReviewVoteContextValue = {
+  states: Record<string, ReviewVoteState>;
+  loading: boolean;
+  error: string;
+  updateVote(reviewId: string, vote: ReviewVote): void;
+};
+const ReviewVoteContext = createContext<ReviewVoteContextValue | null>(null);
+
+export function ReviewVoteStateProvider({ reviewIds, children }: { reviewIds: string[]; children: ReactNode }) {
+  const { data: session, isPending } = authClient.useSession();
+  const [states, setStates] = useState<Record<string, ReviewVoteState>>({});
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [loadedKey, setLoadedKey] = useState("");
+  const reviewIdKey = reviewIds.join(",");
+  const requestKey = `${session?.user?.id ?? "anonymous"}:${reviewIdKey}`;
+
+  useEffect(() => {
+    if (!session?.user?.id || !reviewIdKey) {
+      setStates({});
+      setLoading(false);
+      setError("");
+      setLoadedKey(requestKey);
+      return;
+    }
+    const controller = new AbortController();
+    setStates({});
+    setLoading(true);
+    setError("");
+    playUserApi<{ votes: Record<string, ReviewVoteState> }>(
+      `/me/review-votes?reviewIds=${encodeURIComponent(reviewIdKey)}`, { signal: controller.signal }
+    ).then((result) => {
+      if (!controller.signal.aborted) {
+        setStates(result.votes);
+        setLoadedKey(requestKey);
+      }
+    }).catch((caught) => {
+      if (!controller.signal.aborted) {
+        setError(errorMessage(caught));
+        setLoadedKey(requestKey);
+      }
+    }).finally(() => {
+      if (!controller.signal.aborted) setLoading(false);
+    });
+    return () => controller.abort();
+  }, [session?.user?.id, reviewIdKey, requestKey]);
+
+  const value: ReviewVoteContextValue = {
+    states, loading: isPending || loading || loadedKey !== requestKey, error,
+    updateVote: (reviewId, vote) => setStates((current) => ({
+      ...current, [reviewId]: { vote, canVote: true }
+    }))
+  };
+  return <ReviewVoteContext.Provider value={value}>{children}</ReviewVoteContext.Provider>;
+}
+
 export function ReviewVoteControls({ reviewId, locale }: { reviewId: string; locale: string }) {
   const t = useTranslations("appReviews");
   const { data: session, isPending } = authClient.useSession();
-  const [vote, setVote] = useState<"helpful" | "not_helpful" | null>(null);
+  const voteContext = useContext(ReviewVoteContext);
+  const state = voteContext?.states[reviewId];
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => { setVote(null); }, [session?.user?.id]);
-
-  async function cast(nextVote: "helpful" | "not_helpful") {
-    if (!session) return;
+  async function cast(nextVote: ReviewVote) {
+    if (!session || !state?.canVote) return;
     setBusy(true);
     setError("");
     try {
@@ -272,7 +329,7 @@ export function ReviewVoteControls({ reviewId, locale }: { reviewId: string; loc
         method: "POST",
         body: JSON.stringify({ vote: nextVote })
       });
-      setVote(nextVote);
+      voteContext?.updateVote(reviewId, nextVote);
     } catch (caught) {
       setError(errorMessage(caught));
     } finally {
@@ -282,9 +339,12 @@ export function ReviewVoteControls({ reviewId, locale }: { reviewId: string; loc
 
   if (isPending) return null;
   if (!session) return <Link className="text-link" href={`/${locale}/login`}>{t("signInToVote")}</Link>;
-  if (vote) return <span className="interaction-success" role="status">{t("voteThanks")}</span>;
+  if (!voteContext || voteContext.loading || !state && !voteContext.error) return null;
+  if (!state && voteContext.error) return <span className="interaction-error" role="alert">{voteContext.error}</span>;
+  if (state && !state.canVote) return <span className="muted-copy">{t("notEligibleToVote")}</span>;
   return (
     <div className="review-vote-controls">
+      {state?.vote ? <span className="interaction-success" role="status">{state.vote === "helpful" ? t("yourVoteHelpful") : t("yourVoteNotHelpful")}</span> : null}
       <button type="button" className="text-button" disabled={busy} onClick={() => void cast("helpful")}>{t("helpful")}</button>
       <button type="button" className="text-button" disabled={busy} onClick={() => void cast("not_helpful")}>{t("notHelpful")}</button>
       {error ? <span className="interaction-error" role="alert">{error}</span> : null}

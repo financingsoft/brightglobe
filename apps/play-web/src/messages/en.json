@@ -106,7 +106,9 @@
     "writeReview": "Write a review",
     "followPublisher": "Follow publisher",
     "following": "Following…",
-    "followed": "Following"
+    "followed": "Following",
+    "unfollowPublisher": "Unfollow publisher",
+    "unfollowing": "Unfollowing…"
   },
   "appReviews": {
     "breadcrumbs": "Breadcrumbs",

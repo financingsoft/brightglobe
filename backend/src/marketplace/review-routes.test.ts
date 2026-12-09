@@ -3,11 +3,11 @@ import test from "node:test";
 import { createMarketplaceReviewRoutes } from "./review-routes.js";
 
 const user = { canonicalUserId: "018f0000-0000-7000-8000-000000000001" };
-function createApp(options: { authenticated?: boolean; rateAllowed?: boolean } = {}) {
+function createApp(options: { authenticated?: boolean; rateAllowed?: boolean; identityThrows?: boolean; rateThrows?: boolean } = {}) {
   const calls: string[] = [];
   const app = createMarketplaceReviewRoutes({
-    resolveIdentity: async () => options.authenticated === false ? null : user,
-    rateLimit: async () => options.rateAllowed !== false,
+    resolveIdentity: async () => { if (options.identityThrows) throw new Error("identity unavailable"); return options.authenticated === false ? null : user; },
+    rateLimit: async () => { if (options.rateThrows) throw new Error("limiter unavailable"); return options.rateAllowed !== false; },
     reviews: {
       submit: async (input) => { calls.push("submit:" + input.canonicalUserId); return { reviewId: "018f0000-0000-7000-8000-000000000002", status: "pending" }; },
       edit: async (input) => { calls.push("edit:" + input.canonicalUserId); return { status: "pending" }; },
@@ -68,4 +68,40 @@ test("my review history is private, identity-scoped and bounded", async () => {
   assert.equal(invalid.status, 400);
   const unauthenticated = await createApp({ authenticated: false }).app.request("/me/reviews");
   assert.equal(unauthenticated.status, 401);
+});
+
+const reviewRouteCases: Array<{ name: string; path: string; method: "GET" | "POST" | "PATCH"; body?: Record<string, string | number> }> = [
+  { name: "history", path: "/me/reviews", method: "GET" },
+  { name: "submit", path: "/apps/" + appId + "/reviews", method: "POST", body: { rating: 5, body: "Useful" } },
+  { name: "edit", path: "/reviews/" + reviewId, method: "PATCH", body: { rating: 5, body: "Updated" } },
+  { name: "vote status", path: "/me/review-votes?reviewIds=" + reviewId, method: "GET" },
+  { name: "vote", path: "/reviews/" + reviewId + "/votes", method: "POST", body: { vote: "helpful" } }
+] as const;
+
+test("all review routes fail closed when canonical identity resolution throws", async () => {
+  for (const route of reviewRouteCases) {
+    const { app, calls } = createApp({ identityThrows: true });
+    const response = await app.request(route.path, {
+      method: route.method,
+      headers: route.body ? { "Content-Type": "application/json" } : undefined,
+      body: route.body ? JSON.stringify(route.body) : undefined
+    });
+    assert.equal(response.status, 401, route.name);
+    assert.equal(response.headers.get("Cache-Control"), "private, no-store, max-age=0", route.name);
+    assert.deepEqual(calls, [], route.name);
+  }
+});
+
+test("all review routes fail closed when rate limiting throws", async () => {
+  for (const route of reviewRouteCases) {
+    const { app, calls } = createApp({ rateThrows: true });
+    const response = await app.request(route.path, {
+      method: route.method,
+      headers: route.body ? { "Content-Type": "application/json" } : undefined,
+      body: route.body ? JSON.stringify(route.body) : undefined
+    });
+    assert.equal(response.status, 503, route.name);
+    assert.equal(response.headers.get("Cache-Control"), "private, no-store, max-age=0", route.name);
+    assert.deepEqual(calls, [], route.name);
+  }
 });

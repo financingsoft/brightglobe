@@ -69,6 +69,22 @@ export async function followMarketplaceDeveloperBySlug(db: Database, input: { de
   return followMarketplaceDeveloper(db, { developerId: developer.id, canonicalUserId: input.canonicalUserId, now: input.now });
 }
 
+export async function getMarketplaceDeveloperFollowStatusBySlug(db: Database, input: { developerSlug: string; canonicalUserId: string }) {
+  if (!/^[a-z0-9](?:[a-z0-9-]{1,78}[a-z0-9])?$/.test(input.developerSlug)) {
+    throw new MarketplaceInteractionError("INVALID_INPUT", "A valid developer slug is required.");
+  }
+  requireUuid(input.canonicalUserId);
+  const [row] = await db.select({
+    developerId: developers.id,
+    followedDeveloperId: developerFollows.developerId
+  }).from(developers).leftJoin(developerFollows, and(
+    eq(developerFollows.developerId, developers.id),
+    eq(developerFollows.canonicalUserId, input.canonicalUserId)
+  )).where(and(eq(developers.slug, input.developerSlug), eq(developers.status, "active"))).limit(1);
+  if (!row) throw new MarketplaceInteractionError("NOT_FOUND", "The developer was not found.");
+  return { following: row.followedDeveloperId !== null };
+}
+
 export async function unfollowMarketplaceDeveloperBySlug(db: Database, input: { developerSlug: string; canonicalUserId: string }) {
   if (!/^[a-z0-9](?:[a-z0-9-]{1,78}[a-z0-9])?$/.test(input.developerSlug)) {
     throw new MarketplaceInteractionError("INVALID_INPUT", "A valid developer slug is required.");

@@ -359,7 +359,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
       appId: appListingAppeals.appId,
       reason: appListingAppeals.reason,
       status: appListingAppeals.status,
-      assigned: sql`\${appListingAppeals.assignedToStaffPrincipalId} IS NOT NULL`,
+      assigned: sql`${appListingAppeals.assignedToStaffPrincipalId} IS NOT NULL`,
       createdAt: appListingAppeals.createdAt
     }).from(appListingAppeals)
       .where(eq(appListingAppeals.status, "open"))
@@ -378,7 +378,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
       reason: appListingAppeals.reason,
       evidence: appListingAppeals.evidence,
       status: appListingAppeals.status,
-      assigned: sql`\${appListingAppeals.assignedToStaffPrincipalId} IS NOT NULL`,
+      assigned: sql`${appListingAppeals.assignedToStaffPrincipalId} IS NOT NULL`,
       assignedAt: appListingAppeals.assignedAt,
       decisionCode: appListingAppeals.decisionCode,
       decisionNote: appListingAppeals.decisionNote,

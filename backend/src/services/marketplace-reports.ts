@@ -514,11 +514,39 @@ export async function listMarketplaceListingReports(db: Database, limit = 50) {
     .orderBy(desc(appListingReports.createdAt), desc(appListingReports.id)).limit(limit);
 }
 
-export async function getMarketplaceListingReportForStaff(db: Database, reportId: string) {
+export async function getMarketplaceListingReportForStaff(
+  db: Database,
+  reportId: string,
+  access: { includeEvidence: boolean; includeCopyrightNotice: boolean }
+) {
   if (!isUuidV7(reportId)) throw new MarketplaceReportError("NOT_FOUND", "The report was not found.");
-  const [report] = await db.select().from(appListingReports).where(eq(appListingReports.id, reportId)).limit(1);
+  const [report] = await db.select({
+    id: appListingReports.id,
+    appId: appListingReports.appId,
+    revisionId: appListingReports.revisionId,
+    reportType: appListingReports.reportType,
+    reasonCode: appListingReports.reasonCode,
+    details: appListingReports.details,
+    ...(access.includeEvidence ? { evidence: appListingReports.evidence } : {}),
+    ...(access.includeCopyrightNotice ? { copyrightNotice: appListingReports.copyrightNotice } : {}),
+    status: appListingReports.status,
+    decisionCode: appListingReports.decisionCode,
+    decisionNote: appListingReports.decisionNote,
+    resolvedAt: appListingReports.resolvedAt,
+    takedownAt: appListingReports.takedownAt,
+    restoredAt: appListingReports.restoredAt,
+    createdAt: appListingReports.createdAt,
+    updatedAt: appListingReports.updatedAt
+  }).from(appListingReports).where(eq(appListingReports.id, reportId)).limit(1);
   if (!report) throw new MarketplaceReportError("NOT_FOUND", "The report was not found.");
-  const events = await db.select().from(appListingReportEvents)
+  const events = await db.select({
+    id: appListingReportEvents.id,
+    eventType: appListingReportEvents.eventType,
+    reasonCode: appListingReportEvents.reasonCode,
+    note: appListingReportEvents.note,
+    ...(access.includeEvidence ? { evidence: appListingReportEvents.evidence } : {}),
+    createdAt: appListingReportEvents.createdAt
+  }).from(appListingReportEvents)
     .where(eq(appListingReportEvents.reportId, reportId))
     .orderBy(desc(appListingReportEvents.createdAt)).limit(100);
   return { ...report, events };

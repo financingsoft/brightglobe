@@ -352,7 +352,7 @@ export function StaffConsole() {
                       <h3>Appeal statement</h3>
                       <p className="detail-value">{value(detail.reason, "No appeal reason supplied.")}</p>
                       <div className="detail-label" style={{ marginTop: 12 }}>Submitted evidence metadata</div>
-                      <pre className="json">{pretty(detail.evidence)}</pre>
+                      {detail.evidence === undefined ? <div className="restricted">Appeal evidence metadata is restricted. This view requires globe.play.evidence.read.</div> : <pre className="json">{pretty(detail.evidence)}</pre>}
                       <div className="detail-value" style={{ marginTop: 12 }}>Assignment: {detail.assigned === true ? "Claimed" : "Unassigned"}. {detail.assignedToCurrentStaff === true ? "You are the assigned reviewer; another staff approver must make the final decision." : "A different assigned reviewer must record a finding before you can decide."}</div>
                       <div className="field"><label htmlFor="appeal-claim-reason">Claim reason</label><input id="appeal-claim-reason" value={claimReason} onChange={(event) => setClaimReason(event.target.value)} /></div>
                       <button className="btn secondary" type="button" disabled={actionBusy || detail.assigned === true} onClick={() => void runAction("appeal-claim", "/api/v1/staff/play/appeals/" + selected.id + "/claim", { reason: claimReason })}>Claim appeal</button>

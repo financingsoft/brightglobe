@@ -9,6 +9,7 @@ import type { DeveloperArtifactRouteDependencies } from "./developer-artifact-ro
 import { createDeveloperArtifactRoutes } from "./developer-artifact-routes.js";
 import type { DeveloperListingMediaRouteDependencies } from "./developer-listing-media-routes.js";
 import { createDeveloperListingMediaRoutes } from "./developer-listing-media-routes.js";
+import { createMarketplaceUserInteractionRoutes, type MarketplaceUserInteractionDependencies } from "./user-interaction-routes.js";
 
 export interface DeveloperRateLimitBinding {
   limit(input: { key: string }): Promise<{ success: boolean }>;
@@ -19,6 +20,7 @@ export interface DeveloperPrivateAppOptions {
   appDependencies: DeveloperAppRouteDependencies;
   artifactDependencies?: DeveloperArtifactRouteDependencies;
   listingMediaDependencies?: DeveloperListingMediaRouteDependencies;
+  userInteractionDependencies?: MarketplaceUserInteractionDependencies;
   allowedOrigins: string[];
   rateLimiter: DeveloperRateLimitBinding;
 }
@@ -101,6 +103,7 @@ export function createDeveloperPrivateApp(options: DeveloperPrivateAppOptions) {
   app.route("/api/v1/play", createDeveloperAppRoutes(options.appDependencies));
   if (options.artifactDependencies) app.route("/api/v1/play", createDeveloperArtifactRoutes(options.artifactDependencies));
   if (options.listingMediaDependencies) app.route("/api/v1/play", createDeveloperListingMediaRoutes(options.listingMediaDependencies));
+  if (options.userInteractionDependencies) app.route("/api/v1/play", createMarketplaceUserInteractionRoutes(options.userInteractionDependencies));
 
   app.notFound((context) => privateError("NOT_FOUND", "The requested endpoint does not exist.", 404, crypto.randomUUID()));
   app.onError((error, context) => {

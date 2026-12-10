@@ -957,7 +957,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     }
   });
 
-  releaseRoutes.get("/artifacts/:artifactId/security-review", createRequireStaffPermission(options.db, options.auth, "globe.play.release.approve"), async (context) => {
+  releaseRoutes.get("/artifacts/:artifactId/release-review", createRequireStaffPermission(options.db, options.auth, "globe.play.release.approve"), async (context) => {
     try {
       const data = await getArtifactSecurityReview(options.db, context.req.param("artifactId"));
       await options.db.insert(staffAuditEvents).values({

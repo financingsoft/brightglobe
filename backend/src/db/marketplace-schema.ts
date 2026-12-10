@@ -505,6 +505,23 @@ export const appArtifactScanProviderEvidence = marketplace.table("app_artifact_s
   check("app_artifact_scan_provider_evidence_sha_check", sql.raw("evidence_sha256 ~ '^[a-f0-9]{64}$'"))
 ]);
 
+export const appArtifactScanProviderHealth = marketplace.table("app_artifact_scan_provider_health", {
+  providerId: varchar("provider_id", { length: 64 }).primaryKey(),
+  enabled: boolean("enabled").notNull().default(false),
+  circuitState: varchar("circuit_state", { length: 16 }).notNull().default("closed"),
+  consecutiveFailures: integer("consecutive_failures").notNull().default(0),
+  openedAt: timestamp("opened_at", { withTimezone: true }),
+  openUntil: timestamp("open_until", { withTimezone: true }),
+  lastSuccessAt: timestamp("last_success_at", { withTimezone: true }),
+  lastFailureAt: timestamp("last_failure_at", { withTimezone: true }),
+  lastErrorCode: varchar("last_error_code", { length: 80 }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
+}, (t) => [
+  check("app_artifact_scan_provider_health_circuit_check", sql.raw("circuit_state IN ('closed','open','half_open')")),
+  check("app_artifact_scan_provider_health_failures_check", sql.raw("consecutive_failures BETWEEN 0 AND 1000")),
+  check("app_artifact_scan_provider_health_lease_check", sql.raw("(circuit_state = 'open' AND open_until IS NOT NULL) OR (circuit_state <> 'open' AND open_until IS NULL)"))
+]);
+
 export const appArtifacts = marketplace.table("app_artifacts", {
   id: uuid("id").primaryKey(),
   appVersionId: uuid("app_version_id").notNull().references(() => appVersions.id, { onDelete: "restrict" }),

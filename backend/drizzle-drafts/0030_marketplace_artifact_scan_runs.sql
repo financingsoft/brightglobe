@@ -25,7 +25,7 @@ CREATE TABLE marketplace.app_artifact_scan_runs (
   findings jsonb NOT NULL DEFAULT '[]'::jsonb,
   scan_duration_ms integer NOT NULL,
   started_at timestamptz NOT NULL,
-  completed_at timestamptz NOT NULL,
+  completed_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT app_artifact_scan_runs_idempotency_uidx UNIQUE (
     upload_session_id, object_etag, scanner_engine, scanner_version, signature_database_version

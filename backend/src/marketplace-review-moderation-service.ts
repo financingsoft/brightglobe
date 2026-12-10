@@ -1,6 +1,6 @@
-import { and, count, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import type { Database } from "./db/client.js";
-import { reviewModerationAssignments, reviewModerationEvents, reviewRevisions, reviews, reviewAppeals, reviewAppealEvents, reviewEnforcementRequests, publisherResponses, publisherResponseRevisions, appRatingAggregates, domainOutbox, apps, reviewVotes } from "./db/marketplace-schema.js";
+import { reviewModerationAssignments, reviewModerationEvents, reviewRevisions, reviews, reviewAppeals, reviewAppealEvents, reviewEnforcementRequests, publisherResponses, publisherResponseRevisions, appRatingAggregates, domainOutbox, apps } from "./db/marketplace-schema.js";
 import { staffAuditEvents, canonicalUserProfiles } from "./db/schema.js";
 import { createUuidV7, isUuidV7 } from "./identity/ids.js";
 
@@ -169,7 +169,6 @@ async function emitReviewProjectionEvent(tx: RatingAggregateTx, input: {
       experienceContext: reviewRevisions.experienceContext
     }).from(reviewRevisions).where(and(eq(reviewRevisions.id, input.publishedRevisionId), eq(reviewRevisions.reviewId, input.reviewId), eq(reviewRevisions.moderationStatus, "approved"))).limit(1);
     if (!revision) throw new Error("Only an approved immutable review revision can be projected.");
-    const [helpful] = await tx.select({ value: count() }).from(reviewVotes).where(and(eq(reviewVotes.reviewId, input.reviewId), eq(reviewVotes.vote, "helpful")));
     const context = revision.experienceContext && typeof revision.experienceContext === "object" ? revision.experienceContext : {};
     const appVersion = typeof context.appVersion === "string" && context.appVersion.length <= 80 ? context.appVersion : null;
     const affiliation = input.publisherAffiliation === "none" ? "none" : input.publisherAffiliation === "employee" ? "employee" : "other";
@@ -181,7 +180,7 @@ async function emitReviewProjectionEvent(tx: RatingAggregateTx, input: {
       author: { displayName: profile?.displayName?.trim() || "User", publisherAffiliation: affiliation },
       appVersion,
       createdAt: revision.createdAt.toISOString(),
-      helpfulCount: helpful?.value ?? 0
+      helpfulCount: null
     };
     eventType = "review.projection.upsert.v1";
   } else {

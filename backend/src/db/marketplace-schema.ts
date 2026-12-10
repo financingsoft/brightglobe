@@ -533,7 +533,7 @@ export const reviewRevisions = marketplace.table("review_revisions", {
   id: uuid("id").primaryKey(),
   reviewId: uuid("review_id").notNull().references(() => reviews.id, { onDelete: "restrict" }),
   revisionNumber: integer("revision_number").notNull(),
-  rating: smallint("rating"),
+  rating: smallint("rating").notNull(),
   title: varchar("title", { length: 160 }),
   body: text("body").notNull(),
   experienceContext: jsonb("experience_context").$type<Record<string, unknown>>().notNull().default({}),
@@ -550,7 +550,7 @@ export const reviewRevisions = marketplace.table("review_revisions", {
   uniqueIndex("review_revisions_review_id_id_uidx").on(t.reviewId, t.id),
   index("review_revisions_review_status_idx").on(t.reviewId, t.moderationStatus),
   check("review_revisions_number_check", sql.raw("revision_number > 0")),
-  check("review_revisions_rating_check", sql.raw("rating IS NULL OR rating BETWEEN 1 AND 5")),
+  check("review_revisions_rating_check", sql.raw("rating BETWEEN 1 AND 5")),
   check("review_revisions_moderation_status_check", sql.raw("moderation_status IN ('pending','approved','rejected')"))
 ]);
 

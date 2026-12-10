@@ -144,8 +144,8 @@ test("APK scan provider registry seeds supported adapters with kill switches dis
   for (const provider of ["opswat-metadefender", "virustotal-private", "ostorlab-mobile"]) {
     assert.match(migration, new RegExp("'" + provider + "',\\s*false"));
   }
-  assert.match(migration, /ON CONFLICT \\(provider_id\\) DO NOTHING/i);
-  assert.doesNotMatch(migration, /VALUES[\\s\\S]*\\('(?:opswat-metadefender|virustotal-private|ostorlab-mobile)',\\s*true/i);
+  assert.match(migration, /ON CONFLICT \(provider_id\) DO NOTHING/i);
+  assert.doesNotMatch(migration, /VALUES[\s\S]*\('(?:opswat-metadefender|virustotal-private|ostorlab-mobile)',\s*true/i);
 });
 
 

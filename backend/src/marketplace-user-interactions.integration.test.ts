@@ -510,9 +510,9 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
       (error: unknown) => error instanceof MarketplaceReviewError && error.code === "INVALID_STATE"
     );
     const finalProjectionEvents = await db.select().from(domainOutbox).where(eq(domainOutbox.aggregateId, moderationReview.reviewId));
-    assert.equal(finalProjectionEvents.length, 3);
-    assert.equal(finalProjectionEvents[2]?.eventType, "review.projection.delete.v1");
-    assert.equal(finalProjectionEvents[2]?.aggregateVersion, 4);
+    assert.equal(finalProjectionEvents.length, 5);
+    assert.equal(finalProjectionEvents[4]?.eventType, "review.projection.delete.v1");
+    assert.equal(finalProjectionEvents[4]?.aggregateVersion, 6);
 
     const withdrawReview = await submitMarketplaceReview(db, {
       appId: app.id, canonicalUserId: withdrawAuthorId, rating: 5,

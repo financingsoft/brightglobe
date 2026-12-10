@@ -30,6 +30,7 @@ export type PublicAppDetail = {
   latestVersions: Array<{
     platform: string;
     versionName: string;
+    releaseId?: string | null;
     releasedAt: string | null;
     releaseNotes: string | null;
     distribution: Array<{

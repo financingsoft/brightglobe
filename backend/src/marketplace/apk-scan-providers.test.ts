@@ -36,7 +36,8 @@ test("scan policy fails closed on partial coverage and conflicting evidence", ()
   const clean: NormalizedScanEvidence = {
     provider: "opswat-metadefender", providerJobId: "job-12345678", verdict: "clean", findings: []
   };
-  assert.equal(evaluateScanCoverage(SCAN_POLICIES.standard, [clean]).verdict, "clean");
+  assert.equal(evaluateScanCoverage(SCAN_POLICIES.standard, [clean]).verdict, "manual_review");
+  assert.equal(evaluateScanCoverage(SCAN_POLICIES.standard, [clean, { ...clean, provider: "second-qualified-engine" }]).verdict, "clean");
   assert.equal(evaluateScanCoverage(SCAN_POLICIES.enhanced, [clean]).verdict, "manual_review");
   assert.equal(evaluateScanCoverage(SCAN_POLICIES.standard, [{ ...clean, verdict: "suspicious" }]).verdict, "manual_review");
   assert.equal(evaluateScanCoverage(SCAN_POLICIES.standard, [{ ...clean, verdict: "malicious" }]).verdict, "rejected");

@@ -428,8 +428,8 @@ export async function decidePublisherResponse(db:Database,input:{responseId:stri
     if (!review || review.status !== "published") {
       throw new ReviewEnforcementError("INVALID_STATE", "A publisher response can be approved only while its review remains published.");
     }
-    const [app] = await tx.select({ status: apps.status }).from(apps).where(eq(apps.id, review.appId)).limit(1);
-    if (!app || app.status !== "published") {
+    const [app] = await tx.select({ developerId: apps.developerId, status: apps.status }).from(apps).where(eq(apps.id, review.appId)).limit(1);
+    if (!app || app.developerId !== response.developerId || app.status !== "published") {
       throw new ReviewEnforcementError("INVALID_STATE", "A publisher response can be approved only while its app remains published.");
     }
     const [revision]=await tx.select().from(publisherResponseRevisions).where(eq(publisherResponseRevisions.id,response.pendingRevisionId)).limit(1).for("update");

@@ -22,6 +22,9 @@ test("provider selection excludes disabled, unapproved, non-private and oversize
     selectScanProviders([privateProvider, { ...privateProvider, id: "second-multi-engine" }], SCAN_POLICIES.standard, 100).map((item) => item.id),
     ["opswat-metadefender", "second-multi-engine"]
   );
+  const priced = { ...privateProvider, estimatedCostMicrounits: 700 };
+  assert.equal(selectScanProviders([priced, { ...priced, id: "second", estimatedCostMicrounits: 500 }], SCAN_POLICIES.standard, 100, 1_000).length, 1);
+  assert.equal(selectScanProviders([privateProvider], SCAN_POLICIES.standard, 100, 1_000).length, 0);
 });
 
 

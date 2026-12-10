@@ -51,6 +51,11 @@ V1 must deliver a trustworthy, complete marketplace operating loop, not a thin c
 
 - [ ] Implement resumable private upload-to-quarantine.
 - [ ] Enforce upload size, MIME/magic-byte, archive safety and metadata extraction.
+- [ ] Implement a provider-neutral registry and policy-driven orchestration for one primary plus up to two supplementary commercial scanning APIs; keep the adapter model extensible beyond the initial three-provider rollout.
+- [ ] Build OPSWAT MetaDefender Cloud as the first primary multi-engine adapter candidate; add VirusTotal Private API/Private Scanning only as supplementary threat-intelligence/private analysis (never count it as partner multi-antivirus coverage); qualify Ostorlab as an optional third mobile-app-security provider only after documented commercial API and APK support are verified.
+- [ ] Keep Koodous and public/free community tiers excluded from confidential commercial APK processing unless explicit sample-sharing consent and legal approval establish otherwise.
+- [ ] Implement capability-aware provider selection, versioned Standard/Enhanced/Maximum policies, per-provider health/kill switch, cost ceilings, quota/rate limits, idempotent async jobs, normalized evidence and immutable provider provenance.
+- [ ] Use mocked/sanitized provider fixtures for CI; no real APK uploads, live billable scans, vendor purchases or production secrets before separate commercial, security and privacy approval.
 - [ ] Integrate asynchronous malware scanning through provider adapters in the existing Globe Play Worker; use private R2 object streaming or provider-supported short-lived private URL ingestion, never public quarantine URLs.
 - [ ] Authenticate and verify provider callbacks/polling results against provider identity, exact R2 object version, SHA-256, scan-run nonce and idempotency key.
 - [ ] Verify package identifiers, publisher authority and signing-certificate continuity.

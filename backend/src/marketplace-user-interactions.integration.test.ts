@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Pool } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import type { Database } from "./db/client.js";
 import { schema } from "./db/schema.js";
 import {
-  appBookmarks, appListingRevisions, apps, developerFollows, developers, marketplaceSchema,
+  appBookmarks, appListingRevisions, apps, appRatingAggregates, domainOutbox, developerFollows, developers, marketplaceSchema,
   reviewRevisions, reviewVotes, reviews
 } from "./db/marketplace-schema.js";
 import { createUuidV7 } from "./identity/ids.js";
@@ -15,6 +15,7 @@ import { createMarketplaceApp } from "./services/marketplace-apps.js";
 import {
   editMarketplaceReview, getMarketplaceReviewVoteStatuses, listMarketplaceUserReviews, MarketplaceReviewError, submitMarketplaceReview, voteOnMarketplaceReview
 } from "./marketplace-reviews.js";
+import { claimReviewModeration, decideReviewModeration, recordReviewModerationFinding, requestReviewEnforcement, decideReviewEnforcement } from "./marketplace-review-moderation-service.js";
 import {
   bookmarkMarketplaceApp, followMarketplaceDeveloper, followMarketplaceDeveloperBySlug, getMarketplaceAppBookmarkStatus, getMarketplaceDeveloperFollowStatusBySlug, listMarketplaceUserLibrary,
   removeMarketplaceAppBookmark, unfollowMarketplaceDeveloper, unfollowMarketplaceDeveloperBySlug
@@ -31,11 +32,12 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
   const ownerId = createUuidV7(now.getTime());
   const voterId = createUuidV7(now.getTime());
   const racingUserId = createUuidV7(now.getTime());
+  const moderationAuthorId = createUuidV7(now.getTime());
 
   try {
     await pool.query("SELECT 1 FROM marketplace.review_votes LIMIT 0");
     await pool.query("SELECT 1 FROM marketplace.app_bookmarks LIMIT 0");
-    await pool.query("INSERT INTO public.canonical_users(id) VALUES ($1), ($2), ($3)", [ownerId, voterId, racingUserId]);
+    await pool.query("INSERT INTO public.canonical_users(id) VALUES ($1), ($2), ($3), ($4)", [ownerId, voterId, racingUserId, moderationAuthorId]);
 
     const organization = await createDeveloperOrganization(db, {
       actorCanonicalUserId: ownerId,
@@ -70,6 +72,16 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
     await pool.query(
       "INSERT INTO public.staff_principals (id, auth_user_id, status, display_label) VALUES ($1, $2, 'active', 'Round 8 Test Reviewer')",
       [reviewerId, authUserId]
+    );
+    const approverId = createUuidV7(now.getTime());
+    const approverAuthUserId = "round8-approver-" + approverId;
+    await pool.query(
+      'INSERT INTO public."user" (id, name, email, email_verified, two_factor_enabled) VALUES ($1, $2, $3, true, true)',
+      [approverAuthUserId, "Round 8 Test Approver", approverAuthUserId + "@example.invalid"]
+    );
+    await pool.query(
+      "INSERT INTO public.staff_principals (id, auth_user_id, status, display_label) VALUES ($1, $2, 'active', 'Round 8 Test Approver')",
+      [approverId, approverAuthUserId]
     );
     const categoryId = createUuidV7(now.getTime());
     await pool.query(
@@ -138,6 +150,113 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
     assert.equal(afterEdit?.pendingRevisionId, edited.revisionId);
     const revisions = await db.select().from(reviewRevisions).where(eq(reviewRevisions.reviewId, submitted.reviewId));
     assert.deepEqual(revisions.map((revision) => revision.revisionNumber).sort(), [1, 2]);
+    const moderationReview = await submitMarketplaceReview(db, {
+      appId: app.id, canonicalUserId: moderationAuthorId, rating: 4,
+      title: "Independent review", body: "A first-hand review from a non-publisher account.", now
+    });
+    assert.equal(moderationReview.status, "pending");
+    await db.insert(appRatingAggregates).values({
+      appId: app.id, ratingCount: 0, ratingSum: 0,
+      rating1Count: 0, rating2Count: 0, rating3Count: 0, rating4Count: 0, rating5Count: 0,
+      updatedAt: now
+    });
+    const claim = await claimReviewModeration(db, {
+      reviewId: moderationReview.reviewId, staffPrincipalId: reviewerId,
+      idempotencyKey: "round8-review-claim-000001",
+      reason: "Reviewing the first-hand review revision.", now
+    });
+    assert.equal(claim.revisionId, moderationReview.revisionId);
+    const finding = await recordReviewModerationFinding(db, {
+      reviewId: moderationReview.reviewId, staffPrincipalId: reviewerId,
+      idempotencyKey: "round8-review-finding-0001",
+      reasonCode: "off_topic_or_not_firsthand",
+      note: "The submitted content was checked against the first-hand review policy.", now
+    });
+    assert.equal(finding.replayed, false);
+    const decision = await decideReviewModeration(db, {
+      reviewId: moderationReview.reviewId, staffPrincipalId: reviewerId,
+      idempotencyKey: "round8-review-decision-0001",
+      decision: "approved", reasonCode: "other_policy_violation",
+      note: "The review is eligible for publication after moderation.", now
+    });
+    assert.equal(decision.status, "published");
+    assert.equal(decision.revisionId, moderationReview.revisionId);
+    const [ratingAggregate] = await db.select().from(appRatingAggregates).where(eq(appRatingAggregates.appId, app.id));
+    assert.equal(ratingAggregate?.ratingCount, 1);
+    assert.equal(ratingAggregate?.ratingSum, 4);
+    assert.equal(ratingAggregate?.rating4Count, 1);
+    assert.equal(ratingAggregate?.rating5Count, 0);
+    const projectionEvents = await db.select().from(domainOutbox).where(eq(domainOutbox.aggregateId, moderationReview.reviewId)).orderBy(asc(domainOutbox.aggregateVersion));
+    assert.equal(projectionEvents.length, 1);
+    assert.equal(projectionEvents[0]?.eventType, "review.projection.upsert.v1");
+    assert.equal(projectionEvents[0]?.aggregateVersion, 2);
+    const publicPayload = projectionEvents[0]?.payload.projection as Record<string, unknown>;
+    assert.equal(publicPayload.helpfulCount, null);
+    assert.equal("canonicalUserId" in publicPayload, false);
+    assert.deepEqual(projectionEvents[0]?.invalidationTags, [
+      "app:" + app.slug, "app:" + app.slug + ":reviews",
+      "app:" + app.slug + ":rating", "locale:en"
+    ]);
+    const revisedModerationReview = await editMarketplaceReview(db, {
+      reviewId: moderationReview.reviewId, canonicalUserId: moderationAuthorId,
+      rating: 3, title: "Revised independent review",
+      body: "A revised first-hand review with updated experience details.",
+      now: new Date(now.getTime() + 3000)
+    });
+    assert.equal(revisedModerationReview.status, "pending");
+    await claimReviewModeration(db, {
+      reviewId: moderationReview.reviewId, staffPrincipalId: reviewerId,
+      idempotencyKey: "round8-review-claim-000002",
+      reason: "Reviewing the updated rating and review text.", now: new Date(now.getTime() + 3000)
+    });
+    await recordReviewModerationFinding(db, {
+      reviewId: moderationReview.reviewId, staffPrincipalId: reviewerId,
+      idempotencyKey: "round8-review-finding-0002",
+      reasonCode: "off_topic_or_not_firsthand",
+      note: "The edited revision was checked against the first-hand review policy.", now: new Date(now.getTime() + 3000)
+    });
+    await decideReviewModeration(db, {
+      reviewId: moderationReview.reviewId, staffPrincipalId: reviewerId,
+      idempotencyKey: "round8-review-decision-0002",
+      decision: "approved", reasonCode: "other_policy_violation",
+      note: "The revised review is eligible for publication after moderation.", now: new Date(now.getTime() + 3000)
+    });
+    const [afterRevisionAggregate] = await db.select().from(appRatingAggregates).where(eq(appRatingAggregates.appId, app.id));
+    assert.equal(afterRevisionAggregate?.ratingCount, 1);
+    assert.equal(afterRevisionAggregate?.ratingSum, 3);
+    assert.equal(afterRevisionAggregate?.rating3Count, 1);
+    assert.equal(afterRevisionAggregate?.rating4Count, 0);
+    const afterRevisionEvents = await db.select().from(domainOutbox).where(eq(domainOutbox.aggregateId, moderationReview.reviewId));
+    assert.equal(afterRevisionEvents.length, 2);
+    assert.equal(afterRevisionEvents[1]?.aggregateVersion, 3);
+
+    const enforcement = await requestReviewEnforcement(db, {
+      reviewId: moderationReview.reviewId, staffPrincipalId: reviewerId,
+      idempotencyKey: "round8-review-hide-request-0001",
+      action: "hide", reasonCode: "spam_or_advertising",
+      note: "Requesting a second-person review of the published content.", now: new Date(now.getTime() + 4000)
+    });
+    await assert.rejects(
+      () => decideReviewEnforcement(db, {
+        requestId: enforcement.requestId, staffPrincipalId: reviewerId,
+        idempotencyKey: "round8-review-hide-decision-0001",
+        decision: "approved", note: "The requester cannot approve their own enforcement request.", now: new Date(now.getTime() + 4000)
+      })
+    );
+    const enforced = await decideReviewEnforcement(db, {
+      requestId: enforcement.requestId, staffPrincipalId: approverId,
+      idempotencyKey: "round8-review-hide-decision-0002",
+      decision: "approved", note: "The independent approver confirms the policy violation.", now: new Date(now.getTime() + 4000)
+    });
+    assert.equal(enforced.status, "approved");
+    const [hiddenRatingAggregate] = await db.select().from(appRatingAggregates).where(eq(appRatingAggregates.appId, app.id));
+    assert.equal(hiddenRatingAggregate?.ratingCount, 0);
+    assert.equal(hiddenRatingAggregate?.ratingSum, 0);
+    const finalProjectionEvents = await db.select().from(domainOutbox).where(eq(domainOutbox.aggregateId, moderationReview.reviewId));
+    assert.equal(finalProjectionEvents.length, 3);
+    assert.equal(finalProjectionEvents[2]?.eventType, "review.projection.delete.v1");
+    assert.equal(finalProjectionEvents[2]?.aggregateVersion, 4);
+
 
     await assert.rejects(
       () => editMarketplaceReview(db, {

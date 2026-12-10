@@ -1,3 +1,22 @@
+DO $review_rating_required$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM marketplace.review_revisions WHERE rating IS NULL
+  ) THEN
+    RAISE EXCEPTION 'Cannot enforce required review ratings: legacy review_revisions rows contain NULL ratings. Reconcile those records before applying this draft migration.'
+      USING ERRCODE = '23514';
+  END IF;
+END;
+$review_rating_required$;
+--> statement-breakpoint
+ALTER TABLE marketplace.review_revisions
+  ALTER COLUMN rating SET NOT NULL;
+--> statement-breakpoint
+ALTER TABLE marketplace.review_revisions
+  DROP CONSTRAINT review_revisions_rating_check;
+--> statement-breakpoint
+ALTER TABLE marketplace.review_revisions
+  ADD CONSTRAINT review_revisions_rating_check CHECK (rating BETWEEN 1 AND 5);
 --> statement-breakpoint
 ALTER TABLE marketplace.reviews
   DROP CONSTRAINT reviews_status_check;

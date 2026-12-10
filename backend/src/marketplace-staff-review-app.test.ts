@@ -77,6 +77,42 @@ test("appeal queue is mounted on the dedicated staff permission surface and requ
   assert.equal(response.headers.get("Cache-Control"), "private, no-store, max-age=0");
 });
 
+test("first-party review moderation queue is mounted on the dedicated staff permission surface", async () => {
+  const response = await createApp().request("/api/v1/staff/play/reviews", {
+    headers: { Origin: "https://staff.example.invalid", "CF-Connecting-IP": "192.0.2.10" }
+  });
+  assert.equal(response.status, 401);
+  assert.equal(response.headers.get("Cache-Control"), "private, no-store, max-age=0");
+});
+
+test("first-party review claim route fails closed without a staff session", async () => {
+  const response = await createApp().request("/api/v1/staff/play/reviews/018f0000-0000-7000-8000-000000000001/claim", {
+    method: "POST",
+    headers: { Origin: "https://staff.example.invalid", "CF-Connecting-IP": "192.0.2.10", "Content-Type": "application/json", "Idempotency-Key": "review-claim-test-0001" },
+    body: JSON.stringify({ reason: "Assigned for independent review." })
+  });
+  assert.equal(response.status, 401);
+  assert.equal(response.headers.get("Cache-Control"), "private, no-store, max-age=0");
+});
+test("first-party review finding route fails closed without a staff session", async () => {
+  const response = await createApp().request("/api/v1/staff/play/reviews/018f0000-0000-7000-8000-000000000001/findings", {
+    method: "POST",
+    headers: { Origin: "https://staff.example.invalid", "CF-Connecting-IP": "192.0.2.10", "Content-Type": "application/json", "Idempotency-Key": "review-finding-test-0001" },
+    body: JSON.stringify({ reasonCode: "off_topic_or_not_firsthand", note: "The content is not a firsthand app experience." })
+  });
+  assert.equal(response.status, 401);
+  assert.equal(response.headers.get("Cache-Control"), "private, no-store, max-age=0");
+});
+
+test("first-party review decision route fails closed without a staff session", async () => {
+  const response = await createApp().request("/api/v1/staff/play/reviews/018f0000-0000-7000-8000-000000000001/decision", {
+    method: "POST",
+    headers: { Origin: "https://staff.example.invalid", "CF-Connecting-IP": "192.0.2.10", "Content-Type": "application/json", "Idempotency-Key": "review-decision-test-0001" },
+    body: JSON.stringify({ decision: "approved", reasonCode: "other_policy_violation", note: "Reviewed against the first-party review policy." })
+  });
+  assert.equal(response.status, 401);
+  assert.equal(response.headers.get("Cache-Control"), "private, no-store, max-age=0");
+});
 test("staff review API fails closed when edge rate limiting is unavailable", async () => {
   const response = await createApp(false).request("/api/v1/staff/play/submissions", {
     headers: { Origin: "https://staff.example.invalid", "CF-Connecting-IP": "192.0.2.10" }
@@ -103,4 +139,17 @@ test("listing assignment history projection omits staff identities, notes, evide
   assert.equal(JSON.stringify(history).includes("staffPrincipalId"), false);
   assert.equal(JSON.stringify(history).includes("evidence"), false);
   assert.equal(JSON.stringify(history).includes("idempotencyKey"), false);
+});
+
+test("first-party review appeal claim and decision routes fail closed without a staff session", async () => {
+  for (const [url, method, body] of [
+    ["/api/v1/staff/play/review-appeals/018f0000-0000-7000-8000-000000000001/claim", "POST", { reason: "Independent appeal review assignment." }],
+    ["/api/v1/staff/play/review-appeals/018f0000-0000-7000-8000-000000000001/decision", "POST", { outcome: "upheld", reasonCode: "other_policy_violation", note: "The original review decision is supported." }],
+    ["/api/v1/staff/play/reviews/018f0000-0000-7000-8000-000000000001/enforcement-requests", "POST", { action: "hide", reasonCode: "spam_or_advertising", note: "The published review violates the spam policy." }],
+    ["/api/v1/staff/play/publisher-responses/018f0000-0000-7000-8000-000000000001/decision", "POST", { decision: "approved", reasonCode: "other_policy_violation", note: "The publisher response complies with policy." }]
+  ] as const) {
+    const response = await createApp().request(url, { method, headers: { Origin: "https://staff.example.invalid", "CF-Connecting-IP": "192.0.2.10", "Content-Type": "application/json", "Idempotency-Key": "review-batch-test-0001" }, body: JSON.stringify(body) });
+    assert.equal(response.status, 401);
+    assert.equal(response.headers.get("Cache-Control"), "private, no-store, max-age=0");
+  }
 });

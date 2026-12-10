@@ -58,7 +58,8 @@ test("Ostorlab adapter creates Android scans and remains contextual-only", async
   const digest = await crypto.subtle.digest("SHA-256", fixture);
   const sha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
   const submitted = await adapter.submit({ bytes: fixture.buffer, fileName: "fixture.apk", sha256 });
-  const result = await adapter.getStatus(submitted.jobId);
+  const result = await adapter.getStatus(submitted.jobId, sha256);
+  assert.equal(result.fileSha256, sha256);
   assert.equal(result.verdict, "suspicious");
   assert.equal(result.coverageClass, "contextual_analysis");
   assert.equal(evaluateScanCoverage(SCAN_POLICIES.standard, [result]).verdict, "manual_review");
@@ -101,7 +102,7 @@ test("provider selection enforces approval, privacy, file size, unique identity 
     { ...malware3, commercialUseApproved: false },
     { ...malware3, id: "disabled", enabled: false },
     { ...malware3, id: "too-small", maxFileBytes: 50 }
-  ], SCAN_POLICIES.standard, 100).map((item) => item.id), ["opswat-metadefender"]);
+  ], SCAN_POLICIES.standard, 100), []);
   assert.deepEqual(selectScanProviders([privateProvider, privateProvider], SCAN_POLICIES.standard, 100), []);
   assert.deepEqual(selectScanProviders([
     { ...privateProvider, estimatedCostMicrounits: 700 },
@@ -117,7 +118,7 @@ test("Standard evidence matrix requires two distinct completed hash-bound malwar
   const one = evidence("opswat-metadefender", "multi_engine_malware");
   const two = evidence("second-multi-engine", "multi_engine_malware");
   assert.equal(evaluateScanCoverage(SCAN_POLICIES.standard, [one]).verdict, "manual_review");
-  assert.equal(evaluateScanCoverage(SCAN_POLICIES.standard, [one, { ...one, providerJobId: "duplicate-job" }]).verdict, "clean");
+  assert.equal(evaluateScanCoverage(SCAN_POLICIES.standard, [one, { ...one, providerJobId: "duplicate-job" }]).verdict, "manual_review");
   assert.equal(evaluateScanCoverage(SCAN_POLICIES.standard, [one, two], HASH).verdict, "clean");
   assert.equal(evaluateScanCoverage(SCAN_POLICIES.standard, [one, { ...two, fileSha256: "b".repeat(64) }], HASH).verdict, "manual_review");
 });

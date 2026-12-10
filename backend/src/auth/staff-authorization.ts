@@ -36,7 +36,16 @@ export type StaffPermission =
   | "globe.play.review.moderate"
   | "globe.play.review.enforce"
   | "globe.play.review.appeal.read"
-  | "globe.play.review.appeal.decide";
+  | "globe.play.review.appeal.decide"
+  | "globe.play.support.read"
+  | "globe.play.support.respond"
+  | "globe.play.support.assign"
+  | "globe.play.audit.read"
+  | "globe.play.audit.export"
+  | "globe.play.analytics.read"
+  | "globe.play.analytics.export"
+  | "globe.play.incident.read"
+  | "globe.play.incident.manage";
 
 export interface StaffAuthorization {
   staffPrincipalId: string;

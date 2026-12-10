@@ -243,7 +243,7 @@ export function evaluateScanCoverage(
   policy: ScanPolicy,
   evidence: readonly NormalizedScanEvidence[]
 ): { verdict: "clean" | "manual_review" | "rejected"; successfulProviders: number; reason: string } {
-  const malicious = evidence.some((item) => item.verdict === "malicious" && item.coverageClass === "multi_engine_malware");
+  const malicious = evidence.some((item) => item.verdict === "malicious");
   if (malicious) return { verdict: "rejected", successfulProviders: evidence.filter((item) => item.verdict !== "pending" && item.verdict !== "error" && item.verdict !== "unsupported").length, reason: "malicious_detection" };
   const cleanProviders = new Set(evidence.filter((item) => item.verdict === "clean" && item.coverageClass === "multi_engine_malware").map((item) => item.provider));
   if (cleanProviders.size < policy.minimumIndependentProviders) {

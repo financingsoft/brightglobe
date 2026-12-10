@@ -2,7 +2,7 @@ import { and, asc, eq, gte, isNull, lte, or } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import {
   appArtifactScanProviderEvidence, appArtifactScanProviderHealth, appArtifactScanProviderJobs, appArtifactScanRuns,
-  appArtifactUploadSessions, domainOutbox, storageObjectVersions
+  appArtifactUploadSessions, appArtifacts, appVersions, domainOutbox, storageObjectVersions
 } from "../db/marketplace-schema.js";
 import { createUuidV7 } from "../identity/ids.js";
 import {
@@ -167,6 +167,7 @@ export async function dispatchQuarantinedApkEvents(config: ApkScanDispatchConfig
     }
     const [record] = await config.database.select({
       sessionId: appArtifactUploadSessions.id, appVersionId: appArtifactUploadSessions.appVersionId,
+      packageIdentifier: appVersions.packageIdentifier,
       objectKey: appArtifactUploadSessions.objectKey, fileName: appArtifactUploadSessions.originalFileName,
       expectedSizeBytes: appArtifactUploadSessions.expectedSizeBytes, claimedSha256: appArtifactUploadSessions.claimedSha256,
       sessionStatus: appArtifactUploadSessions.status, objectEtag: appArtifactUploadSessions.objectEtag,
@@ -174,6 +175,7 @@ export async function dispatchQuarantinedApkEvents(config: ApkScanDispatchConfig
       storageObjectKey: storageObjectVersions.objectKey, storageSizeBytes: storageObjectVersions.sizeBytes,
       storageEtag: storageObjectVersions.objectEtag, storageStatus: storageObjectVersions.status
     }).from(appArtifactUploadSessions)
+      .innerJoin(appVersions, eq(appArtifactUploadSessions.appVersionId, appVersions.id))
       .innerJoin(storageObjectVersions, eq(appArtifactUploadSessions.storageObjectVersionId, storageObjectVersions.id))
       .where(eq(appArtifactUploadSessions.id, uploadSessionId)).limit(1);
 
@@ -230,6 +232,15 @@ export async function dispatchQuarantinedApkEvents(config: ApkScanDispatchConfig
     const plan = planScanProviders(
       eligibleProviders.map((provider) => provider.capabilities), policy, head.size, costCeiling
     );
+    const artifactId = createUuidV7(now.getTime());
+    await config.database.insert(appArtifacts).values({
+      id: artifactId, appVersionId: record.appVersionId, artifactFormat: "apk",
+      storageObjectVersionId: record.storageObjectVersionId, sha256, sizeBytes: head.size,
+      detectedMime: "application/vnd.android.package-archive",
+      packageIdentifier: record.packageIdentifier, signerFingerprint: null,
+      provenance: { uploadSessionId: record.sessionId, objectEtag, scanPolicyVersion: POLICY_VERSION },
+      scanStatus: "pending", approvalStatus: "pending", createdAt: now
+    }).onConflictDoNothing();
     const runId = createUuidV7(now.getTime());
     const [insertedRun] = await config.database.insert(appArtifactScanRuns).values({
       id: runId, uploadSessionId: record.sessionId, appVersionId: record.appVersionId,
@@ -253,6 +264,9 @@ export async function dispatchQuarantinedApkEvents(config: ApkScanDispatchConfig
     if (!run) throw new Error("Unable to persist idempotent APK scan policy run.");
 
     if (!plan.satisfied) {
+      await config.database.update(appArtifacts).set({ scanStatus: "suspicious" }).where(and(
+        eq(appArtifacts.storageObjectVersionId, record.storageObjectVersionId), eq(appArtifacts.sha256, sha256)
+      ));
       await updateClaimedOutbox(event.eventId, {
         dispatchedAt: now, leaseOwner: null, leaseExpiresAt: null, lastErrorCode: "scan_policy_unsatisfied:" + plan.reason
       });

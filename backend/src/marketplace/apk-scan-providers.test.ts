@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  createOpswatMetaDefenderAdapter, createOstorlabMobileScanAdapter, createVirusTotalPrivateScanningAdapter, evaluateScanCoverage, SCAN_POLICIES, selectRegisteredScanProviders, selectScanProviders, ScanProviderRegistry,
+  createOpswatMetaDefenderAdapter, createOstorlabMobileScanAdapter, createVirusTotalPrivateScanningAdapter, evaluateScanCoverage, SCAN_POLICIES, selectScanProviders, ScanProviderRegistry,
   type NormalizedScanEvidence, type ProviderCapabilities
 } from "./apk-scan-providers.js";
 

@@ -39,7 +39,7 @@ test("VirusTotal Private adapter is contextual only and never counts as antiviru
   const result = await adapter.getStatus(submitted.jobId);
   assert.equal(result.verdict, "informational");
   assert.equal(result.coverageClass, "contextual_analysis");
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, 5);
   assert.equal(evaluateScanCoverage(SCAN_POLICIES.standard, [result]).verdict, "manual_review");
 });
 test("Ostorlab adapter creates Android scans and remains contextual-only", async () => {
@@ -132,6 +132,7 @@ test("OPSWAT adapter requires commercial/private approval and normalizes async r
       if (String(input).endsWith("/apikey/")) return Response.json({ enforce_private_scan: true, paid_user: 1, max_upload_file_size: 1 });
       if (String(input).endsWith("/apikey/limits/status")) return Response.json({ prevention_api: 10, throttling_limit: 10 });
       if (String(input).endsWith("/file")) return Response.json({ data_id: "data-12345678" });
+      if (String(input).includes("/apk-manifest")) return Response.json({ package: "com.example.app", versionName: "1.2.3", versionCode: 12, application: { debuggable: false, usesSdk: { minSdkVersion: 23, targetSdkVersion: 35 }, usesPermissions: ["android.permission.CAMERA"] } });
       return Response.json({ data_id: "data-12345678", process_info: { progress_percentage: 100 }, scan_results: {
         scan_all_result_i: 0, total_detected_avs: 0, total_avs: 12
       } });
@@ -158,6 +159,11 @@ test("OPSWAT adapter requires commercial/private approval and normalizes async r
   const result = await adapter.getStatus(submitted.jobId);
   assert.equal(result.verdict, "clean");
   assert.equal(result.engineCount, 12);
+  const manifest = await adapter.getApkManifest?.(sha256);
+  assert.equal(manifest?.packageIdentifier, "com.example.app");
+  assert.equal(manifest?.versionName, "1.2.3");
+  assert.equal(manifest?.versionCode, "12");
+  assert.equal(manifest?.targetSdkVersion, 35);
   assert.equal(calls.length, 2);
   assert.equal((calls[0]?.init?.headers as Record<string, string>).apikey, "test-key");
   let publicTierCalls = 0;

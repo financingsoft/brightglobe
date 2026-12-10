@@ -88,11 +88,13 @@ export async function dispatchQuarantinedApkEvents(config: ApkScanDispatchConfig
 
   let submitted = 0;
   let manualReview = 0;
+  const updateClaimedOutbox = (eventId: string, values: Partial<typeof domainOutbox.$inferInsert>) =>
+    config.database.update(domainOutbox).set(values).where(and(eq(domainOutbox.eventId, eventId), eq(domainOutbox.leaseOwner, leaseOwner)));
   for (const event of events) {
     const payload = event.payload;
     const uploadSessionId = typeof payload.uploadSessionId === "string" ? payload.uploadSessionId : "";
     if (!uploadSessionId) {
-      await updateOutbox(config.database, event.eventId, {
+      await updateClaimedOutbox(event.eventId, {
         dispatchedAt: now, leaseOwner: null, leaseExpiresAt: null, lastErrorCode: "invalid_event_payload"
       });
       manualReview += 1;
@@ -122,7 +124,7 @@ export async function dispatchQuarantinedApkEvents(config: ApkScanDispatchConfig
     if (!record || record.sessionStatus !== "uploaded_quarantined" || record.storageStatus !== "quarantined" ||
         record.bucketName !== config.bucketName || record.objectKey !== record.storageObjectKey ||
         !objectEtag || objectEtag !== record.storageEtag) {
-      await updateOutbox(config.database, event.eventId, {
+      await updateClaimedOutbox(event.eventId, {
         dispatchedAt: now, leaseOwner: null, leaseExpiresAt: null, lastErrorCode: "quarantine_metadata_mismatch"
       });
       manualReview += 1;
@@ -131,14 +133,14 @@ export async function dispatchQuarantinedApkEvents(config: ApkScanDispatchConfig
 
     const head = await config.quarantine.head(record.objectKey);
     if (!head || head.etag !== objectEtag || head.size !== record.expectedSizeBytes) {
-      await updateOutbox(config.database, event.eventId, {
+      await updateClaimedOutbox(event.eventId, {
         availableAt: retryAt(now, event.attemptCount + 1), leaseOwner: null, leaseExpiresAt: null,
         lastErrorCode: "r2_object_version_mismatch"
       });
       continue;
     }
     if (head.size > maxFileBytes) {
-      await updateOutbox(config.database, event.eventId, {
+      await updateClaimedOutbox(event.eventId, {
         dispatchedAt: now, leaseOwner: null, leaseExpiresAt: null, lastErrorCode: "requires_streaming_provider_path"
       });
       manualReview += 1;
@@ -147,7 +149,7 @@ export async function dispatchQuarantinedApkEvents(config: ApkScanDispatchConfig
 
     const object = await config.quarantine.get(record.objectKey, { range: { offset: 0, length: head.size } });
     if (!object) {
-      await updateOutbox(config.database, event.eventId, {
+      await updateClaimedOutbox(event.eventId, {
         availableAt: new Date(now.getTime() + 5 * 60_000), leaseOwner: null, leaseExpiresAt: null,
         lastErrorCode: "r2_object_unavailable"
       });
@@ -155,7 +157,7 @@ export async function dispatchQuarantinedApkEvents(config: ApkScanDispatchConfig
     }
     const bytes = await object.arrayBuffer();
     if (bytes.byteLength !== head.size) {
-      await updateOutbox(config.database, event.eventId, {
+      await updateClaimedOutbox(event.eventId, {
         dispatchedAt: now, leaseOwner: null, leaseExpiresAt: null, lastErrorCode: "r2_size_verification_failed"
       });
       manualReview += 1;
@@ -163,7 +165,7 @@ export async function dispatchQuarantinedApkEvents(config: ApkScanDispatchConfig
     }
     const sha256 = await sha256Hex(bytes);
     if (record.claimedSha256 && record.claimedSha256 !== sha256) {
-      await updateOutbox(config.database, event.eventId, {
+      await updateClaimedOutbox(event.eventId, {
         dispatchedAt: now, leaseOwner: null, leaseExpiresAt: null, lastErrorCode: "publisher_sha256_mismatch"
       });
       manualReview += 1;
@@ -210,7 +212,7 @@ export async function dispatchQuarantinedApkEvents(config: ApkScanDispatchConfig
         await config.database.update(appArtifactScanRuns).set({ verdict: "suspicious" })
           .where(eq(appArtifactScanRuns.id, prepared.runId));
       }
-      await updateOutbox(config.database, event.eventId, {
+      await updateClaimedOutbox(event.eventId, {
         dispatchedAt: now, leaseOwner: null, leaseExpiresAt: null, lastErrorCode: "idempotent_provider_job_exists"
       });
       if (prepared.status === "submitting" || (prepared.status !== "pending" && prepared.status !== "completed")) manualReview += 1;
@@ -236,7 +238,7 @@ export async function dispatchQuarantinedApkEvents(config: ApkScanDispatchConfig
         }).onConflictDoNothing();
         await tx.update(domainOutbox).set({
           dispatchedAt: now, leaseOwner: null, leaseExpiresAt: null, lastErrorCode: null
-        }).where(eq(domainOutbox.eventId, event.eventId));
+        }).where(and(eq(domainOutbox.eventId, event.eventId), eq(domainOutbox.leaseOwner, leaseOwner)));
         await tx.update(appArtifactScanProviderHealth).set({ circuitState: "closed", consecutiveFailures: 0, openedAt: null, openUntil: null, lastSuccessAt: now, lastErrorCode: null, updatedAt: now }).where(eq(appArtifactScanProviderHealth.providerId, "opswat-metadefender"));
       });
       submitted += 1;

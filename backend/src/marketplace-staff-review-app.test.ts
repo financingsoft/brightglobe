@@ -146,7 +146,8 @@ test("first-party review appeal claim and decision routes fail closed without a 
     ["/api/v1/staff/play/review-appeals/018f0000-0000-7000-8000-000000000001/claim", "POST", { reason: "Independent appeal review assignment." }],
     ["/api/v1/staff/play/review-appeals/018f0000-0000-7000-8000-000000000001/decision", "POST", { outcome: "upheld", reasonCode: "other_policy_violation", note: "The original review decision is supported." }],
     ["/api/v1/staff/play/reviews/018f0000-0000-7000-8000-000000000001/enforcement-requests", "POST", { action: "hide", reasonCode: "spam_or_advertising", note: "The published review violates the spam policy." }],
-    ["/api/v1/staff/play/publisher-responses/018f0000-0000-7000-8000-000000000001/decision", "POST", { decision: "approved", reasonCode: "other_policy_violation", note: "The publisher response complies with policy." }]
+    ["/api/v1/staff/play/publisher-responses/018f0000-0000-7000-8000-000000000001/decision", "POST", { decision: "approved", reasonCode: "other_policy_violation", note: "The publisher response complies with policy." }],
+    ["/api/v1/staff/play/artifacts/018f0000-0000-7000-8000-000000000001/security-review/decision", "POST", { decision: "security_cleared", reasonCode: "manual_review", note: "The signer certificate was independently verified." }]
   ] as const) {
     const response = await createApp().request(url, { method, headers: { Origin: "https://staff.example.invalid", "CF-Connecting-IP": "192.0.2.10", "Content-Type": "application/json", "Idempotency-Key": "review-batch-test-0001" }, body: JSON.stringify(body) });
     assert.equal(response.status, 401);

@@ -150,6 +150,15 @@ export function createOpswatMetaDefenderAdapter(input: {
       if (blob.size <= 0 || blob.size > input.maxFileBytes || blob.size > 32 * 1024 * 1024) {
         throw new Error("APK exceeds the configured Worker-safe OPSWAT upload limit.");
       }
+      if (!/^[a-f0-9]{64}$/.test(file.sha256)) throw new Error("A verified SHA-256 is required.");
+      const bytes = await blob.arrayBuffer();
+      const digest = await crypto.subtle.digest("SHA-256", bytes);
+      const actualSha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+      if (actualSha256 !== file.sha256) throw new Error("APK SHA-256 does not match the immutable upload evidence.");
+      const magic = new Uint8Array(bytes.slice(0, 4));
+      if (magic[0] !== 0x50 || magic[1] !== 0x4b || magic[2] !== 0x03 || magic[3] !== 0x04) {
+        throw new Error("APK ZIP magic bytes are invalid.");
+      }
       form.set("file", blob, file.fileName);
       const response = await fetcher(`${baseUrl}/file`, {
         method: "POST", headers, body: form, redirect: "error"

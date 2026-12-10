@@ -102,6 +102,14 @@ test("public APK downloads are signed, integrity checked and synchronously revok
       PLAY_WEB_ORIGINS: "https://play.example.test",
       PLAY_PUBLIC_API_PATH_PREFIX: "/play-public"
     };
+    const latest = await publicWorker.fetch(new Request(
+      "https://api.example.test/play-public/api/v1/play/apps/" + app.slug + "/latest-release",
+      { headers: { Origin: "https://play.example.test" } }
+    ), bindings);
+    assert.equal(latest.status, 200);
+    const latestBody = await latest.json() as { data: { releaseId: string } };
+    assert.equal(latestBody.data.releaseId, releaseId);
+
     const issue = await publicWorker.fetch(new Request(
       "https://api.example.test/play-public/api/v1/play/releases/" + releaseId + "/download-url",
       { headers: { Origin: "https://play.example.test", "CF-Connecting-IP": "192.0.2.10" } }

@@ -233,7 +233,12 @@ test("listing queue supports detail, findings and action-bound TOTP approval", a
   await expect(page.getByRole("status")).toContainText("Action recorded successfully");
 });
 
-test("publisher response queue exposes the pending revision and records an approval decision", async ({ page }) => {
+for (const viewport of [
+  { name: "desktop", width: 1280, height: 900 },
+  { name: "mobile", width: 390, height: 844 }
+]) {
+test("publisher response queue exposes the pending revision and records an approval decision at " + viewport.name, async ({ page }) => {
+  await page.setViewportSize({ width: viewport.width, height: viewport.height });
   await page.goto("/");
   await page.getByRole("button", { name: "Publisher responses" }).click();
   await expect(page.getByRole("heading", { name: "Publisher responses" })).toBeVisible();
@@ -250,7 +255,10 @@ test("publisher response queue exposes the pending revision and records an appro
     note: "The publisher response is accurate and policy compliant."
   });
   expect(publisherResponseDecision?.idempotencyKey).toMatch(/^[A-Za-z0-9._:-]{16,128}$/);
+  const noHorizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+  expect(noHorizontalOverflow, viewport.name + " staff response queue must not overflow horizontally").toBe(true);
 });
+}
 
 test("appeal and report queues are separate staff work surfaces", async ({ page }) => {
   await page.goto("/");

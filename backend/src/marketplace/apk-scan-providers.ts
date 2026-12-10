@@ -380,8 +380,14 @@ export function createOpswatMetaDefenderAdapter(input: {
       const limits = limitsPayload as { prevention_api?: unknown; throttling_limit?: unknown };
       if (!Number.isFinite(Number(limits.prevention_api)) || Number(limits.prevention_api) <= 0 || !Number.isFinite(Number(limits.throttling_limit)) || Number(limits.throttling_limit) < 3) throw new Error("OPSWAT scan quota or throttling allowance is insufficient for a safe upload.");
       form.set("file", blob, file.fileName);
+      // OPSWAT requires samplesharing=0 on POST /file for private scanning.
+      // privateProcessing=1 additionally limits result visibility to this API key.
+      const privateScanHeaders = {
+        ...headers, samplesharing: "0",
+        ...(input.privateProcessingApproved ? { privateProcessing: "1" } : {})
+      };
       const response = await fetcher(`${baseUrl}/file`, {
-        method: "POST", headers, body: form, redirect: "error", signal: AbortSignal.timeout(20_000)
+        method: "POST", headers: privateScanHeaders, body: form, redirect: "error", signal: AbortSignal.timeout(20_000)
       });
       if (!response.ok) throw new Error(`OPSWAT submission failed with HTTP ${response.status}.`);
       const payload: unknown = await response.json();

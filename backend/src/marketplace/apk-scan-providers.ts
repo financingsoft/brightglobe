@@ -43,7 +43,7 @@ export interface ApkManifestMetadata {
 export interface ScanProvider {
   readonly capabilities: ProviderCapabilities;
   submit(input: { bytes: ArrayBuffer | Blob; fileName: string; sha256: string }): Promise<{ jobId: string }>;
-  getStatus(jobId: string, expectedSha256?: string): Promise<NormalizedScanEvidence>;
+  getStatus(jobId: string, expectedSha256?: string): Promise<NormalizedScanEvidence | readonly NormalizedScanEvidence[]>;
   getApkManifest?(sha256: string): Promise<ApkManifestMetadata | null>;
 }
 

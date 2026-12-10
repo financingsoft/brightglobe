@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
 import type { Database } from "./db/client.js";
-import { apps, developerMemberships, moderationCases, reviewRevisions, reviews, reviewVotes } from "./db/marketplace-schema.js";
+import { apps, developerMemberships, moderationCases, reviewAppeals, reviewRevisions, reviews, reviewVotes } from "./db/marketplace-schema.js";
 import { createUuidV7, isUuidV7 } from "./identity/ids.js";
 
 export type MarketplaceReviewErrorCode = "INVALID_INPUT" | "NOT_FOUND" | "CONFLICT" | "INVALID_STATE";
@@ -96,11 +96,15 @@ export async function editMarketplaceReview(db: Database, input: {
   return db.transaction(async (tx) => {
     const [review] = await tx.select({
       id: reviews.id, appId: reviews.appId, canonicalUserId: reviews.canonicalUserId,
-      status: reviews.status, publishedRevisionId: reviews.publishedRevisionId
+      status: reviews.status, publishedRevisionId: reviews.publishedRevisionId, pendingRevisionId: reviews.pendingRevisionId
     }).from(reviews).where(eq(reviews.id, input.reviewId)).limit(1).for("update");
     if (!review) throw new MarketplaceReviewError("NOT_FOUND", "The review was not found.");
     if (review.canonicalUserId !== input.canonicalUserId) throw new MarketplaceReviewError("NOT_FOUND", "The review was not found.");
     if (!["pending", "published"].includes(review.status)) throw new MarketplaceReviewError("INVALID_STATE", "This review cannot be edited in its current state.");
+    if (review.pendingRevisionId) throw new MarketplaceReviewError("INVALID_STATE", "A review revision is already awaiting moderation.");
+    const [openAppeal] = await tx.select({ id: reviewAppeals.id }).from(reviewAppeals)
+      .where(and(eq(reviewAppeals.reviewId, review.id), eq(reviewAppeals.status, "open"))).limit(1);
+    if (openAppeal) throw new MarketplaceReviewError("INVALID_STATE", "A review with an open appeal cannot be edited until the appeal is decided.");
     const [latest] = await tx.select({ revisionNumber: reviewRevisions.revisionNumber }).from(reviewRevisions)
       .where(eq(reviewRevisions.reviewId, review.id)).orderBy(desc(reviewRevisions.revisionNumber)).limit(1);
     const revisionNumber = (latest?.revisionNumber ?? 0) + 1;

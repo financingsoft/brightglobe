@@ -49,6 +49,19 @@ interface MarketplacePrivateBindings extends WorkerBindings {
   OPSWAT_PRIVATE_PROCESSING_APPROVED?: string;
   OPSWAT_MAX_FILE_BYTES?: string;
   OPSWAT_ESTIMATED_COST_MICRO_USD?: string;
+  VIRUSTOTAL_PRIVATE_API_KEY?: string;
+  VIRUSTOTAL_PRIVATE_COMMERCIAL_USE_APPROVED?: string;
+  VIRUSTOTAL_PRIVATE_PROCESSING_APPROVED?: string;
+  VIRUSTOTAL_PRIVATE_MAX_FILE_BYTES?: string;
+  VIRUSTOTAL_PRIVATE_ESTIMATED_COST_MICRO_USD?: string;
+  OSTORLAB_API_KEY?: string;
+  OSTORLAB_COMMERCIAL_USE_APPROVED?: string;
+  OSTORLAB_PRIVATE_PROCESSING_APPROVED?: string;
+  OSTORLAB_MAX_FILE_BYTES?: string;
+  OSTORLAB_ESTIMATED_COST_MICRO_USD?: string;
+  OSTORLAB_SCAN_PROFILE?: string;
+  APK_SCAN_POLICY_NAME?: string;
+  APK_SCAN_MAX_FILE_BYTES?: string;
   APK_SCAN_COST_CEILING_MICRO_USD?: string;
 }
 
@@ -81,19 +94,43 @@ function readPrivateConfiguration(bindings: MarketplacePrivateBindings) {
 const worker = {
   async scheduled(_controller: { scheduledTime: number; cron: string; noRetry(): void }, bindings: MarketplacePrivateBindings): Promise<void> {
     const databaseUrl = bindings.APK_SCAN_DATABASE_URL?.trim() ?? "";
-    const apiKey = bindings.OPSWAT_API_KEY?.trim() ?? "";
     const enabled = bindings.APK_SCAN_ENABLED === "true";
-    const commercialUseApproved = bindings.OPSWAT_COMMERCIAL_USE_APPROVED === "true";
-    const privateProcessingApproved = bindings.OPSWAT_PRIVATE_PROCESSING_APPROVED === "true";
     const bucket = bindings.ARTIFACT_QUARANTINE;
     const bucketName = bindings.ARTIFACT_QUARANTINE_BUCKET_NAME?.trim() ?? "";
-    if (!enabled || !databaseUrl || !apiKey || !bucket || !bucketName || !commercialUseApproved || !privateProcessingApproved) return;
-    const maxFileBytes = Number(bindings.OPSWAT_MAX_FILE_BYTES ?? "0");
-    const estimatedCostMicrounits = bindings.OPSWAT_ESTIMATED_COST_MICRO_USD === undefined ? undefined : Number(bindings.OPSWAT_ESTIMATED_COST_MICRO_USD);
-    const costCeilingMicrounits = bindings.APK_SCAN_COST_CEILING_MICRO_USD === undefined ? undefined : Number(bindings.APK_SCAN_COST_CEILING_MICRO_USD);
+    if (!enabled || !databaseUrl || !bucket || !bucketName) return;
+    const policyName = bindings.APK_SCAN_POLICY_NAME ?? "standard";
+    if (policyName !== "standard" && policyName !== "enhanced" && policyName !== "maximum") {
+      console.error("[globe-play-private] APK scan policy configuration is invalid");
+      return;
+    }
+    const number = (value: string | undefined): number | undefined => {
+      if (value === undefined || value.trim() === "") return undefined;
+      const parsed = Number(value);
+      return Number.isSafeInteger(parsed) ? parsed : undefined;
+    };
     const { db, pool } = createDatabase(databaseUrl);
     try {
-      const outcome = await dispatchQuarantinedApkEvents({ database: db, quarantine: bucket, bucketName, opswatApiKey: apiKey, commercialUseApproved, privateProcessingApproved, maxFileBytes, ...(estimatedCostMicrounits !== undefined ? { estimatedCostMicrounits } : {}), ...(costCeilingMicrounits !== undefined ? { costCeilingMicrounits } : {}) });
+      const outcome = await dispatchQuarantinedApkEvents({
+        database: db, quarantine: bucket, bucketName, policyName,
+        maxFileBytes: number(bindings.APK_SCAN_MAX_FILE_BYTES) ?? number(bindings.OPSWAT_MAX_FILE_BYTES) ?? 0,
+        costCeilingMicrounits: number(bindings.APK_SCAN_COST_CEILING_MICRO_USD),
+        opswatApiKey: bindings.OPSWAT_API_KEY,
+        opswatCommercialUseApproved: bindings.OPSWAT_COMMERCIAL_USE_APPROVED === "true",
+        opswatPrivateProcessingApproved: bindings.OPSWAT_PRIVATE_PROCESSING_APPROVED === "true",
+        opswatMaxFileBytes: number(bindings.OPSWAT_MAX_FILE_BYTES),
+        opswatEstimatedCostMicrounits: number(bindings.OPSWAT_ESTIMATED_COST_MICRO_USD),
+        virusTotalPrivateApiKey: bindings.VIRUSTOTAL_PRIVATE_API_KEY,
+        virusTotalCommercialUseApproved: bindings.VIRUSTOTAL_PRIVATE_COMMERCIAL_USE_APPROVED === "true",
+        virusTotalPrivateProcessingApproved: bindings.VIRUSTOTAL_PRIVATE_PROCESSING_APPROVED === "true",
+        virusTotalMaxFileBytes: number(bindings.VIRUSTOTAL_PRIVATE_MAX_FILE_BYTES),
+        virusTotalEstimatedCostMicrounits: number(bindings.VIRUSTOTAL_PRIVATE_ESTIMATED_COST_MICRO_USD),
+        ostorlabApiKey: bindings.OSTORLAB_API_KEY,
+        ostorlabCommercialUseApproved: bindings.OSTORLAB_COMMERCIAL_USE_APPROVED === "true",
+        ostorlabPrivateProcessingApproved: bindings.OSTORLAB_PRIVATE_PROCESSING_APPROVED === "true",
+        ostorlabMaxFileBytes: number(bindings.OSTORLAB_MAX_FILE_BYTES),
+        ostorlabEstimatedCostMicrounits: number(bindings.OSTORLAB_ESTIMATED_COST_MICRO_USD),
+        ostorlabScanProfile: bindings.OSTORLAB_SCAN_PROFILE === "Full Scan" ? "Full Scan" : "Fast Scan"
+      });
       console.info("[globe-play-private] APK scan dispatch cycle", outcome);
     } catch (error) {
       console.error("[globe-play-private] APK scan dispatch failed", { errorType: error instanceof Error ? error.name : "unknown" });

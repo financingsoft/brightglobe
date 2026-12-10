@@ -1,7 +1,7 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, count, desc, eq, inArray } from "drizzle-orm";
 import type { Database } from "./db/client.js";
-import { reviewModerationAssignments, reviewModerationEvents, reviewRevisions, reviews, reviewAppeals, reviewAppealEvents, reviewEnforcementRequests, publisherResponses, publisherResponseRevisions, appRatingAggregates } from "./db/marketplace-schema.js";
-import { staffAuditEvents } from "./db/schema.js";
+import { reviewModerationAssignments, reviewModerationEvents, reviewRevisions, reviews, reviewAppeals, reviewAppealEvents, reviewEnforcementRequests, publisherResponses, publisherResponseRevisions, appRatingAggregates, domainOutbox, apps } from "./db/marketplace-schema.js";
+import { staffAuditEvents, canonicalUserProfiles } from "./db/schema.js";
 import { createUuidV7, isUuidV7 } from "./identity/ids.js";
 
 export class ReviewModerationAssignmentError extends Error {
@@ -86,7 +86,7 @@ export async function decideReviewModeration(db: Database, input: { reviewId: st
   const note = typeof input.note === "string" ? input.note.trim() : "";
   if (!isUuidV7(input.reviewId) || !isUuidV7(input.staffPrincipalId) || key.length < 16 || key.length > 128 || !/^[A-Za-z0-9._:-]+$/.test(key) || (input.decision !== "approved" && input.decision !== "rejected") || !REVIEW_REASON_CODES.has(reasonCode) || note.length < 8 || note.length > 10000 || Number.isNaN(now.getTime())) throw new ReviewModerationDecisionError("INVALID_INPUT", "A valid decision, idempotency key, policy reason and meaningful note are required.");
   return db.transaction(async (tx) => {
-    const [review] = await tx.select({ id: reviews.id, appId: reviews.appId, publisherAffiliation: reviews.publisherAffiliation, status: reviews.status, publishedRevisionId: reviews.publishedRevisionId, pendingRevisionId: reviews.pendingRevisionId, publishedAt: reviews.publishedAt }).from(reviews).where(eq(reviews.id, input.reviewId)).limit(1).for("update");
+    const [review] = await tx.select({ id: reviews.id, appId: reviews.appId, publisherAffiliation: reviews.publisherAffiliation, status: reviews.status, publishedRevisionId: reviews.publishedRevisionId, pendingRevisionId: reviews.pendingRevisionId, publishedAt: reviews.publishedAt, aggregateVersion: reviews.aggregateVersion }).from(reviews).where(eq(reviews.id, input.reviewId)).limit(1).for("update");
     if (!review) throw new ReviewModerationDecisionError("NOT_FOUND", "The review was not found.");
     const [prior] = await tx.select({ id: reviewModerationEvents.id, eventType: reviewModerationEvents.eventType, reasonCode: reviewModerationEvents.reasonCode, note: reviewModerationEvents.note, revisionId: reviewModerationEvents.revisionId }).from(reviewModerationEvents).where(and(eq(reviewModerationEvents.reviewId, review.id), eq(reviewModerationEvents.actorStaffPrincipalId, input.staffPrincipalId), eq(reviewModerationEvents.idempotencyKey, key))).limit(1);
     if (prior) {
@@ -115,6 +115,11 @@ export async function decideReviewModeration(db: Database, input: { reviewId: st
     await tx.update(reviewRevisions).set({ moderationStatus: input.decision, reviewedByStaffPrincipalId: input.staffPrincipalId, decisionCode: reasonCode, reviewedAt: now }).where(and(eq(reviewRevisions.id, revisionId), eq(reviewRevisions.moderationStatus, "pending")));
     const nextStatus = input.decision === "approved" ? "published" : (review.publishedRevisionId ? "published" : "rejected");
     await tx.update(reviews).set({ status: nextStatus, publishedRevisionId: input.decision === "approved" ? revisionId : review.publishedRevisionId, pendingRevisionId: null, publishedAt: input.decision === "approved" ? (review.publishedAt ?? now) : review.publishedAt, updatedAt: now }).where(eq(reviews.id, review.id));
+    if (input.decision === "approved") await emitReviewProjectionEvent(tx, {
+      reviewId: review.id, appId: review.appId, canonicalUserId: (await tx.select({ canonicalUserId: reviews.canonicalUserId }).from(reviews).where(eq(reviews.id, review.id)).limit(1))[0]!.canonicalUserId,
+      publisherAffiliation: review.publisherAffiliation, aggregateVersion: review.aggregateVersion,
+      publishedRevisionId: revisionId, operation: "upsert", now
+    });
     await tx.update(reviewModerationAssignments).set({ status: "completed", completedAt: now }).where(eq(reviewModerationAssignments.id, assignment.id));
     const eventId = createUuidV7(now.getTime());
     await tx.insert(reviewModerationEvents).values({ id: eventId, reviewId: review.id, revisionId, actorStaffPrincipalId: input.staffPrincipalId, eventType: input.decision, reasonCode, note, evidence: {}, idempotencyKey: key, createdAt: now });
@@ -127,6 +132,70 @@ export async function decideReviewModeration(db: Database, input: { reviewId: st
 const REVIEW_POLICY_REASONS = new Set(["spam_or_advertising", "off_topic_or_not_firsthand", "abusive_or_hateful", "threat_or_violence", "personal_or_sensitive_data", "impersonation_or_fraud", "illegal_or_dangerous_content", "sexual_or_exploitative_content", "copyright_or_ip", "undisclosed_publisher_affiliation", "coordinated_rating_manipulation", "other_policy_violation"]);
 
 type RatingAggregateTx = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+async function emitReviewProjectionEvent(tx: RatingAggregateTx, input: {
+  reviewId: string;
+  appId: string;
+  canonicalUserId: string;
+  publisherAffiliation: string;
+  aggregateVersion: number;
+  publishedRevisionId: string | null;
+  operation: "upsert" | "delete";
+  now: Date;
+}) {
+  const [app] = await tx.select({ slug: apps.slug }).from(apps).where(eq(apps.id, input.appId)).limit(1);
+  if (!app) throw new Error("Review projection cannot be emitted without its app identity.");
+  const [profile] = await tx.select({ displayName: canonicalUserProfiles.displayName, locale: canonicalUserProfiles.locale })
+    .from(canonicalUserProfiles).where(eq(canonicalUserProfiles.canonicalUserId, input.canonicalUserId)).limit(1);
+  const locale = (profile?.locale ?? "en").replace("_", "-");
+  if (!/^[a-z]{2}(?:-[A-Z]{2})?$/.test(locale)) throw new Error("Review author locale is not supported by the public projection contract.");
+  const eventId = createUuidV7(input.now.getTime());
+  const nextVersion = input.aggregateVersion + 1;
+  const invalidationTags = [
+    "app:" + app.slug,
+    "app:" + app.slug + ":reviews",
+    "app:" + app.slug + ":rating",
+    "locale:" + locale
+  ];
+  let payload: Record<string, unknown>;
+  let eventType: "review.projection.upsert.v1" | "review.projection.delete.v1";
+  if (input.operation === "upsert") {
+    if (!input.publishedRevisionId) throw new Error("A public review projection requires an approved published revision.");
+    const [revision] = await tx.select({
+      id: reviewRevisions.id, title: reviewRevisions.title, body: reviewRevisions.body,
+      rating: reviewRevisions.rating, createdAt: reviewRevisions.createdAt,
+      experienceContext: reviewRevisions.experienceContext
+    }).from(reviewRevisions).where(and(eq(reviewRevisions.id, input.publishedRevisionId), eq(reviewRevisions.reviewId, input.reviewId), eq(reviewRevisions.moderationStatus, "approved"))).limit(1);
+    if (!revision) throw new Error("Only an approved immutable review revision can be projected.");
+    const [helpful] = await tx.select({ value: count() }).from(reviewVotes).where(and(eq(reviewVotes.reviewId, input.reviewId), eq(reviewVotes.vote, "helpful")));
+    const context = revision.experienceContext && typeof revision.experienceContext === "object" ? revision.experienceContext : {};
+    const appVersion = typeof context.appVersion === "string" && context.appVersion.length <= 80 ? context.appVersion : null;
+    const affiliation = input.publisherAffiliation === "none" ? "none" : input.publisherAffiliation === "employee" ? "employee" : "other";
+    payload = {
+      id: input.reviewId,
+      title: revision.title,
+      body: revision.body,
+      rating: revision.rating,
+      author: { displayName: profile?.displayName?.trim() || "User", publisherAffiliation: affiliation },
+      appVersion,
+      createdAt: revision.createdAt.toISOString(),
+      helpfulCount: helpful?.value ?? 0
+    };
+    eventType = "review.projection.upsert.v1";
+  } else {
+    payload = {};
+    eventType = "review.projection.delete.v1";
+  }
+  await tx.update(reviews).set({ aggregateVersion: nextVersion, updatedAt: input.now }).where(eq(reviews.id, input.reviewId));
+  await tx.insert(domainOutbox).values({
+    eventId, eventType, schemaVersion: 1, aggregateType: "review", aggregateId: input.reviewId,
+    aggregateVersion: nextVersion,
+    payload: input.operation === "upsert"
+      ? { eventId, schemaVersion: 1, eventType, aggregate: { type: "review", id: input.reviewId, appSlug: app.slug }, aggregateVersion: nextVersion, occurredAt: input.now.toISOString(), locale, invalidationTags, projection: payload }
+      : { eventId, schemaVersion: 1, eventType, aggregate: { type: "review", id: input.reviewId, appSlug: app.slug }, aggregateVersion: nextVersion, occurredAt: input.now.toISOString(), locale, invalidationTags },
+    invalidationTags, occurredAt: input.now, availableAt: input.now, createdAt: input.now
+  });
+}
 
 async function applyReviewRatingTransition(tx: RatingAggregateTx, input: {
   appId: string;
@@ -243,6 +312,11 @@ export async function decideReviewAppeal(db:Database,input:{appealId:string;staf
       }
       await tx.update(reviewRevisions).set({moderationStatus:"approved",reviewedByStaffPrincipalId:input.staffPrincipalId,decisionCode:reasonCode,reviewedAt:now}).where(eq(reviewRevisions.id,appeal.revisionId));
       await tx.update(reviews).set({status:"published",publishedRevisionId:appeal.revisionId,pendingRevisionId:null,publishedAt:review.publishedAt??now,updatedAt:now}).where(eq(reviews.id,review.id));
+      await emitReviewProjectionEvent(tx, {
+        reviewId: review.id, appId: review.appId, canonicalUserId: review.canonicalUserId,
+        publisherAffiliation: review.publisherAffiliation, aggregateVersion: review.aggregateVersion,
+        publishedRevisionId: appeal.revisionId, operation: "upsert", now
+      });
     }
     await tx.update(reviewAppeals).set({status:input.outcome,decisionCode:reasonCode,decisionNote:note,decidedByStaffPrincipalId:input.staffPrincipalId,decidedAt:now,updatedAt:now}).where(eq(reviewAppeals.id,appeal.id));
     const eventId=createUuidV7(now.getTime());
@@ -304,6 +378,12 @@ export async function decideReviewEnforcement(db:Database,input:{requestId:strin
         });
       }
       await tx.update(reviews).set({status:nextStatus,updatedAt:now}).where(eq(reviews.id,review.id));
+      if (review.publishedRevisionId) await emitReviewProjectionEvent(tx, {
+        reviewId: review.id, appId: review.appId, canonicalUserId: review.canonicalUserId,
+        publisherAffiliation: review.publisherAffiliation, aggregateVersion: review.aggregateVersion,
+        publishedRevisionId: review.publishedRevisionId,
+        operation: nextStatus === "published" ? "upsert" : "delete", now
+      });
       const revisionId=review.publishedRevisionId;
       if(revisionId)await tx.insert(reviewModerationEvents).values({id:createUuidV7(now.getTime()),reviewId:review.id,revisionId,actorStaffPrincipalId:input.staffPrincipalId,eventType:request.actionType==="hide"?"hidden":request.actionType==="remove"?"removed":"restored",reasonCode:request.reasonCode,note:request.note,evidence:{requestId:request.id,requestedByStaffPrincipalId:request.requestedByStaffPrincipalId},idempotencyKey:key,createdAt:now});
     }

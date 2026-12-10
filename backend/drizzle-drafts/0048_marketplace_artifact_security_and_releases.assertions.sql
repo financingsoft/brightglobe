@@ -3,7 +3,7 @@ DO $$
 BEGIN
   IF NOT has_table_privilege('brightglobe_play_staff_review_app', 'marketplace.app_artifact_security_reviews', 'SELECT')
      OR NOT has_table_privilege('brightglobe_play_staff_review_app', 'marketplace.app_artifact_security_reviews', 'INSERT')
-     OR NOT has_table_privilege('brightglobe_play_staff_review_app', 'marketplace.app_artifact_security_reviews', 'UPDATE') THEN
+     OR NOT has_column_privilege('brightglobe_play_staff_review_app', 'marketplace.app_artifact_security_reviews', 'status', 'UPDATE') THEN
     RAISE EXCEPTION 'staff review role is missing artifact security review access';
   END IF;
   IF has_table_privilege('brightglobe_play_staff_review_app', 'marketplace.app_artifact_security_review_events', 'UPDATE')

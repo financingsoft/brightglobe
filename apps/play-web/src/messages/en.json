@@ -134,7 +134,8 @@
     "yourVoteHelpful": "Your vote: Helpful",
     "yourVoteNotHelpful": "Your vote: Not helpful",
     "notEligibleToVote": "You cannot vote on your own review.",
-    "signInToVote": "Sign in to vote"
+    "signInToVote": "Sign in to vote",
+    "publisherResponse": "Developer response"
   },
   "account": {
     "library": "My library",

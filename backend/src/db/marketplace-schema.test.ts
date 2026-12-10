@@ -137,3 +137,51 @@ test("APK scanner can update circuit state but not provider enablement", () => {
   assert.match(migration, /GRANT UPDATE \(\s*circuit_state, consecutive_failures, opened_at, open_until,/i);
   assert.doesNotMatch(migration, /GRANT UPDATE[^;]*\benabled\b/i);
 });
+
+
+test("APK scan provider registry seeds supported adapters with kill switches disabled", () => {
+  const migration = readFileSync(new URL("../../drizzle-drafts/0048_marketplace_apk_scan_provider_health_seed.sql", import.meta.url), "utf8");
+  for (const provider of ["opswat-metadefender", "virustotal-private", "ostorlab-mobile"]) {
+    assert.match(migration, new RegExp("'" + provider + "',\\s*false"));
+  }
+  assert.match(migration, /ON CONFLICT \(provider_id\) DO NOTHING/i);
+  assert.doesNotMatch(migration, /VALUES[\s\S]*\('(?:opswat-metadefender|virustotal-private|ostorlab-mobile)',\s*true/i);
+});
+
+
+test("Globe-hosted artifact publication requires approval, clean scan and verified signer", () => {
+  const migration = readFileSync(new URL("../../drizzle-drafts/0049_marketplace_artifact_security_release_gate.sql", import.meta.url), "utf8");
+  assert.match(migration, /distribution_sources_artifact_security_gate/i);
+  assert.match(migration, /approval_status <> 'approved'/i);
+  assert.match(migration, /scan_status <> 'clean'/i);
+  assert.match(migration, /signer_fingerprint IS NULL/i);
+  assert.match(migration, /signerVerification,verified/i);
+  assert.match(migration, /is_artifact_signer_continuous/i);
+  assert.match(migration, /proofOfRotationVerified/i);
+  assert.match(migration, /signerLineage/i);
+  assert.match(migration, /previous_artifact\.signer_fingerprint IS NOT NULL/i);
+  assert.doesNotMatch(migration, /previous_artifact\.approval_status = 'approved'/i);
+  assert.match(migration, /REVOKE ALL ON FUNCTION marketplace\.is_artifact_signer_continuous[^;]+FROM PUBLIC/i);
+  assert.match(migration, /signerVerification,verifierVersion/i);
+  assert.match(migration, /signerVerification,evidenceSha256/i);
+  assert.match(migration, /signatureScheme/i);
+  assert.match(migration, /scan\.verdict = 'clean'/i);
+  assert.match(migration, /scan\.signer_fingerprint = artifact_record\.signer_fingerprint/i);
+  assert.match(migration, /verification_status = 'revoked'/i);
+  assert.match(migration, /status = 'withdrawn'/i);
+  assert.match(migration, /app_artifact_scan_provider_jobs_manual_review_idx/i);
+  const assertions = readFileSync(new URL("../../drizzle-drafts/0049_marketplace_artifact_security_release_gate.assertions.sql", import.meta.url), "utf8");
+  assert.match(assertions, /is_artifact_signer_continuous/i);
+  assert.match(assertions, /distribution_sources_artifact_security_gate/i);
+  assert.match(assertions, /app_artifact_scan_runs_security_reconciliation/i);
+});
+
+
+test("APK scanner artifact grants are limited to intake and scan-status updates", () => {
+  const migration = readFileSync(new URL("../../drizzle-drafts/0050_marketplace_apk_scanner_artifact_grants.sql", import.meta.url), "utf8");
+  assert.match(migration, /GRANT SELECT \(id, package_identifier\)\s+ON marketplace\.app_versions TO brightglobe_play_scanner/i);
+  assert.match(migration, /GRANT INSERT ON marketplace\.app_artifacts TO brightglobe_play_scanner/i);
+  assert.match(migration, /GRANT SELECT \(storage_object_version_id, sha256\),\s+UPDATE \(scan_status\)\s+ON marketplace\.app_artifacts TO brightglobe_play_scanner/i);
+  assert.doesNotMatch(migration, /GRANT[^;]+\bDELETE\b/i);
+  assert.doesNotMatch(migration, /GRANT UPDATE[^;]+\bapproval_status\b/i);
+});

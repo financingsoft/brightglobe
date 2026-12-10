@@ -17,7 +17,11 @@
     "PLAY_WEB_ORIGINS": "https://play.globeapps.com",
     "DEVELOPER_API_PATH_PREFIX": "/play-private",
     "DEVELOPER_INVITATION_LINK_ORIGIN": "https://open.globeapps.com",
-    "ARTIFACT_QUARANTINE_BUCKET_NAME": "globe-play-artifacts-quarantine"
+    "ARTIFACT_QUARANTINE_BUCKET_NAME": "globe-play-artifacts-quarantine",
+    "APK_SCAN_ENABLED": "false",
+    "APK_SCAN_POLICY_NAME": "standard",
+    "APK_SCAN_COST_CEILING_MICRO_USD": "0",
+    "APK_SCAN_MONTHLY_COST_CEILING_MICRO_USD": "0"
   },
   "env": {
     "staging": {
@@ -35,7 +39,11 @@
         "PLAY_WEB_ORIGINS": "",
         "DEVELOPER_API_PATH_PREFIX": "/staging/play-private",
         "DEVELOPER_INVITATION_LINK_ORIGIN": "https://open-staging.globeapps.com",
-        "ARTIFACT_QUARANTINE_BUCKET_NAME": "globe-play-artifacts-quarantine-staging"
+        "ARTIFACT_QUARANTINE_BUCKET_NAME": "globe-play-artifacts-quarantine-staging",
+        "APK_SCAN_ENABLED": "false",
+        "APK_SCAN_POLICY_NAME": "standard",
+    "APK_SCAN_COST_CEILING_MICRO_USD": "0",
+    "APK_SCAN_MONTHLY_COST_CEILING_MICRO_USD": "0"
       }
     }
   },

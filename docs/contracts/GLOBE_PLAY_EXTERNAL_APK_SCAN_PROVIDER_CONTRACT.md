@@ -253,3 +253,173 @@ OPSWAT APK manifest lookup is now used after a clean malware scan to extract the
 
 
 OPSWAT submission must explicitly set `samplesharing: 0` on every `POST /v4/file` request. When the approved private-processing option is enabled, it also sets `privateProcessing: 1`, which restricts result visibility to the submitting API key. These request flags are mandatory in addition to checking the paid account, private-scan entitlement, expiration and file-size allowance. The implementation is aligned to the current OPSWAT API v4 documentation: `GET /apikey/`, `GET /apikey/limits/status`, `POST /file`, and `GET /hash/{apk_hash}/apk-manifest`.
+
+
+## 12.8 Additional commercial multi-engine provider qualification — 2026-12-10
+
+**Purpose:** qualify a second independent multi-engine malware-scanning API without weakening the current fail-closed policy or assuming that a public API page proves commercial entitlement.
+
+### Candidate: AttachmentScanner
+
+Official technical documentation:
+- API reference: https://www.attachmentscanner.com/docs/api.html
+- Product overview: https://www.attachmentscanner.com/
+- API regions documented by the vendor: US (AWS us-east-1), EU (AWS eu-west-1), Australia (AWS ap-southeast-2).
+
+Publicly documented capabilities suitable for a technical proof-of-concept:
+- REST API with bearer-token authentication.
+- Multipart file upload and asynchronous scan creation; scan status can be polled by scan ID.
+- Normalized statuses: `ok`, `found`, `warning`, `pending`, `failed`.
+- The vendor advertises multiple commercial antivirus engines per scan and per-engine match names in the consolidated result.
+- Documented maximum file size is 256 MB, subject to account/support confirmation; default API rate limit is 10 requests/minute.
+- The current Security and Privacy Policy says file contents are held only on the scanning server for the duration of the scan and deleted as soon as scanning completes; scan metadata may be retained for up to 12 months and may be transferred to the US for dashboard display. The current Terms and Conditions do not state a 24-hour file-retention period. Do not repeat the earlier 24-hour claim; obtain signed DPA/order-form confirmation of the file-deletion SLA and metadata handling.
+- The API documentation includes polling and callbacks. Callback authentication/signature verification is not established by the public API reference; do not accept callbacks until the vendor supplies a verifiable authentication mechanism. Polling is the default integration path.
+
+**Qualification status: candidate only — not approved, not activated, and not a production dependency.** Public materials do not yet establish the exact commercial engine roster and licensing rights for Globe Play APK processing, Android APK/DEX coverage, false-positive handling, DPA/subprocessor list, breach notification, retention/deletion guarantees, regional processing guarantees, SOC 2/ISO evidence, SLA, support, liability, price/volume tiers, or a signed commercial right to use/resell scan results in Globe Play. Obtain written answers and legal/security approval for all of these before uploading any developer APK. Do not use the free trial or public endpoint with real developer artifacts.
+
+### Candidate comparison and next action
+
+| Candidate | Role | Current disposition | Blocking evidence |
+|---|---|---|---|
+| OPSWAT MetaDefender Cloud | Primary multi-engine | Existing adapter candidate; paid private-scan entitlement and vendor approval still required | Contracted commercial engine roster, APK handling, private processing enforcement, retention, region, limits, SLA and price |
+| AttachmentScanner | Potential second independent multi-engine provider | Prioritize vendor due diligence and sanitized EICAR-only API proof-of-concept after approval | Signed commercial terms/DPA, named licensed engine roster, Android APK coverage, deletion SLA discrepancy, callback authentication, region and SLA |
+| VirusTotal Private Scanning | Supplementary private contextual analysis | Existing adapter; never counts as partner multi-engine AV coverage | Commercial entitlement, DPA, retention, region and price |
+| Ostorlab | Supplementary mobile application security analysis | Existing adapter; never counts as partner multi-engine AV coverage | Commercial API entitlement, APK support/coverage, DPA, retention, region, SLA and price |
+| PolySwarm | Alternative threat-intelligence / multi-engine marketplace candidate | Discovery only; do not treat as a qualified private scanning API | Private-community terms, artifact retention, engine composition/independence, commercial price, Android APK handling and data-processing terms |
+
+PolySwarm API documentation: https://docs.polyswarm.io/customers/polyswarm-rest-api-v3/. Its private-community workflow and configurable artifact expiration require separate privacy/legal review; it is not automatically interchangeable with a confidential upload-only scanning service.
+
+### Policy invariant
+
+The existing policy remains unchanged: Standard requires two independent providers with `multi_engine_malware` coverage; Enhanced additionally requires mobile static analysis; Maximum additionally requires private reputation and the configured higher independent-provider threshold. VirusTotal Private and Ostorlab contextual results do not satisfy the independent multi-engine count. Until a second independent multi-engine provider is commercially and privately qualified and wired into durable dispatch/polling, every insufficient-coverage result remains `manual_review`; no APK can be marked scan-passed from one clean provider.
+
+### Technical qualification acceptance
+
+- Add a provider adapter only after reviewing the complete API schema and obtaining security approval for the chosen region and upload method.
+- Use a sanitized EICAR fixture only for initial end-to-end API validation; never upload a developer APK during qualification.
+- Verify returned SHA-256 against the exact immutable artifact hash; a missing or mismatched hash is non-passing.
+- Treat `warning`, `pending`, `failed`, malformed results, truncated engine results and unknown statuses as non-passing.
+- Preserve the provider's engine-level matches and provenance as immutable evidence. A single aggregate `ok` result without independently attributable engine coverage cannot satisfy the multi-engine policy.
+- Use bounded polling, per-provider concurrency/rate/cost limits, idempotency and provider health/kill-switch controls.
+- Ignore callbacks until cryptographic or equivalent vendor-documented authenticity, replay protection and artifact/job binding can be verified.
+- Keep provider activation disabled until signed commercial terms, DPA/privacy review, engine roster and retention/deletion evidence are recorded in the provider onboarding register.
+
+
+## 12.9 AttachmentScanner legal and technical due-diligence correction — 2026-12-10
+
+A second review of the vendor's current first-party legal pages materially changes the qualification assessment. The previous §12.8 statement that the Terms and Conditions promise deletion within 24 hours is incorrect and is superseded by this section.
+
+### Verified first-party disclosures
+
+- The Security and Privacy Policy (last updated 2026-11-08) says uploaded file contents are held on the scanning server only for the duration of the scan and deleted when the scan completes. It separately says scan metadata (filename, size, hashes, result and timestamps) is retained for up to 12 months, and that metadata may be transferred to the United States for dashboard display even when the scan cluster is in another region.
+- The same policy identifies a standard DPA as available on request, and lists AWS, Heroku/Salesforce, Crunchy Data, Chargebee, Intercom and CloudMailin as subprocessors.
+- The current Terms and Conditions do not state a 24-hour deletion commitment. They grant the vendor a broad, perpetual, worldwide, transferable, royalty-free licence to use, store, archive, reproduce, distribute and sublicense User Content for operating the Web App. They also refer to scanning-engine terms as Bitdefender EULA and ClamAV GNU licence, and exclude most business liability while disclaiming a warranty for scan results.
+- The vendor's current marketing page advertises multiple commercial antivirus engines on paid plans and presents three example engine match names. Its public Terms' engine reference to Bitdefender and ClamAV does not establish the actual current commercial engine roster, the exact plan-to-engine mapping, or the independent engine count. This inconsistency must be resolved in a signed order form and technical schedule before it can count as an independent multi-engine provider.
+- The public pricing page currently distinguishes a $99/month Startup plan with a "Standard scanning engine" from the $249/month Professional plan with "Commercial scanning engines"; higher tiers are also advertised. Do not assume the low-cost plan satisfies the multi-engine policy.
+
+### Revised qualification status
+
+**Remain discovery-only; do not implement or activate the provider adapter yet.** The candidate remains technically interesting, but it is not currently qualified for confidential developer APKs. Required written clarifications are:
+
+1. Exact engine vendor/product roster, count, licensing and plan mapping, including whether Bitdefender and ClamAV are the only engines in any tier and whether results expose attributable per-engine evidence.
+2. Whether the vendor's perpetual User Content licence is narrowed by the DPA/order form for customer APKs to strictly necessary malware analysis, with no unrelated use, training, sublicensing or archival.
+3. Signed DPA, complete subprocessors and processing locations, metadata transfer controls, deletion SLA for both bytes and metadata, backup/log retention and deletion confirmation.
+4. Contractual breach notification, confidentiality, security controls/evidence, SLA, support, liability allocation and false-positive/appeal handling.
+5. Android APK/DEX unpacking and coverage, file-size entitlement, multipart streaming limits, rate limits and regional routing for the exact selected plan.
+6. A documented API method to identify the contracted plan/engine coverage and obtain independently attributable engine evidence. An aggregate `ok` status alone is not enough to satisfy Globe Play's two-provider Standard policy.
+
+Until these are resolved, AttachmentScanner cannot be counted as the second independent multi-engine provider. Keep all policy outcomes fail-closed and do not send real developer artifacts or billable scans.
+
+First-party references:
+- Security and Privacy Policy: https://www.attachmentscanner.com/privacy
+- Terms and Conditions: https://www.attachmentscanner.com/terms
+- Plans and Pricing: https://www.attachmentscanner.com/plans-and-pricing
+- API reference: https://www.attachmentscanner.com/docs/api.html
+
+
+## 12.10 Round 9 policy implementation conformance finding — 2026-12-10
+
+Source-level inspection of the merged Round 9 provider registry, dispatcher, poller and fixture tests found a policy-evaluator mismatch. This is an implementation defect against the already approved §12.2/§12.5 policy semantics, not a product-policy change.
+
+### Existing contract semantics remain authoritative
+
+- Standard: at least two independent providers with `multi_engine_malware`.
+- Enhanced: all Standard requirements, plus completed `mobile_static_analysis` evidence.
+- Maximum: at least three independent `multi_engine_malware` providers, plus completed `private_reputation` and `mobile_static_analysis` evidence.
+- VirusTotal Private and Ostorlab are contextual capability providers only; neither can count toward the multi-engine provider minimum.
+- Missing or incomplete required capability evidence must remain `manual_review`; a malicious result remains `rejected`.
+
+### Observed implementation gap
+
+In `backend/src/marketplace/apk-scan-providers.ts`:
+
+1. `selectScanProviders` treats `minimumIndependentProviders` as a minimum total number of selected adapters, while `evaluateScanCoverage` interprets it as the minimum number of clean multi-engine providers. Those are not equivalent.
+2. The evaluator counts only clean `multi_engine_malware` evidence and never checks whether Enhanced has mobile static-analysis evidence or Maximum has private-reputation and mobile static-analysis evidence.
+3. The current Enhanced fixture demonstrates selecting one OPSWAT malware provider plus Ostorlab, but this selection cannot satisfy the contract's two independent malware-provider minimum.
+4. The current Maximum fixture demonstrates selecting OPSWAT + VirusTotal Private + Ostorlab. That set contains only one multi-engine malware provider and therefore cannot satisfy the three-provider malware minimum.
+5. The registry/selection path has a hard three-adapter cap, while the written Maximum policy can require three malware providers plus two supplementary capability providers unless a future qualified vendor contractually supplies multiple capability classes. The current initial adapter portfolio cannot meet Maximum.
+
+### Required correction before claiming Enhanced/Maximum policy support
+
+- Keep the product policy above unchanged; do not reduce the Standard/Enhanced/Maximum independent malware thresholds to fit the current vendors.
+- Make provider selection capability-aware and explicitly count independent providers only within the `multi_engine_malware` class.
+- Make the evaluator verify every policy-required capability with completed, hash-bound evidence, as well as the required independent malware count.
+- Ensure contextual providers can contribute their required capability evidence but never increment the malware-provider count.
+- If no qualified/approved provider set can satisfy the full policy within its cost and configured provider limits, return an explicit unsatisfied selection and `manual_review`; do not submit partial jobs and later imply policy coverage.
+- Resolve the initial three-adapter cap versus Maximum's potential five adapters by either keeping Maximum unavailable until a qualified combined-capability provider exists, or submitting a separately reviewed contract amendment before expanding the cap. Do not silently change topology or the policy threshold.
+- Update tests to prove the complete evidence matrix for Standard, Enhanced and Maximum, including missing capability, wrong capability class, duplicate provider identity, pending evidence, provider failure, hash mismatch, cost ceiling and provider-count boundary.
+
+### Execution boundary
+
+The durable dispatcher and poller currently process only `opswat-metadefender`; VirusTotal Private and Ostorlab are registered/tested adapters but are not wired into durable scheduled submission/polling. Implementing multi-provider scheduling must wait until the policy evaluator and selection defect above are fixed and contract tests prove that unqualified/disabled providers receive no artifact bytes. No real APKs, live billable scans, credentials or production changes are permitted during this correction.
+
+
+## 12.11 Multi-provider Worker, signer verification and second-provider qualification — 2026-12-10
+
+### Multi-provider orchestration implementation
+
+The scheduled private Worker now uses one capability-aware provider plan and the existing durable scan-run/provider-job/evidence/cost tables for OPSWAT MetaDefender, VirusTotal Private and Ostorlab. The Worker does not enable any provider by configuration alone:
+
+- Every provider requires a configured key, explicit commercial-use approval, explicit private-processing approval, a durable provider-health row with `enabled=true`, a non-open circuit breaker, a per-provider maximum file size and an integer estimated cost.
+- The scan policy requires an explicit non-negative per-artifact cost ceiling and a positive monthly estimated-spend ceiling. Providers without a cost estimate are ineligible; the dispatcher sums durable provider-job estimates for the current UTC month and reserves the selected plan cost before dispatching subsequent events. Reservation and provider-job insertion are serialized under a PostgreSQL transaction-scoped advisory lock so overlapping scheduled invocations cannot independently spend the same remaining budget. Estimates remain reserved after ambiguous submission failures; this is conservative and is not a substitute for vendor-reported invoice reconciliation.
+- The dispatcher calculates the complete provider set before submitting any artifact bytes. If the policy cannot be satisfied within the provider cap, health switches, file-size limits and cost ceiling, it records a suspicious/manual-review scan run and submits no provider job.
+- Each selected provider receives the same immutable, SHA-256-verified APK bytes. Each provider submission has a distinct idempotency key and durable job record; provider evidence is append-only and hash-addressed.
+- Scheduled polling is provider-generic, bounded, lease-protected and retry-limited. It verifies provider identity, declared capability class and artifact SHA-256 before accepting evidence. A provider job may return multiple independently typed capability evidence records, allowing a future qualified combined-capability vendor to satisfy more than one required class without changing provider identity. Provider failures open the provider circuit after repeated failures.
+- VirusTotal Private remains `private_reputation` only; Ostorlab remains `mobile_static_analysis` only. Neither can increment the independent multi-engine malware count.
+- Initial provider-health rows are seeded disabled. Worker vars explicitly set `APK_SCAN_ENABLED=false` in default and staging environments. Real provider activation remains an operator-controlled change after signed approvals and secret provisioning.
+
+This implementation is an integration capability, not permission to send APKs. With the currently qualified adapter portfolio, Standard remains unsatisfied because only OPSWAT is an independent multi-engine malware provider. Enhanced and Maximum are also unavailable. The dispatcher must not submit partial jobs to simulate a passing policy.
+
+### Second multi-engine provider market review
+
+The following alternatives were reviewed as of 2026-12-10:
+
+1. **QINGJIAN File Security Gateway — discovery candidate only.** Its public product and API pages describe a private/on-premises gateway, unified task API, async orchestration, evidence and manual review. Its public capability page says the current implementation includes Microsoft Defender and Huorong Enterprise adapters; other products are described as adaptable, not already delivered. It does not publicly provide a complete API schema, signed commercial engine licences, engine-level evidence schema, SLA, DPA, retention schedule or APK/DEX coverage. It may be worth a direct enterprise qualification because it could orchestrate independent AV products, but it is not yet an independently qualified provider and cannot count toward Standard.
+2. **ReversingLabs Spectra Analyze / File Inspection Engine — not a multi-engine replacement.** Official documentation describes a private/on-premises static-analysis engine and REST API; optional third-party integrations are sandbox/dynamic-analysis services. This is a possible private static-analysis or threat-intelligence capability, not evidence of two independent licensed antivirus engines in one provider.
+3. **VirScan.org — not approved for confidential APKs.** Its public site claims 48 engines, but public materials reviewed did not establish a confidential enterprise API, private sample retention/deletion terms, commercial use rights, DPA or per-engine commercial licensing for Globe Play.
+4. **Cloudmersive Virus Scan API — not a multi-engine substitute.** Its public API describes a single service endpoint and large signature coverage, not independently attributable multi-engine verdicts.
+5. **AttachmentScanner — remains discovery-only under §12.9.** Its unresolved User Content licence, metadata transfers/retention and unclear licensed engine roster remain disqualifying.
+
+No second vendor currently satisfies the complete combination of signed commercial authorization, private-processing guarantees, independently attributable multi-engine verdicts, APK coverage and acceptable data-processing terms. Do not invent a second provider or count a contextual-analysis service as one. QINGJIAN is the next direct due-diligence contact, subject to receiving a formal API pack, engine licence schedule, DPA, data-flow/retention schedule and SLA.
+
+### APK signer continuity and release gate
+
+- Android's official `apksig` project supports JAR/v1 and APK Signature Schemes v2/v3, but it is a pure Java library/CLI and is not directly executable inside the current Cloudflare Worker JavaScript runtime.
+- The reviewed `apk-info-parser` project advertises v1/v2/v3 certificate extraction, but its public repository has no stars, only eight commits, no published release evidence and describes extraction rather than cryptographic verification of the APK signature block. `node-apk` is older and its public documentation does not establish v2/v3 verification. Neither is accepted as a production trust anchor.
+- Do not implement a home-grown APK Signing Block parser or trust a certificate extracted without verifying the APK's signed-data digests, signature algorithm, signer public-key match and v3 proof-of-rotation lineage.
+- Until a reviewed verifier is integrated and its v1/v2/v3/v3.1/v4 fixture matrix passes, missing signer fingerprint remains a manual-review condition. The aggregate poller cannot set a run to clean without a verified 64-character signer fingerprint.
+- The new release-gate draft requires a manually approved artifact, clean scan run for the exact object version and SHA-256, and matching verified signer fingerprint before a Globe-hosted distribution source can become active. It also requires `app_artifacts.provenance.signerVerification` to contain `verified=true`, a verifier version, an accepted signature scheme (`v1`, `v2`, `v3`, `v3.1` or `v4`) and a SHA-256 digest of the verification evidence. The database gate compares the current signer with the latest prior artifact for the same app that has a signer fingerprint (the baseline is retained even if that artifact is later withdrawn or revoked); a changed signer is rejected unless a trusted verifier has confirmed proof-of-rotation and the verified signer lineage contains the previous fingerprint. Security regression automatically withdraws an active distribution source. Suspicious scan runs and provider jobs have dedicated manual-review indexes.
+- The release-gate and provider/artifact grant SQL remains in `backend/drizzle-drafts` (0048-0050). It is not applied to shared Neon. Disposable-database rehearsal and separately approved migration execution are still required.
+
+First-party references:
+- QINGJIAN API overview: https://qingjiansec.com/file-scan-api/
+- QINGJIAN current engine capability: https://qingjiansec.com/en/
+- ReversingLabs private processing: https://docs.reversinglabs.com/General/SecurityAndAccessControl/Privacy/
+- ReversingLabs Submissions API: https://docs.reversinglabs.com/SpectraAnalyze/api-documentation/submissions/
+- VirScan engine claim: https://www.virscan.org/intruduce
+- Cloudmersive API: https://api.cloudmersive.com/docs/virus.asp
+- Android apksig: https://android.googlesource.com/platform/tools/apksig
+- Android APK Signature Scheme v2: https://source.android.com/docs/security/features/apksigning/v2
+- Android APK Signature Scheme v3: https://source.android.com/docs/security/features/apksigning/v3
+- apk-info-parser source: https://github.com/xiaoliang943/apk-info-parser
+- node-apk source: https://github.com/xdevl/node-apk

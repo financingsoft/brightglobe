@@ -227,3 +227,29 @@ Official API qualification update: Ostorlab documents an authenticated GraphQL A
 - Provider submission state and provider job ID are persisted before the outbox event is acknowledged as dispatched.
 - A failed/expired scan dispatch cannot transition the artifact to clean, approved or distributable.
 - The cron handler respects a bounded execution budget and leaves remaining events for a later invocation.
+## Implementation status — Round 9 code
+
+The repository now contains provider-neutral capability selection and a registry, plus these API adapters:
+
+- **OPSWAT MetaDefender Cloud v4** — primary multi-engine malware adapter. The existing private Worker scheduled path submits only bounded APKs (maximum 32 MiB) after exact R2 ETag/size checks, SHA-256 verification and ZIP magic validation. The adapter uses the documented file submission and report endpoints.
+- **VirusTotal Private Scanning v3** — supplementary contextual-analysis adapter only. It uses the private upload and private-analysis endpoints and disables sandbox internet access. Retention and data-residency commitments must be verified in the vendor contract; the adapter does not send undocumented retention or region parameters. Its result is explicitly informational and contextual_analysis; it must never count as partner antivirus coverage. VirusTotal documents that private analyses omit partner antivirus verdicts and that private scanning requires a paid license: https://docs.virustotal.com/docs/private-scanning and https://docs.virustotal.com/reference/private-files-api.
+- **Ostorlab GraphQL mobile scan** — supplementary Android static/mobile-security adapter. It uses the documented createMobileScan multipart upload and scan progress/ticket queries. Its result is also informational and contextual_analysis, not a malware-clean verdict. Official API reference: https://docs.ostorlab.co/api/.
+
+The scheduled dispatch/poll path currently activates only the OPSWAT adapter. VirusTotal Private and Ostorlab adapters and capability composition are implemented and fixture-tested, but their scheduled job submission/polling integration remains incomplete. No provider is enabled by default: the operator-controlled provider-health row defaults to disabled, and separate commercial/private-processing approval, credentials, file-size limit, estimate and cost ceiling are required. Do not mark the multi-provider rollout complete until all configured adapters are wired through durable job submission/polling and the policy evaluator.
+
+The current Worker upload path deliberately holds APKs above its 32 MiB bounded-memory limit for manual review; it does not buffer large R2 objects into Worker memory or fall back to a new server.
+### Implemented policy semantics
+
+- Standard requires two independent providers with the multi_engine_malware capability before a clean policy result can be returned.
+- Enhanced requires the Standard malware coverage plus mobile_static_analysis coverage.
+- Maximum requires three independent multi-engine malware providers plus private_reputation and mobile_static_analysis coverage.
+- Contextual providers (VirusTotal Private and Ostorlab) can add findings but cannot satisfy independent malware-provider count. Any malicious malware verdict rejects; missing, pending, unsupported, inconsistent or suspicious evidence remains manual review.
+- The current qualified adapter set contains only one multi-engine provider candidate, so Standard, Enhanced and Maximum cannot produce a clean overall policy result today. This is intentional fail-closed behavior.
+
+OPSWAT activation also requires a live API-key metadata preflight: the adapter calls GET /apikey/ and GET /apikey/limits/status and refuses to submit any APK unless the API-key metadata identifies a paid account with a future expiration date, enforce_private_scan is true at the API-key or organization level, the account upload-size entitlement covers the file, and remaining Prevention API quota and throttling allowance are positive. Private processing is off by default in MetaDefender Cloud, so an approval flag alone is not sufficient. See the official secure configuration guide and API-key metadata reference: https://www.opswat.com/docs/mdcloud/operation/secure-configuration-guide--metadefender-cloud and https://www.opswat.com/docs/mdcloud/metadefender-cloud-api-v4.
+
+
+OPSWAT APK manifest lookup is now used after a clean malware scan to extract the package identifier, version name/code, SDK levels, debuggable flag and requested permissions from the verified SHA-256. The adapter checks remaining reputation quota before this lookup. A missing manifest, package mismatch, debuggable build or absent signer-certificate fingerprint forces manual review; the documented manifest response does not provide a signing-certificate fingerprint, so signer continuity is still not implemented. Official endpoint: https://www.opswat.com/docs/mdcloud/metadefender-cloud-api-v4/hash-apkmanifest.
+
+
+OPSWAT submission must explicitly set `samplesharing: 0` on every `POST /v4/file` request. When the approved private-processing option is enabled, it also sets `privateProcessing: 1`, which restricts result visibility to the submitting API key. These request flags are mandatory in addition to checking the paid account, private-scan entitlement, expiration and file-size allowance. The implementation is aligned to the current OPSWAT API v4 documentation: `GET /apikey/`, `GET /apikey/limits/status`, `POST /file`, and `GET /hash/{apk_hash}/apk-manifest`.

@@ -448,14 +448,78 @@ export const appArtifactScanRuns = marketplace.table("app_artifact_scan_runs", {
   findings: jsonb("findings").notNull().default(sql.raw("'[]'::jsonb")),
   scanDurationMs: integer("scan_duration_ms").notNull(),
   startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
-  completedAt: timestamp("completed_at", { withTimezone: true }).notNull(),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
 }, (t) => [
   uniqueIndex("app_artifact_scan_runs_idempotency_uidx").on(t.uploadSessionId, t.objectEtag, t.scannerEngine, t.scannerVersion, t.signatureDatabaseVersion),
   index("app_artifact_scan_runs_verdict_idx").on(t.verdict, t.completedAt),
   check("app_artifact_scan_runs_sha_check", sql.raw("length(sha256) = 64 AND sha256 !~ '[^a-f0-9]'")),
-  check("app_artifact_scan_runs_verdict_check", sql.raw("verdict IN ('clean','suspicious','malicious','error')")),
+  check("app_artifact_scan_runs_verdict_check", sql.raw("verdict IN ('pending','clean','suspicious','malicious','error','informational')")),
   check("app_artifact_scan_runs_duration_check", sql.raw("scan_duration_ms >= 0"))
+]);
+
+export const appArtifactScanProviderJobs = marketplace.table("app_artifact_scan_provider_jobs", {
+  id: uuid("id").primaryKey(),
+  scanRunId: uuid("scan_run_id").notNull().references(() => appArtifactScanRuns.id, { onDelete: "restrict" }),
+  providerId: varchar("provider_id", { length: 64 }).notNull(),
+  providerJobId: varchar("provider_job_id", { length: 200 }),
+  idempotencyKey: varchar("idempotency_key", { length: 160 }).notNull(),
+  status: varchar("status", { length: 24 }).notNull().default("queued"),
+  verdict: varchar("verdict", { length: 16 }).notNull().default("pending"),
+  attemptCount: integer("attempt_count").notNull().default(0),
+  estimatedCostMicrounits: bigint("estimated_cost_microunits", { mode: "number" }),
+  actualCostMicrounits: bigint("actual_cost_microunits", { mode: "number" }),
+  costCurrency: varchar("cost_currency", { length: 3 }).notNull().default("USD"),
+  costRecordedAt: timestamp("cost_recorded_at", { withTimezone: true }),
+  nextPollAt: timestamp("next_poll_at", { withTimezone: true }),
+  submittedAt: timestamp("submitted_at", { withTimezone: true }),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+  lastErrorCode: varchar("last_error_code", { length: 80 }),
+  evidence: jsonb("evidence").notNull().default(sql.raw("'{}'::jsonb")),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
+}, (t) => [
+  uniqueIndex("app_artifact_scan_provider_jobs_idempotency_uidx").on(t.idempotencyKey),
+  uniqueIndex("app_artifact_scan_provider_jobs_provider_job_uidx").on(t.providerId, t.providerJobId),
+  index("app_artifact_scan_provider_jobs_poll_idx").on(t.status, t.nextPollAt),
+  check("app_artifact_scan_provider_jobs_status_check", sql.raw("status IN ('queued','submitting','pending','completed','manual_review','failed','expired')")),
+  check("app_artifact_scan_provider_jobs_verdict_check", sql.raw("verdict IN ('pending','clean','malicious','suspicious','unsupported','error','informational')")),
+  check("app_artifact_scan_provider_jobs_attempts_check", sql.raw("attempt_count BETWEEN 0 AND 12")),
+  check("app_artifact_scan_provider_jobs_cost_check", sql.raw("(estimated_cost_microunits IS NULL OR estimated_cost_microunits >= 0) AND (actual_cost_microunits IS NULL OR actual_cost_microunits >= 0)"))
+]);
+
+export const appArtifactScanProviderEvidence = marketplace.table("app_artifact_scan_provider_evidence", {
+  id: uuid("id").primaryKey(),
+  providerJobId: uuid("provider_job_id").notNull().references(() => appArtifactScanProviderJobs.id, { onDelete: "restrict" }),
+  evidenceType: varchar("evidence_type", { length: 32 }).notNull(),
+  providerApiVersion: varchar("provider_api_version", { length: 64 }).notNull(),
+  evidenceSha256: varchar("evidence_sha256", { length: 64 }).notNull(),
+  normalizedEvidence: jsonb("normalized_evidence").notNull(),
+  rawReportReference: varchar("raw_report_reference", { length: 512 }),
+  callbackVerified: boolean("callback_verified").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
+}, (t) => [
+  uniqueIndex("app_artifact_scan_provider_evidence_job_hash_uidx").on(t.providerJobId, t.evidenceSha256),
+  index("app_artifact_scan_provider_evidence_created_idx").on(t.providerJobId, t.createdAt),
+  check("app_artifact_scan_provider_evidence_type_check", sql.raw("evidence_type IN ('submission','poll_result','callback','provider_error')")),
+  check("app_artifact_scan_provider_evidence_sha_check", sql.raw("evidence_sha256 ~ '^[a-f0-9]{64}$'"))
+]);
+
+export const appArtifactScanProviderHealth = marketplace.table("app_artifact_scan_provider_health", {
+  providerId: varchar("provider_id", { length: 64 }).primaryKey(),
+  enabled: boolean("enabled").notNull().default(false),
+  circuitState: varchar("circuit_state", { length: 16 }).notNull().default("closed"),
+  consecutiveFailures: integer("consecutive_failures").notNull().default(0),
+  openedAt: timestamp("opened_at", { withTimezone: true }),
+  openUntil: timestamp("open_until", { withTimezone: true }),
+  lastSuccessAt: timestamp("last_success_at", { withTimezone: true }),
+  lastFailureAt: timestamp("last_failure_at", { withTimezone: true }),
+  lastErrorCode: varchar("last_error_code", { length: 80 }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
+}, (t) => [
+  check("app_artifact_scan_provider_health_circuit_check", sql.raw("circuit_state IN ('closed','open','half_open')")),
+  check("app_artifact_scan_provider_health_failures_check", sql.raw("consecutive_failures BETWEEN 0 AND 1000")),
+  check("app_artifact_scan_provider_health_lease_check", sql.raw("(circuit_state = 'open' AND open_until IS NOT NULL) OR (circuit_state <> 'open' AND open_until IS NULL)"))
 ]);
 
 export const appArtifacts = marketplace.table("app_artifacts", {
@@ -1088,6 +1152,9 @@ export const marketplaceSchema = {
   appArtifactUploadSessions,
   appArtifactUploadParts,
   appArtifactScanRuns,
+  appArtifactScanProviderJobs,
+  appArtifactScanProviderEvidence,
+  appArtifactScanProviderHealth,
   appArtifacts,
   distributionSources,
   reviews,

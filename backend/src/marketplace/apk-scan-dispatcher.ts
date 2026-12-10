@@ -22,6 +22,7 @@ export interface ApkScanDispatchConfiguration {
   privateProcessingApproved: boolean;
   maxFileBytes: number;
   estimatedCostMicrounits?: number;
+  costCeilingMicrounits?: number;
   now?: Date;
 }
 
@@ -48,6 +49,7 @@ export async function dispatchQuarantinedApkEvents(config: ApkScanDispatchConfig
   if (!config.opswatApiKey || !config.commercialUseApproved || !config.privateProcessingApproved) {
     return { claimed: 0, submitted: 0, manualReview: 0, skipped: "provider_not_approved_or_configured" as const };
   }
+  if (!Number.isSafeInteger(config.estimatedCostMicrounits) || !Number.isSafeInteger(config.costCeilingMicrounits) || (config.estimatedCostMicrounits ?? -1) < 0 || (config.costCeilingMicrounits ?? -1) < 0 || (config.estimatedCostMicrounits ?? Number.MAX_SAFE_INTEGER) > (config.costCeilingMicrounits ?? -1)) return { claimed: 0, submitted: 0, manualReview: 0, skipped: "scan_cost_not_within_configured_ceiling" as const };
   const maxFileBytes = Math.min(config.maxFileBytes, WORKER_SAFE_MAX_BYTES);
   if (!Number.isSafeInteger(maxFileBytes) || maxFileBytes < 1) {
     return { claimed: 0, submitted: 0, manualReview: 0, skipped: "invalid_provider_file_limit" as const };

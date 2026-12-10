@@ -137,3 +137,21 @@ test("APK scanner can update circuit state but not provider enablement", () => {
   assert.match(migration, /GRANT UPDATE \(\s*circuit_state, consecutive_failures, opened_at, open_until,/i);
   assert.doesNotMatch(migration, /GRANT UPDATE[^;]*\benabled\b/i);
 });
+
+test("APK security review and release lifecycle schema has a matching least-privilege draft migration", () => {
+  const migration = readFileSync(new URL("../../drizzle-drafts/0048_marketplace_artifact_security_and_releases.sql", import.meta.url), "utf8");
+  for (const table of [
+    "app_artifact_security_reviews",
+    "app_artifact_security_review_events",
+    "app_release_tracks",
+    "app_releases",
+    "app_release_events"
+  ]) {
+    assert.match(migration, new RegExp("CREATE TABLE marketplace\\\\." + table, "i"), `missing draft table: ${table}`);
+  }
+  assert.match(migration, /GRANT SELECT, INSERT ON TABLE marketplace\\.app_artifact_security_review_events TO brightglobe_play_staff_review_app/i);
+  assert.match(migration, /GRANT SELECT, INSERT ON TABLE marketplace\\.app_release_events TO brightglobe_play_staff_review_app/i);
+  assert.match(migration, /GRANT SELECT ON TABLE[\\s\\S]*marketplace\\.app_releases[\\s\\S]*TO brightglobe_play_public_reader/i);
+  assert.doesNotMatch(migration, /GRANT[^;]+\\bUPDATE\\b[^;]+app_artifact_security_review_events/i);
+  assert.doesNotMatch(migration, /GRANT[^;]+\\bDELETE\\b[^;]+app_release_events/i);
+});

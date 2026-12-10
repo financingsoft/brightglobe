@@ -345,11 +345,26 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
       { developerId: organization.id, canonicalUserId: analystId, role: "analyst", status: "active", createdByCanonicalUserId: ownerId, createdAt: now, updatedAt: now },
       { developerId: organization.id, canonicalUserId: supportReadonlyId, role: "support_readonly", status: "active", createdByCanonicalUserId: ownerId, createdAt: now, updatedAt: now }
     ]);
-    const publisherResponse = await createMarketplacePublisherResponse(db, {
-      developerId: organization.id, appId: app.id, reviewId: moderationReview.reviewId,
-      canonicalUserId: releaseManagerId, body: "Thank you for sharing this first-hand experience. We are reviewing your feedback.",
-      now: new Date(now.getTime() + 5000)
-    });
+    const concurrentResponseCreates = await Promise.allSettled([
+      createMarketplacePublisherResponse(db, {
+        developerId: organization.id, appId: app.id, reviewId: moderationReview.reviewId,
+        canonicalUserId: releaseManagerId, body: "Thank you for sharing this first-hand experience. We are reviewing your feedback.",
+        now: new Date(now.getTime() + 5000)
+      }),
+      createMarketplacePublisherResponse(db, {
+        developerId: organization.id, appId: app.id, reviewId: moderationReview.reviewId,
+        canonicalUserId: releaseManagerId, body: "Thank you for sharing this first-hand experience. We are reviewing your feedback.",
+        now: new Date(now.getTime() + 5000)
+      })
+    ]);
+    const createWinner = concurrentResponseCreates.find((attempt) => attempt.status === "fulfilled");
+    const createLoser = concurrentResponseCreates.find((attempt) => attempt.status === "rejected");
+    if (!createWinner || createWinner.status !== "fulfilled" || !createLoser || createLoser.status !== "rejected") {
+      throw new Error("Concurrent publisher response creation must have exactly one winner.");
+    }
+    assert.ok(createLoser.reason instanceof MarketplacePublisherResponseError);
+    assert.equal(createLoser.reason.code, "CONFLICT");
+    const publisherResponse = createWinner.value;
     assert.equal(publisherResponse.status, "pending");
     assert.equal(publisherResponse.revisionNumber, 1);
     await assert.rejects(
@@ -359,19 +374,22 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
       }),
       (error: unknown) => error instanceof MarketplacePublisherResponseError && error.code === "CONFLICT"
     );
-    await decidePublisherResponse(db, {
-      responseId: publisherResponse.responseId, staffPrincipalId: reviewerId,
-      idempotencyKey: "round8-publisher-response-approve-0001",
-      decision: "approved", reasonCode: "other_policy_violation",
-      note: "The publisher response is policy compliant and may be published.", now: new Date(now.getTime() + 5100)
-    });
-    const publisherResponseApprovalReplay = await decidePublisherResponse(db, {
-      responseId: publisherResponse.responseId, staffPrincipalId: reviewerId,
-      idempotencyKey: "round8-publisher-response-approve-0001",
-      decision: "approved", reasonCode: "other_policy_violation",
-      note: "The publisher response is policy compliant and may be published.", now: new Date(now.getTime() + 5110)
-    });
-    assert.equal(publisherResponseApprovalReplay.replayed, true);
+    const concurrentPublisherResponseApprovals = await Promise.all([
+      decidePublisherResponse(db, {
+        responseId: publisherResponse.responseId, staffPrincipalId: reviewerId,
+        idempotencyKey: "round8-publisher-response-approve-0001",
+        decision: "approved", reasonCode: "other_policy_violation",
+        note: "The publisher response is policy compliant and may be published.", now: new Date(now.getTime() + 5100)
+      }),
+      decidePublisherResponse(db, {
+        responseId: publisherResponse.responseId, staffPrincipalId: reviewerId,
+        idempotencyKey: "round8-publisher-response-approve-0001",
+        decision: "approved", reasonCode: "other_policy_violation",
+        note: "The publisher response is policy compliant and may be published.", now: new Date(now.getTime() + 5100)
+      })
+    ]);
+    assert.equal(concurrentPublisherResponseApprovals.filter((result) => result.replayed).length, 1);
+    assert.equal(concurrentPublisherResponseApprovals.filter((result) => !result.replayed).length, 1);
     const [approvedPublisherResponse] = await db.select().from(publisherResponses)
       .where(eq(publisherResponses.id, publisherResponse.responseId)).limit(1);
     const originalResponseRevisionId = approvedPublisherResponse?.publishedRevisionId;
@@ -386,11 +404,26 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
     assert.equal(firstPublicPublisherResponse?.body, "Thank you for sharing this first-hand experience. We are reviewing your feedback.");
     assert.equal(firstPublicPublisherResponse?.publishedAt, new Date(now.getTime() + 5100).toISOString());
     assert.equal("staffPrincipalId" in (firstPublicPublisherResponse ?? {}), false);
-    const editedPublisherResponse = await editMarketplacePublisherResponse(db, {
-      developerId: organization.id, appId: app.id, reviewId: moderationReview.reviewId,
-      canonicalUserId: adminId, body: "We have updated our response with additional context.",
-      now: new Date(now.getTime() + 5200)
-    });
+    const concurrentResponseEdits = await Promise.allSettled([
+      editMarketplacePublisherResponse(db, {
+        developerId: organization.id, appId: app.id, reviewId: moderationReview.reviewId,
+        canonicalUserId: adminId, body: "We have updated our response with additional context.",
+        now: new Date(now.getTime() + 5200)
+      }),
+      editMarketplacePublisherResponse(db, {
+        developerId: organization.id, appId: app.id, reviewId: moderationReview.reviewId,
+        canonicalUserId: adminId, body: "We have updated our response with additional context.",
+        now: new Date(now.getTime() + 5200)
+      })
+    ]);
+    const editWinner = concurrentResponseEdits.find((attempt) => attempt.status === "fulfilled");
+    const editLoser = concurrentResponseEdits.find((attempt) => attempt.status === "rejected");
+    if (!editWinner || editWinner.status !== "fulfilled" || !editLoser || editLoser.status !== "rejected") {
+      throw new Error("Concurrent publisher response edits must have exactly one winner.");
+    }
+    assert.ok(editLoser.reason instanceof MarketplacePublisherResponseError);
+    assert.equal(editLoser.reason.code, "INVALID_STATE");
+    const editedPublisherResponse = editWinner.value;
     assert.equal(editedPublisherResponse.revisionNumber, 2);
     await assert.rejects(
       () => editMarketplacePublisherResponse(db, {
@@ -436,6 +469,20 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
     });
     assert.equal((privatePublisherResponse as { publishedRevision?: { id?: string } }).publishedRevision?.id, originalResponseRevisionId);
     assert.equal("reviewedByStaffPrincipalId" in ((privatePublisherResponse as { revisions: Array<Record<string, unknown>> }).revisions[0] ?? {}), false);
+    await assert.rejects(
+      () => getMarketplacePublisherResponse(db, {
+        developerId: createUuidV7(now.getTime() + 6000), appId: app.id,
+        reviewId: moderationReview.reviewId, canonicalUserId: releaseManagerId
+      }),
+      (error: unknown) => error instanceof MarketplacePublisherResponseError && error.code === "NOT_FOUND"
+    );
+    await assert.rejects(
+      () => getMarketplacePublisherResponse(db, {
+        developerId: organization.id, appId: createUuidV7(now.getTime() + 6001),
+        reviewId: moderationReview.reviewId, canonicalUserId: releaseManagerId
+      }),
+      (error: unknown) => error instanceof MarketplacePublisherResponseError && error.code === "NOT_FOUND"
+    );
     const ownerEditedPublisherResponse = await editMarketplacePublisherResponse(db, {
       developerId: organization.id, appId: app.id, reviewId: moderationReview.reviewId,
       canonicalUserId: ownerId, body: "The publisher has supplied a final, owner-reviewed response.",

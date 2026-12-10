@@ -94,6 +94,25 @@ test("first-party review claim route fails closed without a staff session", asyn
   assert.equal(response.status, 401);
   assert.equal(response.headers.get("Cache-Control"), "private, no-store, max-age=0");
 });
+test("first-party review finding route fails closed without a staff session", async () => {
+  const response = await createApp().request("/api/v1/staff/play/reviews/018f0000-0000-7000-8000-000000000001/findings", {
+    method: "POST",
+    headers: { Origin: "https://staff.example.invalid", "CF-Connecting-IP": "192.0.2.10", "Content-Type": "application/json", "Idempotency-Key": "review-finding-test-0001" },
+    body: JSON.stringify({ reasonCode: "off_topic_or_not_firsthand", note: "The content is not a firsthand app experience." })
+  });
+  assert.equal(response.status, 401);
+  assert.equal(response.headers.get("Cache-Control"), "private, no-store, max-age=0");
+});
+
+test("first-party review decision route fails closed without a staff session", async () => {
+  const response = await createApp().request("/api/v1/staff/play/reviews/018f0000-0000-7000-8000-000000000001/decision", {
+    method: "POST",
+    headers: { Origin: "https://staff.example.invalid", "CF-Connecting-IP": "192.0.2.10", "Content-Type": "application/json", "Idempotency-Key": "review-decision-test-0001" },
+    body: JSON.stringify({ decision: "approved", reasonCode: "other_policy_violation", note: "Reviewed against the first-party review policy." })
+  });
+  assert.equal(response.status, 401);
+  assert.equal(response.headers.get("Cache-Control"), "private, no-store, max-age=0");
+});
 test("staff review API fails closed when edge rate limiting is unavailable", async () => {
   const response = await createApp(false).request("/api/v1/staff/play/submissions", {
     headers: { Origin: "https://staff.example.invalid", "CF-Connecting-IP": "192.0.2.10" }

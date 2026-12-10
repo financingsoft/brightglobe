@@ -304,11 +304,8 @@ export async function decideArtifactSecurityReview(db: Database, input: {
     await tx.insert(appArtifactSecurityReviewEvents).values({
       id: createUuidV7(now.getTime()), securityReviewId: review.id,
       actorStaffPrincipalId: input.staffPrincipalId, eventType: input.decision,
-      reasonCode: input.reasonCode, note: input.note.trim(), evidence: {
-        ...evidence,
-        ...(input.signerFingerprint ? { signerFingerprint: input.signerFingerprint } : {})
-      }, idempotencyKey: input.idempotencyKey, createdAt: now
+      reasonCode: input.reasonCode, note: input.note.trim(), evidence: expectedEventEvidence, idempotencyKey: input.idempotencyKey, createdAt: now
     });
-    return { reviewId: review.id, artifactId: input.artifactId, status: input.decision, signerFingerprint: input.signerFingerprint ?? null };
+    return { reviewId: review.id, artifactId: input.artifactId, status: input.decision, signerFingerprint: input.signerFingerprint ?? null, replayed: false };
   });
 }

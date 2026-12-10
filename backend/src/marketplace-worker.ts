@@ -63,6 +63,7 @@ interface MarketplacePrivateBindings extends WorkerBindings {
   APK_SCAN_POLICY_NAME?: string;
   APK_SCAN_MAX_FILE_BYTES?: string;
   APK_SCAN_COST_CEILING_MICRO_USD?: string;
+  APK_SCAN_MONTHLY_COST_CEILING_MICRO_USD?: string;
 }
 
 function readPrivateConfiguration(bindings: MarketplacePrivateBindings) {
@@ -114,6 +115,7 @@ const worker = {
         database: db, quarantine: bucket, bucketName, policyName,
         maxFileBytes: number(bindings.APK_SCAN_MAX_FILE_BYTES) ?? number(bindings.OPSWAT_MAX_FILE_BYTES) ?? 0,
         costCeilingMicrounits: number(bindings.APK_SCAN_COST_CEILING_MICRO_USD),
+        monthlyCostCeilingMicrounits: number(bindings.APK_SCAN_MONTHLY_COST_CEILING_MICRO_USD),
         opswatApiKey: bindings.OPSWAT_API_KEY,
         opswatCommercialUseApproved: bindings.OPSWAT_COMMERCIAL_USE_APPROVED === "true",
         opswatPrivateProcessingApproved: bindings.OPSWAT_PRIVATE_PROCESSING_APPROVED === "true",

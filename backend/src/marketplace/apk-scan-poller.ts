@@ -4,6 +4,11 @@ import { appArtifactScanProviderEvidence, appArtifactScanProviderJobs, appArtifa
 import { createUuidV7 } from "../identity/ids.js";
 import { createOpswatMetaDefenderAdapter } from "./apk-scan-providers.js";
 
+function pollRetryAt(now: Date, attempt: number): Date {
+  const base = Math.min(30 * 60_000, 60_000 * 2 ** Math.min(Math.max(attempt, 0), 5));
+  return new Date(now.getTime() + base + Math.floor(Math.random() * Math.max(1, Math.floor(base * 0.2))));
+}
+
 async function digest(value: string): Promise<string> {
   const bytes = await new Blob([value]).arrayBuffer();
   const hash = await crypto.subtle.digest("SHA-256", bytes);
@@ -52,7 +57,7 @@ export async function pollPendingOpswatJobs(input: {
           await tx.update(appArtifactScanProviderJobs).set({
             attemptCount, status: exhausted ? "manual_review" : "pending",
             verdict: exhausted ? "error" : "pending",
-            nextPollAt: exhausted ? null : new Date(now.getTime() + Math.min(30 * 60_000, 60_000 * 2 ** Math.min(attemptCount, 5))),
+            nextPollAt: exhausted ? null : pollRetryAt(now, attemptCount),
             lastErrorCode: exhausted ? "provider_poll_limit_exceeded" : null, updatedAt: now
           }).where(eq(appArtifactScanProviderJobs.id, job.id));
           if (exhausted) await tx.update(appArtifactScanRuns).set({

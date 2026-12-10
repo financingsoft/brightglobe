@@ -408,7 +408,7 @@ export function createOpswatMetaDefenderAdapter(input: {
       const packageIdentifier = root.package;
       const versionName = root.versionName;
       const versionCode = root.versionCode;
-      if (typeof packageIdentifier !== "string" || !/^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+$/.test(packageIdentifier) || typeof versionName !== "string" || versionName.length > 80 || (typeof versionCode !== "number" && typeof versionCode !== "string") || !/^\d{1,20}$/.test(String(versionCode))) throw new Error("OPSWAT APK manifest lacks valid package/version metadata.");
+      if (typeof packageIdentifier !== "string" || packageIdentifier.length > 255 || !/^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+$/.test(packageIdentifier) || typeof versionName !== "string" || !versionName.trim() || versionName.length > 80 || (typeof versionCode !== "number" && typeof versionCode !== "string") || !/^\d{1,20}$/.test(String(versionCode)) || !Number.isSafeInteger(Number(versionCode)) || Number(versionCode) <= 0) throw new Error("OPSWAT APK manifest lacks valid package/version metadata.");
       const application = root.application ?? {};
       const permissionsRaw = Array.isArray(application.usesPermissions) ? application.usesPermissions : Array.isArray(application.permissions) ? application.permissions : [];
       const permissions = permissionsRaw.filter((value): value is string => typeof value === "string").slice(0, 256);

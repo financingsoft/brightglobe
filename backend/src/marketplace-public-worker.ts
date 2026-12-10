@@ -59,6 +59,37 @@ async function rolloutBucket(releaseId: string, clientIp: string) {
   return first % 100;
 }
 
+async function getLatestPublicRelease(db: ReturnType<typeof createDatabase>["db"], appSlug: string, bucketName: string) {
+  for (const trackType of ["production", "beta"] as const) {
+    const [row] = await db.select({
+      releaseId: appReleases.id, rolloutPercent: appReleases.rolloutPercent,
+      trackStatus: appReleaseTracks.status, trackType: appReleaseTracks.trackType,
+      artifactId: appArtifacts.id, artifactSha256: appArtifacts.sha256,
+      artifactSizeBytes: appArtifacts.sizeBytes, signerFingerprint: appArtifacts.signerFingerprint,
+      storageStatus: storageObjectVersions.status, storageObjectKey: storageObjectVersions.objectKey,
+      storageObjectEtag: storageObjectVersions.objectEtag, storageSizeBytes: storageObjectVersions.sizeBytes,
+      storageSha256: storageObjectVersions.sha256, storageContentType: storageObjectVersions.contentType,
+      versionName: appVersions.versionName, versionCode: appVersions.versionCode
+    }).from(appReleases)
+      .innerJoin(appReleaseTracks, eq(appReleases.trackId, appReleaseTracks.id))
+      .innerJoin(appArtifacts, eq(appReleases.artifactId, appArtifacts.id))
+      .innerJoin(appVersions, eq(appReleases.appVersionId, appVersions.id))
+      .innerJoin(apps, eq(appVersions.appId, apps.id))
+      .innerJoin(storageObjectVersions, eq(appArtifacts.storageObjectVersionId, storageObjectVersions.id))
+      .where(and(
+        eq(apps.slug, appSlug), eq(appReleaseTracks.trackType, trackType),
+        eq(appReleases.status, "active"), eq(appReleaseTracks.status, "active"),
+        eq(appReleaseTracks.publicAccess, true), eq(appArtifacts.approvalStatus, "approved"),
+        eq(storageObjectVersions.status, "approved"), eq(storageObjectVersions.bucketName, bucketName)
+      )).orderBy(appReleases.activatedAt).limit(1);
+    if (row && row.storageObjectKey.startsWith("approved/") &&
+        row.artifactSha256 === row.storageSha256 && row.artifactSizeBytes === row.storageSizeBytes &&
+        row.storageObjectEtag && row.storageContentType === "application/vnd.android.package-archive" &&
+        row.signerFingerprint && /^[a-f0-9]{64}$/.test(row.signerFingerprint)) return row;
+  }
+  return null;
+}
+
 async function getPublicRelease(db: ReturnType<typeof createDatabase>["db"], releaseId: string, bucketName: string) {
   const [row] = await db.select({
     releaseId: appReleases.id,
@@ -125,6 +156,14 @@ async function handleRequest(request: Request, bindings: MarketplacePublicBindin
   }
   const { db, pool } = createDatabase(bindings.DATABASE_URL);
   try {
+    const latestMatch = routePath.match(/^\\/api\\/v1\\/play\\/apps\\/([a-z0-9][a-z0-9-]{1,78}[a-z0-9])\\/latest-release$/i);
+    if (latestMatch) {
+      const latest = await getLatestPublicRelease(db, latestMatch[1]!, bindings.APPROVED_ARTIFACT_BUCKET_NAME);
+      if (!latest) return jsonError("RELEASE_NOT_AVAILABLE", "No public release is currently available.", 404);
+      return Response.json({ data: { releaseId: latest.releaseId, versionName: latest.versionName, versionCode: latest.versionCode }, meta: { schemaVersion: 1 } }, {
+        headers: privateNoStoreHeaders({ "Content-Type": "application/json; charset=utf-8" })
+      });
+    }
     const issueMatch = routePath.match(/^\/api\/v1\/play\/releases\/([0-9a-f-]{36})\/download-url$/i);
     if (issueMatch) {
       const releaseId = issueMatch[1]!;

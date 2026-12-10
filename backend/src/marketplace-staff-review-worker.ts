@@ -3,11 +3,16 @@ import { parseEnvironment, type WorkerBindings } from "./config/env.js";
 import { parseOrigins } from "./config/origins.js";
 import { createDatabase } from "./db/client.js";
 import { createStaffReviewApp, type StaffReviewRateLimitBinding } from "./marketplace-staff-review-app.js";
+import type { ArtifactR2Bucket } from "./services/marketplace-artifact-promotion.js";
 
 interface StaffReviewBindings extends WorkerBindings {
   STAFF_REVIEW_PORTAL_ORIGINS?: string;
   STAFF_REVIEW_API_PATH_PREFIX?: string;
   STAFF_REVIEW_RATE_LIMITER?: StaffReviewRateLimitBinding;
+  ARTIFACT_QUARANTINE?: ArtifactR2Bucket;
+  ARTIFACT_APPROVED?: ArtifactR2Bucket;
+  ARTIFACT_QUARANTINE_BUCKET_NAME?: string;
+  ARTIFACT_APPROVED_BUCKET_NAME?: string;
 }
 
 function readConfiguration(bindings: StaffReviewBindings) {
@@ -20,7 +25,17 @@ function readConfiguration(bindings: StaffReviewBindings) {
     throw new Error("STAFF_REVIEW_API_PATH_PREFIX must be a normalized absolute path prefix.");
   }
   if (!bindings.STAFF_REVIEW_RATE_LIMITER) throw new Error("STAFF_REVIEW_RATE_LIMITER is required; the staff API fails closed without it.");
-  return { env, allowedOrigins, apiPathPrefix, rateLimiter: bindings.STAFF_REVIEW_RATE_LIMITER };
+  if (!bindings.ARTIFACT_QUARANTINE || !bindings.ARTIFACT_APPROVED ||
+      !bindings.ARTIFACT_QUARANTINE_BUCKET_NAME || !bindings.ARTIFACT_APPROVED_BUCKET_NAME) {
+    throw new Error("Artifact quarantine and approved R2 bindings are required; artifact release fails closed without them.");
+  }
+  return {
+    env, allowedOrigins, apiPathPrefix, rateLimiter: bindings.STAFF_REVIEW_RATE_LIMITER,
+    artifactQuarantineBucket: bindings.ARTIFACT_QUARANTINE,
+    artifactApprovedBucket: bindings.ARTIFACT_APPROVED,
+    artifactQuarantineBucketName: bindings.ARTIFACT_QUARANTINE_BUCKET_NAME,
+    artifactApprovedBucketName: bindings.ARTIFACT_APPROVED_BUCKET_NAME
+  };
 }
 
 const worker = {
@@ -42,7 +57,11 @@ const worker = {
         db,
         auth,
         allowedOrigins: configuration.allowedOrigins,
-        rateLimiter: configuration.rateLimiter
+        rateLimiter: configuration.rateLimiter,
+        artifactQuarantineBucket: configuration.artifactQuarantineBucket,
+        artifactApprovedBucket: configuration.artifactApprovedBucket,
+        artifactQuarantineBucketName: configuration.artifactQuarantineBucketName,
+        artifactApprovedBucketName: configuration.artifactApprovedBucketName
       });
       const incomingUrl = new URL(request.url);
       const prefix = configuration.apiPathPrefix;

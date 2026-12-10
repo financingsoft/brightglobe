@@ -140,7 +140,6 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
     assert.equal(afterEdit?.pendingRevisionId, edited.revisionId);
     const revisions = await db.select().from(reviewRevisions).where(eq(reviewRevisions.reviewId, submitted.reviewId));
     assert.deepEqual(revisions.map((revision) => revision.revisionNumber).sort(), [1, 2]);
-    assert.deepEqual(revisions.map((revision) => revision.revisionNumber).sort(), [1, 2]);
     const moderationReview = await submitMarketplaceReview(db, {
       appId: app.id, canonicalUserId: moderationAuthorId, rating: 4,
       title: "Independent review", body: "A first-hand review from a non-publisher account.", now

@@ -339,6 +339,13 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
     const [hiddenRatingAggregate] = await db.select().from(appRatingAggregates).where(eq(appRatingAggregates.appId, app.id));
     assert.equal(hiddenRatingAggregate?.ratingCount, 0);
     assert.equal(hiddenRatingAggregate?.ratingSum, 0);
+    await assert.rejects(
+      () => withdrawMarketplaceReview(db, {
+        reviewId: moderationReview.reviewId, canonicalUserId: moderationAuthorId,
+        now: new Date(now.getTime() + 4500)
+      }),
+      (error: unknown) => error instanceof MarketplaceReviewError && error.code === "INVALID_STATE"
+    );
     const finalProjectionEvents = await db.select().from(domainOutbox).where(eq(domainOutbox.aggregateId, moderationReview.reviewId));
     assert.equal(finalProjectionEvents.length, 3);
     assert.equal(finalProjectionEvents[2]?.eventType, "review.projection.delete.v1");

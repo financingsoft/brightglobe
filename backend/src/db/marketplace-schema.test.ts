@@ -147,3 +147,20 @@ test("APK scan provider registry seeds supported adapters with kill switches dis
   assert.match(migration, /ON CONFLICT \\(provider_id\\) DO NOTHING/i);
   assert.doesNotMatch(migration, /VALUES[\\s\\S]*\\('(?:opswat-metadefender|virustotal-private|ostorlab-mobile)',\\s*true/i);
 });
+
+
+test("Globe-hosted artifact publication requires approval, clean scan and verified signer", () => {
+  const migration = readFileSync(new URL("../../drizzle-drafts/0049_marketplace_artifact_security_release_gate.sql", import.meta.url), "utf8");
+  assert.match(migration, /distribution_sources_artifact_security_gate/i);
+  assert.match(migration, /approval_status <> 'approved'/i);
+  assert.match(migration, /scan_status <> 'clean'/i);
+  assert.match(migration, /signer_fingerprint IS NULL/i);
+  assert.match(migration, /scan\.verdict = 'clean'/i);
+  assert.match(migration, /scan\.signer_fingerprint = artifact_record\.signer_fingerprint/i);
+  assert.match(migration, /verification_status = 'revoked'/i);
+  assert.match(migration, /status = 'withdrawn'/i);
+  assert.match(migration, /app_artifact_scan_provider_jobs_manual_review_idx/i);
+  const assertions = readFileSync(new URL("../../drizzle-drafts/0049_marketplace_artifact_security_release_gate.assertions.sql", import.meta.url), "utf8");
+  assert.match(assertions, /distribution_sources_artifact_security_gate/i);
+  assert.match(assertions, /app_artifact_scan_runs_security_reconciliation/i);
+});

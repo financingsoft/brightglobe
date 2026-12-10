@@ -168,6 +168,7 @@ test("Globe-hosted artifact publication requires approval, clean scan and verifi
   assert.match(migration, /status = 'withdrawn'/i);
   assert.match(migration, /app_artifact_scan_provider_jobs_manual_review_idx/i);
   const assertions = readFileSync(new URL("../../drizzle-drafts/0049_marketplace_artifact_security_release_gate.assertions.sql", import.meta.url), "utf8");
+  assert.match(assertions, /is_artifact_signer_continuous/i);
   assert.match(assertions, /distribution_sources_artifact_security_gate/i);
   assert.match(assertions, /app_artifact_scan_runs_security_reconciliation/i);
 });

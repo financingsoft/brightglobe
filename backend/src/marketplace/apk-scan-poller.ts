@@ -199,6 +199,17 @@ export async function pollPendingScanProviderJobs(input: {
       await aggregateRun({ database: input.database, runId: job.runId, now });
       polled += 1;
     } catch {
+      const errorEvidence = JSON.stringify({
+        provider: job.providerId, providerJobId: job.providerJobId,
+        artifactSha256: job.sha256, errorCode: "provider_poll_failed", occurredAt: now.toISOString()
+      });
+      await input.database.insert(appArtifactScanProviderEvidence).values({
+        id: createUuidV7(now.getTime() + attemptCount + 50), providerJobId: job.id,
+        evidenceType: "provider_error", providerApiVersion: "provider-api",
+        evidenceSha256: await digest(errorEvidence),
+        normalizedEvidence: JSON.parse(errorEvidence) as Record<string, unknown>,
+        callbackVerified: false, createdAt: now
+      }).onConflictDoNothing();
       const exhausted = attemptCount >= MAX_POLL_ATTEMPTS;
       await input.database.update(appArtifactScanProviderJobs).set({
         attemptCount, status: exhausted ? "manual_review" : "pending",

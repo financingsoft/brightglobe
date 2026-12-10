@@ -99,6 +99,34 @@ test("reviews are bounded, anonymous and use the shorter cache TTL", async () =>
   assert.equal(body.data.pageInfo.hasNextPage, false);
 });
 
+test("public reviews expose only the approved publisher response content", async () => {
+  const review = {
+    id: "018f47b2-5c20-7a00-8000-000000000021",
+    title: "A useful review",
+    body: "The app works well for my workflow.",
+    rating: 5,
+    author: { displayName: "Reader", publisherAffiliation: "none" as const },
+    appVersion: null,
+    createdAt: "2026-11-10T12:00:00.000Z",
+    helpfulCount: null,
+    publisherResponse: {
+      body: "Thank you for the thoughtful feedback. We have addressed this issue.",
+      publishedAt: "2026-11-11T12:00:00.000Z"
+    }
+  };
+  const app = createPublicReadApp(repository({
+    getReviews: async () => ({
+      app: { payload: appDetail, contentLocale: "en", updatedAt: appDetail.updatedAt },
+      items: [{ id: review.id, createdAt: review.createdAt, payload: review }]
+    })
+  }), config);
+  const response = await app.request("/api/v1/play/apps/sample-app/reviews?locale=en");
+  assert.equal(response.status, 200);
+  const body = await response.json() as { data: { items: Array<{ publisherResponse?: { body: string; publishedAt: string } }> } };
+  assert.equal(body.data.items[0]?.publisherResponse?.body, review.publisherResponse.body);
+  assert.equal(body.data.items[0]?.publisherResponse?.publishedAt, review.publisherResponse.publishedAt);
+});
+
 test("invalid review cursor is rejected", async () => {
   const app = createPublicReadApp(repository(), config);
   const response = await app.request("/api/v1/play/apps/sample-app/reviews?locale=en&cursor=forged.cursor");

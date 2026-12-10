@@ -192,6 +192,13 @@ export async function withdrawMarketplaceReview(db: Database, input: {
     await tx.update(reviews).set({
       status: "withdrawn", pendingRevisionId: null, repostAllowedAt, updatedAt: now
     }).where(eq(reviews.id, review.id));
+    await tx.update(moderationCases).set({
+      status: "closed", resolutionCode: "author_withdrawn", resolvedAt: now, updatedAt: now
+    }).where(and(
+      eq(moderationCases.targetType, "review"),
+      eq(moderationCases.targetId, review.id),
+      inArray(moderationCases.status, ["open", "investigating"])
+    ));
     if (review.status === "published" && review.publishedRevisionId) {
       await emitReviewProjectionEvent(tx, {
         reviewId: review.id, appId: review.appId, canonicalUserId: review.canonicalUserId,

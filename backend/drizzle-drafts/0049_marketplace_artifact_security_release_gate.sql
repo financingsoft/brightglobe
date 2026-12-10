@@ -3,6 +3,50 @@
 -- Do not apply to shared Neon without disposable PostgreSQL rehearsal and
 -- separate explicit migration approval.
 
+CREATE OR REPLACE FUNCTION marketplace.is_artifact_signer_continuous(
+  p_artifact_id uuid,
+  p_app_version_id uuid,
+  p_signer_fingerprint varchar,
+  p_provenance jsonb
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog
+AS $$
+DECLARE
+  previous_signer_fingerprint varchar(64);
+BEGIN
+  SELECT previous_artifact.signer_fingerprint
+  INTO previous_signer_fingerprint
+  FROM marketplace.app_artifacts previous_artifact
+  INNER JOIN marketplace.app_versions previous_version
+    ON previous_version.id = previous_artifact.app_version_id
+  INNER JOIN marketplace.app_versions current_version
+    ON current_version.id = p_app_version_id
+  WHERE previous_version.app_id = current_version.app_id
+    AND previous_artifact.id <> p_artifact_id
+    AND previous_artifact.approval_status = 'approved'
+    AND previous_artifact.scan_status = 'clean'
+  ORDER BY previous_artifact.created_at DESC, previous_artifact.id DESC
+  LIMIT 1;
+
+  IF NOT FOUND THEN
+    RETURN true;
+  END IF;
+  IF previous_signer_fingerprint IS NULL THEN
+    RETURN false;
+  END IF;
+  IF p_signer_fingerprint = previous_signer_fingerprint THEN
+    RETURN true;
+  END IF;
+
+  RETURN COALESCE(p_provenance #>> '{signerVerification,proofOfRotationVerified}', 'false') = 'true'
+    AND COALESCE(p_provenance #> '{signerVerification,signerLineage}', '[]'::jsonb)
+      @> to_jsonb(ARRAY[previous_signer_fingerprint]);
+END;
+$$;
+
 CREATE OR REPLACE FUNCTION marketplace.enforce_globe_hosted_artifact_release_gate()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -29,11 +73,15 @@ BEGIN
      OR COALESCE(artifact_record.provenance #>> '{signerVerification,verified}', 'false') <> 'true'
      OR NULLIF(artifact_record.provenance #>> '{signerVerification,verifierVersion}', '') IS NULL
      OR COALESCE(artifact_record.provenance #>> '{signerVerification,signatureScheme}', '') NOT IN ('v1','v2','v3','v3.1','v4')
-     OR COALESCE(artifact_record.provenance #>> '{signerVerification,evidenceSha256}', '') !~ '^[a-f0-9]{64}$' THEN
+     OR COALESCE(artifact_record.provenance #>> '{signerVerification,evidenceSha256}', '') !~ '^[a-f0-9]{64}$'
+     OR NOT marketplace.is_artifact_signer_continuous(
+       artifact_record.id, artifact_record.app_version_id,
+       artifact_record.signer_fingerprint, artifact_record.provenance
+     ) THEN
     RAISE EXCEPTION USING
       ERRCODE = '23514',
       CONSTRAINT = 'distribution_sources_security_gate_check',
-      MESSAGE = 'Globe-hosted artifacts require manual approval, clean scan status and verified signer evidence.';
+      MESSAGE = 'Globe-hosted artifacts require manual approval, clean scan status, verified signer evidence and signer continuity.';
   END IF;
 
   IF NOT EXISTS (
@@ -77,6 +125,7 @@ BEGIN
      OR NULLIF(NEW.provenance #>> '{signerVerification,verifierVersion}', '') IS NULL
      OR COALESCE(NEW.provenance #>> '{signerVerification,signatureScheme}', '') NOT IN ('v1','v2','v3','v3.1','v4')
      OR COALESCE(NEW.provenance #>> '{signerVerification,evidenceSha256}', '') !~ '^[a-f0-9]{64}$'
+     OR NOT marketplace.is_artifact_signer_continuous(NEW.id, NEW.app_version_id, NEW.signer_fingerprint, NEW.provenance)
      OR NOT EXISTS (
        SELECT 1
        FROM marketplace.app_artifact_scan_runs scan
@@ -121,6 +170,9 @@ BEGIN
          AND NULLIF(artifact.provenance #>> '{signerVerification,verifierVersion}', '') IS NOT NULL
          AND COALESCE(artifact.provenance #>> '{signerVerification,signatureScheme}', '') IN ('v1','v2','v3','v3.1','v4')
          AND COALESCE(artifact.provenance #>> '{signerVerification,evidenceSha256}', '') ~ '^[a-f0-9]{64}$'
+         AND marketplace.is_artifact_signer_continuous(
+           artifact.id, artifact.app_version_id, NEW.signer_fingerprint, artifact.provenance
+         )
         THEN 'clean'
         ELSE 'suspicious'
       END,

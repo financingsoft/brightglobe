@@ -458,6 +458,31 @@ export const appArtifactScanRuns = marketplace.table("app_artifact_scan_runs", {
   check("app_artifact_scan_runs_duration_check", sql.raw("scan_duration_ms >= 0"))
 ]);
 
+export const appArtifactScanProviderJobs = marketplace.table("app_artifact_scan_provider_jobs", {
+  id: uuid("id").primaryKey(),
+  scanRunId: uuid("scan_run_id").notNull().references(() => appArtifactScanRuns.id, { onDelete: "restrict" }),
+  providerId: varchar("provider_id", { length: 64 }).notNull(),
+  providerJobId: varchar("provider_job_id", { length: 200 }),
+  idempotencyKey: varchar("idempotency_key", { length: 160 }).notNull(),
+  status: varchar("status", { length: 24 }).notNull().default("queued"),
+  verdict: varchar("verdict", { length: 16 }).notNull().default("pending"),
+  attemptCount: integer("attempt_count").notNull().default(0),
+  nextPollAt: timestamp("next_poll_at", { withTimezone: true }),
+  submittedAt: timestamp("submitted_at", { withTimezone: true }),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+  lastErrorCode: varchar("last_error_code", { length: 80 }),
+  evidence: jsonb("evidence").notNull().default(sql.raw("'{}'::jsonb")),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
+}, (t) => [
+  uniqueIndex("app_artifact_scan_provider_jobs_idempotency_uidx").on(t.idempotencyKey),
+  uniqueIndex("app_artifact_scan_provider_jobs_provider_job_uidx").on(t.providerId, t.providerJobId),
+  index("app_artifact_scan_provider_jobs_poll_idx").on(t.status, t.nextPollAt),
+  check("app_artifact_scan_provider_jobs_status_check", sql.raw("status IN ('queued','submitting','pending','completed','manual_review','failed','expired')")),
+  check("app_artifact_scan_provider_jobs_verdict_check", sql.raw("verdict IN ('pending','clean','malicious','suspicious','unsupported','error')")),
+  check("app_artifact_scan_provider_jobs_attempts_check", sql.raw("attempt_count BETWEEN 0 AND 12"))
+]);
+
 export const appArtifacts = marketplace.table("app_artifacts", {
   id: uuid("id").primaryKey(),
   appVersionId: uuid("app_version_id").notNull().references(() => appVersions.id, { onDelete: "restrict" }),

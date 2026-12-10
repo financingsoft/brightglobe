@@ -6,7 +6,9 @@
 CREATE OR REPLACE FUNCTION marketplace.enforce_globe_hosted_artifact_release_gate()
 RETURNS trigger
 LANGUAGE plpgsql
-AS $$
+SECURITY DEFINER
+SET search_path = pg_catalog
+AS $
 DECLARE
   artifact_record marketplace.app_artifacts%ROWTYPE;
 BEGIN
@@ -57,7 +59,9 @@ EXECUTE FUNCTION marketplace.enforce_globe_hosted_artifact_release_gate();
 CREATE OR REPLACE FUNCTION marketplace.revoke_distribution_on_artifact_security_regression()
 RETURNS trigger
 LANGUAGE plpgsql
-AS $$
+SECURITY DEFINER
+SET search_path = pg_catalog
+AS $
 BEGIN
   IF NEW.approval_status <> 'approved'
      OR NEW.scan_status <> 'clean'
@@ -92,7 +96,9 @@ EXECUTE FUNCTION marketplace.revoke_distribution_on_artifact_security_regression
 CREATE OR REPLACE FUNCTION marketplace.reconcile_artifact_scan_security_state()
 RETURNS trigger
 LANGUAGE plpgsql
-AS $$
+SECURITY DEFINER
+SET search_path = pg_catalog
+AS $
 BEGIN
   UPDATE marketplace.app_artifacts artifact
   SET scan_status = CASE

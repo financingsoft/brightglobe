@@ -238,3 +238,10 @@ The repository now contains provider-neutral capability selection and a registry
 The scheduled dispatch/poll path currently activates only the OPSWAT adapter. VirusTotal Private and Ostorlab adapters and capability composition are implemented and fixture-tested, but their scheduled job submission/polling integration remains incomplete. No provider is enabled by default: the operator-controlled provider-health row defaults to disabled, and separate commercial/private-processing approval, credentials, file-size limit, estimate and cost ceiling are required. Do not mark the multi-provider rollout complete until all configured adapters are wired through durable job submission/polling and the policy evaluator.
 
 The current Worker upload path deliberately holds APKs above its 32 MiB bounded-memory limit for manual review; it does not buffer large R2 objects into Worker memory or fall back to a new server.
+### Implemented policy semantics
+
+- Standard requires two independent providers with the multi_engine_malware capability before a clean policy result can be returned.
+- Enhanced requires the Standard malware coverage plus mobile_static_analysis coverage.
+- Maximum requires three independent multi-engine malware providers plus private_reputation and mobile_static_analysis coverage.
+- Contextual providers (VirusTotal Private and Ostorlab) can add findings but cannot satisfy independent malware-provider count. Any malicious malware verdict rejects; missing, pending, unsupported, inconsistent or suspicious evidence remains manual review.
+- The current qualified adapter set contains only one multi-engine provider candidate, so Standard, Enhanced and Maximum cannot produce a clean overall policy result today. This is intentional fail-closed behavior.

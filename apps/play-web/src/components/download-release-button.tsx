@@ -28,7 +28,7 @@ export function DownloadReleaseButton({ releaseId, label, unavailableLabel }: Pr
       if (!response.ok || !body || typeof body !== "object" ||
           !("data" in body) || !body.data || typeof body.data !== "object" ||
           !("url" in body.data) || typeof body.data.url !== "string" ||
-          !body.data.url.startsWith("https://")) {
+          !body.data.url.startsWith("https://") || !("meta" in body) || !body.meta || typeof body.meta !== "object" || !("schemaVersion" in body.meta) || body.meta.schemaVersion !== 1) {
         throw new Error(unavailableLabel);
       }
       window.location.assign(body.data.url);

@@ -39,7 +39,7 @@ test("VirusTotal Private adapter is contextual only and never counts as antiviru
   const result = await adapter.getStatus(submitted.jobId);
   assert.equal(result.verdict, "informational");
   assert.equal(result.coverageClass, "contextual_analysis");
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 3);
   assert.equal(evaluateScanCoverage(SCAN_POLICIES.standard, [result]).verdict, "manual_review");
 });
 test("Ostorlab adapter creates Android scans and remains contextual-only", async () => {
@@ -129,6 +129,7 @@ test("OPSWAT adapter requires commercial/private approval and normalizes async r
     apiKey: "test-key", maxFileBytes: 1024, commercialUseApproved: true, privateProcessingApproved: true,
     fetcher: async (input, init) => {
       calls.push({ url: String(input), init });
+      if (String(input).endsWith("/apikey/")) return Response.json({ enforce_private_scan: true, max_upload_file_size: 1 });
       if (String(input).endsWith("/file")) return Response.json({ data_id: "data-12345678" });
       return Response.json({ data_id: "data-12345678", scan_results: {
         progress_percentage: 100, scan_all_result_i: 0, total_detected_avs: 0, total_avs: 12
@@ -158,6 +159,10 @@ test("OPSWAT adapter requires commercial/private approval and normalizes async r
   assert.equal(result.engineCount, 12);
   assert.equal(calls.length, 2);
   assert.equal((calls[0]?.init?.headers as Record<string, string>).apikey, "test-key");
+  let publicTierCalls = 0;
+  const publicTier = createOpswatMetaDefenderAdapter({ apiKey: "test-key", maxFileBytes: 1024, commercialUseApproved: true, privateProcessingApproved: true, fetcher: async () => { publicTierCalls += 1; return Response.json({ enforce_private_scan: false, max_upload_file_size: 1 }); } });
+  await assert.rejects(publicTier.submit({ bytes: fixture.buffer, fileName: "fixture.apk", sha256 }), /does not enforce private processing/);
+  assert.equal(publicTierCalls, 1);
   const inconsistent = createOpswatMetaDefenderAdapter({
     apiKey: "test-key", maxFileBytes: 1024, commercialUseApproved: true, privateProcessingApproved: true,
     fetcher: async () => Response.json({ data_id: "data-87654321", scan_results: {

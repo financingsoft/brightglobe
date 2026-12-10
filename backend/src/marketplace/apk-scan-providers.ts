@@ -187,8 +187,8 @@ export interface ScanPolicy {
 
 export const SCAN_POLICIES: Readonly<Record<ScanPolicyName, ScanPolicy>> = Object.freeze({
   standard: { name: "standard", requiredCapabilities: ["multi_engine_malware"], minimumIndependentProviders: 2 },
-  enhanced: { name: "enhanced", requiredCapabilities: ["multi_engine_malware", "mobile_static_analysis"], minimumIndependentProviders: 2 },
-  maximum: { name: "maximum", requiredCapabilities: ["multi_engine_malware", "mobile_static_analysis"], minimumIndependentProviders: 3 }
+  enhanced: { name: "enhanced", requiredCapabilities: ["multi_engine_malware", "private_reputation", "mobile_static_analysis"], minimumIndependentProviders: 2 },
+  maximum: { name: "maximum", requiredCapabilities: ["multi_engine_malware", "private_reputation", "mobile_static_analysis"], minimumIndependentProviders: 3 }
 });
 
 export function selectScanProviders(
@@ -243,6 +243,21 @@ export function evaluateScanCoverage(
     return { verdict: "manual_review", successfulProviders: cleanProviders.size, reason: "incomplete_or_conflicting_evidence" };
   }
   return { verdict: "clean", successfulProviders: cleanProviders.size, reason: "policy_coverage_satisfied" };
+}
+
+export function selectRegisteredScanProviders(
+  registry: ScanProviderRegistry,
+  policy: ScanPolicy,
+  fileSizeBytes: number,
+  costCeilingMicrounits?: number
+): ScanProvider[] {
+  const selected = selectScanProviders(
+    registry.list().map((provider) => provider.capabilities),
+    policy,
+    fileSizeBytes,
+    costCeilingMicrounits
+  );
+  return selected.map((capability) => registry.get(capability.id)).filter((provider): provider is ScanProvider => Boolean(provider));
 }
 
 function parseOpswatResult(payload: unknown, jobId: string): NormalizedScanEvidence {

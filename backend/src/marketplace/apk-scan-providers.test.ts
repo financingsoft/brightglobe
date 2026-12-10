@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  createOpswatMetaDefenderAdapter, evaluateScanCoverage, SCAN_POLICIES, selectScanProviders, ScanProviderRegistry,
+  createOpswatMetaDefenderAdapter, createVirusTotalPrivateScanningAdapter, evaluateScanCoverage, SCAN_POLICIES, selectScanProviders, ScanProviderRegistry,
   type NormalizedScanEvidence, type ProviderCapabilities
 } from "./apk-scan-providers.js";
 
@@ -21,6 +21,27 @@ test("provider registry rejects duplicate provider identities", () => {
   assert.throws(() => registry.register(adapter), /already registered/);
 });
 
+test("VirusTotal Private adapter is contextual only and never counts as antivirus coverage", async () => {
+  const calls: string[] = [];
+  const adapter = createVirusTotalPrivateScanningAdapter({
+    apiKey: "private-test-key", maxFileBytes: 1024, storageRegion: "US",
+    commercialUseApproved: true, privateProcessingApproved: true,
+    fetcher: async (url) => {
+      calls.push(String(url));
+      if (String(url).endsWith("/private/files")) return Response.json({ data: { id: "analysis-12345678" } });
+      return Response.json({ data: { id: "analysis-12345678", attributes: { status: "completed" } }, meta: { file_info: { sha256: "a".repeat(64) } } });
+    }
+  });
+  const fixture = new Uint8Array([0x50, 0x4b, 0x03, 0x04]);
+  const digest = await crypto.subtle.digest("SHA-256", fixture);
+  const sha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  const submitted = await adapter.submit({ bytes: fixture.buffer, fileName: "fixture.apk", sha256 });
+  const result = await adapter.getStatus(submitted.jobId);
+  assert.equal(result.verdict, "informational");
+  assert.equal(result.coverageClass, "contextual_analysis");
+  assert.equal(calls.length, 2);
+  assert.equal(evaluateScanCoverage(SCAN_POLICIES.standard, [result]).verdict, "manual_review");
+});
 test("provider selection excludes disabled, unapproved, non-private and oversized providers", () => {
   assert.deepEqual(selectScanProviders([
     privateProvider,

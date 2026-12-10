@@ -35,7 +35,7 @@ export interface ScanProvider {
 }
 
 export function createVirusTotalPrivateScanningAdapter(input: {
-  apiKey: string; maxFileBytes: number; storageRegion: "US" | "EU"; estimatedCostMicrounits?: number;
+  apiKey: string; maxFileBytes: number; estimatedCostMicrounits?: number;
   fetcher?: typeof fetch; commercialUseApproved: boolean; privateProcessingApproved: boolean;
 }): ScanProvider {
   const fetcher = input.fetcher ?? fetch;
@@ -76,8 +76,6 @@ export function createVirusTotalPrivateScanningAdapter(input: {
       const form = new FormData();
       form.set("file", blob, file.fileName);
       form.set("enable_internet", "false");
-      form.set("retention_period_days", "1");
-      form.set("storage_region", input.storageRegion);
       const response = await fetcher("https://www.virustotal.com/api/v3/private/files", {
         method: "POST", headers, body: form, redirect: "error", signal: AbortSignal.timeout(20_000)
       });

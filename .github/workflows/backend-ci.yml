@@ -146,6 +146,21 @@ jobs:
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle-drafts/0040_globe_play_review_enforcement_and_publisher_responses.sql
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle-drafts/0040_globe_play_review_enforcement_and_publisher_responses.assertions.sql
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle-drafts/0040_globe_play_review_enforcement_and_publisher_responses.behavior.sql
+          # Scanner and public-reader roles are NOLOGIN fixtures only. Production credentials are never created by CI.
+          psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE ROLE brightglobe_play_scanner NOLOGIN;'
+          psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE ROLE brightglobe_play_public_reader NOLOGIN;'
+          psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle-drafts/0041_marketplace_artifact_scan_runs.sql
+          psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle-drafts/0042_marketplace_artifact_scan_provider_jobs.sql
+          psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle-drafts/0043_marketplace_artifact_scan_provider_evidence.sql
+          psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle-drafts/0044_marketplace_artifact_scan_cost_accounting.sql
+          psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle-drafts/0045_marketplace_apk_scanner_worker_grants.sql
+          psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle-drafts/0046_marketplace_apk_scan_provider_health.sql
+          psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle-drafts/0047_marketplace_apk_scan_provider_health_worker_grants.sql
+          psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle-drafts/0048_marketplace_artifact_security_and_releases.sql
+          psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle-drafts/0048_marketplace_artifact_security_and_releases.assertions.sql
+          psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'SET ROLE brightglobe_play_scanner; BEGIN; SELECT id, status FROM marketplace.app_artifact_scan_provider_jobs LIMIT 0; SELECT id, evidence_sha256 FROM marketplace.app_artifact_scan_provider_evidence LIMIT 0; ROLLBACK;'
+          psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'SET ROLE brightglobe_play_staff_review_app; BEGIN; SELECT id, status FROM marketplace.app_artifact_security_reviews LIMIT 0; SELECT id, event_type FROM marketplace.app_artifact_security_review_events LIMIT 0; SELECT id, status FROM marketplace.app_releases LIMIT 0; ROLLBACK;'
+          psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'SET ROLE brightglobe_play_public_reader; BEGIN; SELECT id, status FROM marketplace.app_releases LIMIT 0; SELECT id, object_key FROM marketplace.storage_object_versions LIMIT 0; ROLLBACK;'
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'SET ROLE brightglobe_play_staff_review_app; BEGIN; SELECT id, status, takedown_report_id FROM marketplace.apps; SELECT id, status, report_type FROM marketplace.app_listing_reports; SELECT id, event_type FROM marketplace.app_listing_report_events; ROLLBACK;'
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'SET ROLE brightglobe_play_developer_app; BEGIN; SELECT id FROM marketplace.developers FOR UPDATE; SELECT developer_id FROM marketplace.developer_memberships FOR UPDATE; SELECT id FROM marketplace.developer_invitations FOR UPDATE; SELECT id FROM marketplace.apps FOR UPDATE; SELECT id FROM marketplace.app_listing_revisions FOR UPDATE; SELECT id, status, reason, evidence FROM marketplace.app_listing_appeals; ROLLBACK;'
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'SET ROLE brightglobe_play_staff_review_app; BEGIN; SELECT id FROM marketplace.app_listing_submissions; SELECT id FROM marketplace.app_listing_review_assignments; SELECT id FROM marketplace.app_listing_review_events; SELECT id FROM marketplace.app_listing_appeals; SELECT id FROM marketplace.app_listing_appeal_events; ROLLBACK;'
@@ -174,3 +189,6 @@ jobs:
 
       - name: Globe Play staff review Worker dry run
         run: npm run build:staff-review
+
+      - name: Globe Play public distribution Worker dry run
+        run: npm run build:marketplace-public

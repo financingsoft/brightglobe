@@ -239,6 +239,7 @@ export async function dispatchQuarantinedApkEvents(config: ApkScanDispatchConfig
         await tx.update(domainOutbox).set({
           dispatchedAt: now, leaseOwner: null, leaseExpiresAt: null, lastErrorCode: null
         }).where(eq(domainOutbox.eventId, event.eventId));
+        await tx.update(appArtifactScanProviderHealth).set({ circuitState: "closed", consecutiveFailures: 0, openedAt: null, openUntil: null, lastSuccessAt: now, lastErrorCode: null, updatedAt: now }).where(eq(appArtifactScanProviderHealth.providerId, "opswat-metadefender"));
       });
       submitted += 1;
     } catch {
@@ -250,6 +251,9 @@ export async function dispatchQuarantinedApkEvents(config: ApkScanDispatchConfig
         await tx.update(domainOutbox).set({
           dispatchedAt: now, leaseOwner: null, leaseExpiresAt: null, lastErrorCode: "provider_submission_ambiguous"
         }).where(eq(domainOutbox.eventId, event.eventId));
+        const failures = providerHealth.consecutiveFailures + 1;
+        const open = failures >= 3;
+        await tx.update(appArtifactScanProviderHealth).set({ circuitState: open ? "open" : "closed", consecutiveFailures: failures, openedAt: open ? now : providerHealth.openedAt, openUntil: open ? new Date(now.getTime() + 5 * 60_000) : null, lastFailureAt: now, lastErrorCode: "provider_submission_ambiguous", updatedAt: now }).where(eq(appArtifactScanProviderHealth.providerId, "opswat-metadefender"));
       });
       manualReview += 1;
     }

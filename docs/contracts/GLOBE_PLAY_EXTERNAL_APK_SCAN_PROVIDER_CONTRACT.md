@@ -381,7 +381,7 @@ The durable dispatcher and poller currently process only `opswat-metadefender`; 
 The scheduled private Worker now uses one capability-aware provider plan and the existing durable scan-run/provider-job/evidence/cost tables for OPSWAT MetaDefender, VirusTotal Private and Ostorlab. The Worker does not enable any provider by configuration alone:
 
 - Every provider requires a configured key, explicit commercial-use approval, explicit private-processing approval, a durable provider-health row with `enabled=true`, a non-open circuit breaker, a per-provider maximum file size and an integer estimated cost.
-- The scan policy requires an explicit non-negative aggregate cost ceiling. Providers without a cost estimate are ineligible when a ceiling is enforced.
+- The scan policy requires an explicit non-negative per-artifact cost ceiling and a positive monthly estimated-spend ceiling. Providers without a cost estimate are ineligible; the dispatcher sums durable provider-job estimates for the current UTC month and reserves the selected plan cost before dispatching subsequent events.
 - The dispatcher calculates the complete provider set before submitting any artifact bytes. If the policy cannot be satisfied within the provider cap, health switches, file-size limits and cost ceiling, it records a suspicious/manual-review scan run and submits no provider job.
 - Each selected provider receives the same immutable, SHA-256-verified APK bytes. Each provider submission has a distinct idempotency key and durable job record; provider evidence is append-only and hash-addressed.
 - Scheduled polling is provider-generic, bounded, lease-protected and retry-limited. It verifies provider identity, declared capability class and artifact SHA-256 before accepting evidence. Provider failures open the provider circuit after repeated failures.
@@ -409,7 +409,7 @@ No second vendor currently satisfies the complete combination of signed commerci
 - Do not implement a home-grown APK Signing Block parser or trust a certificate extracted without verifying the APK's signed-data digests, signature algorithm, signer public-key match and v3 proof-of-rotation lineage.
 - Until a reviewed verifier is integrated and its v1/v2/v3/v3.1/v4 fixture matrix passes, missing signer fingerprint remains a manual-review condition. The aggregate poller cannot set a run to clean without a verified 64-character signer fingerprint.
 - The new release-gate draft requires a manually approved artifact, clean scan run for the exact object version and SHA-256, and matching verified signer fingerprint before a Globe-hosted distribution source can become active. Security regression automatically withdraws an active distribution source. Suspicious scan runs and provider jobs have dedicated manual-review indexes.
-- The release-gate SQL remains in `backend/drizzle-drafts`. It is not applied to shared Neon. Disposable-database rehearsal and separately approved migration execution are still required.
+- The release-gate and provider/artifact grant SQL remains in `backend/drizzle-drafts` (0048-0050). It is not applied to shared Neon. Disposable-database rehearsal and separately approved migration execution are still required.
 
 First-party references:
 - QINGJIAN API overview: https://qingjiansec.com/file-scan-api/

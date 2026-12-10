@@ -58,9 +58,27 @@ export async function submitMarketplaceReview(db: Database, input: {
     const [app] = await tx.select({ id: apps.id, developerId: apps.developerId }).from(apps)
       .where(and(eq(apps.id, input.appId), eq(apps.status, "published"))).limit(1);
     if (!app) throw new MarketplaceReviewError("NOT_FOUND", "The published app was not found.");
-    const [prior] = await tx.select({ id: reviews.id }).from(reviews)
-      .where(and(eq(reviews.appId, input.appId), eq(reviews.canonicalUserId, input.canonicalUserId))).limit(1);
-    if (prior) throw new MarketplaceReviewError("CONFLICT", "A review already exists for this user and app.");
+    const [prior] = await tx.select({
+      id: reviews.id, status: reviews.status, repostAllowedAt: reviews.repostAllowedAt
+    }).from(reviews)
+      .where(and(eq(reviews.appId, input.appId), eq(reviews.canonicalUserId, input.canonicalUserId)))
+      .orderBy(desc(reviews.createdAt)).limit(1);
+    if (prior) {
+      if (prior.status === "hidden" || prior.status === "removed") {
+        throw new MarketplaceReviewError("INVALID_STATE", "A hidden or removed review cannot be bypassed by submitting another review.");
+      }
+      if (prior.repostAllowedAt === null) {
+        throw new MarketplaceReviewError("CONFLICT", "A review already exists for this user and app.");
+      }
+      if (prior.repostAllowedAt.getTime() > now.getTime()) {
+        throw new MarketplaceReviewError("INVALID_STATE", "A replacement review is available after " + prior.repostAllowedAt.toISOString() + ".");
+      }
+      const [openAppeal] = await tx.select({ id: reviewAppeals.id }).from(reviewAppeals)
+        .where(and(eq(reviewAppeals.reviewId, prior.id), eq(reviewAppeals.status, "open"))).limit(1);
+      if (openAppeal) {
+        throw new MarketplaceReviewError("INVALID_STATE", "A review with an open appeal cannot be replaced.");
+      }
+    }
     const reviewId = createUuidV7(now.getTime());
     const revisionId = createUuidV7(now.getTime() + 1);
     const [developerMembership] = await tx.select({ canonicalUserId: developerMemberships.canonicalUserId })

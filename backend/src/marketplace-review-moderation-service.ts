@@ -86,7 +86,7 @@ export async function decideReviewModeration(db: Database, input: { reviewId: st
   const note = typeof input.note === "string" ? input.note.trim() : "";
   if (!isUuidV7(input.reviewId) || !isUuidV7(input.staffPrincipalId) || key.length < 16 || key.length > 128 || !/^[A-Za-z0-9._:-]+$/.test(key) || (input.decision !== "approved" && input.decision !== "rejected") || !REVIEW_REASON_CODES.has(reasonCode) || note.length < 8 || note.length > 10000 || Number.isNaN(now.getTime())) throw new ReviewModerationDecisionError("INVALID_INPUT", "A valid decision, idempotency key, policy reason and meaningful note are required.");
   return db.transaction(async (tx) => {
-    const [review] = await tx.select({ id: reviews.id, appId: reviews.appId, canonicalUserId: reviews.canonicalUserId, publisherAffiliation: reviews.publisherAffiliation, status: reviews.status, publishedRevisionId: reviews.publishedRevisionId, pendingRevisionId: reviews.pendingRevisionId, publishedAt: reviews.publishedAt, aggregateVersion: reviews.aggregateVersion }).from(reviews).where(eq(reviews.id, input.reviewId)).limit(1).for("update");
+    const [review] = await tx.select({ id: reviews.id, appId: reviews.appId, canonicalUserId: reviews.canonicalUserId, publisherAffiliation: reviews.publisherAffiliation, status: reviews.status, publishedRevisionId: reviews.publishedRevisionId, pendingRevisionId: reviews.pendingRevisionId, publishedAt: reviews.publishedAt, aggregateVersion: reviews.aggregateVersion, repostAllowedAt: reviews.repostAllowedAt }).from(reviews).where(eq(reviews.id, input.reviewId)).limit(1).for("update");
     if (!review) throw new ReviewModerationDecisionError("NOT_FOUND", "The review was not found.");
     const [prior] = await tx.select({ id: reviewModerationEvents.id, eventType: reviewModerationEvents.eventType, reasonCode: reviewModerationEvents.reasonCode, note: reviewModerationEvents.note, revisionId: reviewModerationEvents.revisionId }).from(reviewModerationEvents).where(and(eq(reviewModerationEvents.reviewId, review.id), eq(reviewModerationEvents.actorStaffPrincipalId, input.staffPrincipalId), eq(reviewModerationEvents.idempotencyKey, key))).limit(1);
     if (prior) {
@@ -114,7 +114,16 @@ export async function decideReviewModeration(db: Database, input: { reviewId: st
     }
     await tx.update(reviewRevisions).set({ moderationStatus: input.decision, reviewedByStaffPrincipalId: input.staffPrincipalId, decisionCode: reasonCode, reviewedAt: now }).where(and(eq(reviewRevisions.id, revisionId), eq(reviewRevisions.moderationStatus, "pending")));
     const nextStatus = input.decision === "approved" ? "published" : (review.publishedRevisionId ? "published" : "rejected");
-    await tx.update(reviews).set({ status: nextStatus, publishedRevisionId: input.decision === "approved" ? revisionId : review.publishedRevisionId, pendingRevisionId: null, publishedAt: input.decision === "approved" ? (review.publishedAt ?? now) : review.publishedAt, updatedAt: now }).where(eq(reviews.id, review.id));
+    await tx.update(reviews).set({
+      status: nextStatus,
+      publishedRevisionId: input.decision === "approved" ? revisionId : review.publishedRevisionId,
+      pendingRevisionId: null,
+      repostAllowedAt: input.decision === "rejected" && !review.publishedRevisionId
+        ? new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000)
+        : review.repostAllowedAt,
+      publishedAt: input.decision === "approved" ? (review.publishedAt ?? now) : review.publishedAt,
+      updatedAt: now
+    }).where(eq(reviews.id, review.id));
     if (input.decision === "approved") await emitReviewProjectionEvent(tx, {
       reviewId: review.id, appId: review.appId, canonicalUserId: review.canonicalUserId,
       publisherAffiliation: review.publisherAffiliation, aggregateVersion: review.aggregateVersion,
@@ -312,12 +321,20 @@ export async function decideReviewAppeal(db:Database,input:{appealId:string;staf
         });
       }
       await tx.update(reviewRevisions).set({moderationStatus:"approved",reviewedByStaffPrincipalId:input.staffPrincipalId,decisionCode:reasonCode,reviewedAt:now}).where(eq(reviewRevisions.id,appeal.revisionId));
-      await tx.update(reviews).set({status:"published",publishedRevisionId:appeal.revisionId,pendingRevisionId:null,publishedAt:review.publishedAt??now,updatedAt:now}).where(eq(reviews.id,review.id));
+      await tx.update(reviews).set({
+        status:"published", publishedRevisionId:appeal.revisionId, pendingRevisionId:null,
+        repostAllowedAt:null, publishedAt:review.publishedAt??now, updatedAt:now
+      }).where(eq(reviews.id,review.id));
       await emitReviewProjectionEvent(tx, {
         reviewId: review.id, appId: review.appId, canonicalUserId: review.canonicalUserId,
         publisherAffiliation: review.publisherAffiliation, aggregateVersion: review.aggregateVersion,
         publishedRevisionId: appeal.revisionId, operation: "upsert", now
       });
+    } else if (input.outcome === "upheld" && !review.publishedRevisionId) {
+      await tx.update(reviews).set({
+        repostAllowedAt: new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000),
+        updatedAt: now
+      }).where(eq(reviews.id, review.id));
     }
     await tx.update(reviewAppeals).set({status:input.outcome,decisionCode:reasonCode,decisionNote:note,decidedByStaffPrincipalId:input.staffPrincipalId,decidedAt:now,updatedAt:now}).where(eq(reviewAppeals.id,appeal.id));
     const eventId=createUuidV7(now.getTime());

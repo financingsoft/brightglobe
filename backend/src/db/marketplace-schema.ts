@@ -448,7 +448,7 @@ export const appArtifactScanRuns = marketplace.table("app_artifact_scan_runs", {
   findings: jsonb("findings").notNull().default(sql.raw("'[]'::jsonb")),
   scanDurationMs: integer("scan_duration_ms").notNull(),
   startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
-  completedAt: timestamp("completed_at", { withTimezone: true }).notNull(),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
 }, (t) => [
   uniqueIndex("app_artifact_scan_runs_idempotency_uidx").on(t.uploadSessionId, t.objectEtag, t.scannerEngine, t.scannerVersion, t.signatureDatabaseVersion),

@@ -162,7 +162,7 @@ test("rejects canonical identity, email, moderation and private evidence in revi
 
 test("publisher response projection is public-content-only and rejects private moderation fields", () => {
   const parsed = projectionOutboxEventSchema.safeParse({
-    eventId: "018f47b2-5c20-7a00-0000-000000000025",
+    eventId: "018f47b2-5c20-7a00-8000-000000000025",
     schemaVersion: 1,
     aggregateVersion: 4,
     occurredAt: "2026-11-11T12:00:00.000Z",
@@ -174,7 +174,7 @@ test("publisher response projection is public-content-only and rejects private m
   });
   assert.equal(parsed.success, true);
   const leaked = projectionOutboxEventSchema.safeParse({
-    eventId: "018f47b2-5c20-7a00-0000-000000000026",
+    eventId: "018f47b2-5c20-7a00-8000-000000000026",
     schemaVersion: 1,
     aggregateVersion: 4,
     occurredAt: "2026-11-11T12:00:00.000Z",

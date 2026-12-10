@@ -18,6 +18,10 @@ test("provider selection excludes disabled, unapproved, non-private and oversize
     { ...privateProvider, id: "disabled", enabled: false }
   ], SCAN_POLICIES.standard, 100), [privateProvider]);
   assert.deepEqual(selectScanProviders([privateProvider], SCAN_POLICIES.standard, 100_001), []);
+  assert.deepEqual(
+    selectScanProviders([privateProvider, { ...privateProvider, id: "second-multi-engine" }], SCAN_POLICIES.standard, 100).map((item) => item.id),
+    ["opswat-metadefender", "second-multi-engine"]
+  );
 });
 
 

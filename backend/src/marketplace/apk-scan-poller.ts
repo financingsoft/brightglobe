@@ -4,6 +4,8 @@ import { appArtifactScanProviderEvidence, appArtifactScanProviderHealth, appArti
 import { createUuidV7 } from "../identity/ids.js";
 import { createOpswatMetaDefenderAdapter } from "./apk-scan-providers.js";
 
+const POLL_LEASE_MS = 90_000;
+
 function pollRetryAt(now: Date, attempt: number): Date {
   const base = Math.min(30 * 60_000, 60_000 * 2 ** Math.min(Math.max(attempt, 0), 5));
   return new Date(now.getTime() + base + Math.floor(Math.random() * Math.max(1, Math.floor(base * 0.2))));
@@ -23,20 +25,32 @@ export async function pollPendingOpswatJobs(input: {
     apiKey: input.apiKey, maxFileBytes: input.maxFileBytes,
     commercialUseApproved: true, privateProcessingApproved: true
   });
-  const jobs = await input.database.select({
-    id: appArtifactScanProviderJobs.id, providerJobId: appArtifactScanProviderJobs.providerJobId,
-    attempts: appArtifactScanProviderJobs.attemptCount, runId: appArtifactScanRuns.id,
-    startedAt: appArtifactScanRuns.startedAt, sha256: appArtifactScanRuns.sha256,
-    expectedPackageIdentifier: appVersions.packageIdentifier
-  }).from(appArtifactScanProviderJobs)
-    .innerJoin(appArtifactScanRuns, eq(appArtifactScanProviderJobs.scanRunId, appArtifactScanRuns.id))
-    .innerJoin(appVersions, eq(appArtifactScanRuns.appVersionId, appVersions.id))
-    .where(and(
-      eq(appArtifactScanProviderJobs.providerId, "opswat-metadefender"),
-      eq(appArtifactScanProviderJobs.status, "pending"),
-      isNotNull(appArtifactScanProviderJobs.providerJobId),
-      lte(appArtifactScanProviderJobs.nextPollAt, now)
-    )).orderBy(asc(appArtifactScanProviderJobs.nextPollAt)).limit(input.batchSize ?? 5);
+  // Claim due polls atomically. Moving nextPollAt to a short lease prevents
+  // overlapping cron invocations from spending duplicate provider requests;
+  // a crashed Worker becomes eligible again after the lease expires.
+  const jobs = await input.database.transaction(async (tx) => {
+    const due = await tx.select({
+      id: appArtifactScanProviderJobs.id, providerJobId: appArtifactScanProviderJobs.providerJobId,
+      attempts: appArtifactScanProviderJobs.attemptCount, runId: appArtifactScanRuns.id,
+      startedAt: appArtifactScanRuns.startedAt, sha256: appArtifactScanRuns.sha256,
+      expectedPackageIdentifier: appVersions.packageIdentifier
+    }).from(appArtifactScanProviderJobs)
+      .innerJoin(appArtifactScanRuns, eq(appArtifactScanProviderJobs.scanRunId, appArtifactScanRuns.id))
+      .innerJoin(appVersions, eq(appArtifactScanRuns.appVersionId, appVersions.id))
+      .where(and(
+        eq(appArtifactScanProviderJobs.providerId, "opswat-metadefender"),
+        eq(appArtifactScanProviderJobs.status, "pending"),
+        isNotNull(appArtifactScanProviderJobs.providerJobId),
+        lte(appArtifactScanProviderJobs.nextPollAt, now)
+      )).orderBy(asc(appArtifactScanProviderJobs.nextPollAt)).limit(input.batchSize ?? 5)
+      .for("update", { skipLocked: true });
+    for (const job of due) {
+      await tx.update(appArtifactScanProviderJobs).set({
+        nextPollAt: new Date(now.getTime() + POLL_LEASE_MS), updatedAt: now
+      }).where(eq(appArtifactScanProviderJobs.id, job.id));
+    }
+    return due;
+  });
   let polled = 0;
   for (const job of jobs) {
     const attemptCount = job.attempts + 1;

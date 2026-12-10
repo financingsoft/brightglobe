@@ -23,7 +23,7 @@ CREATE TABLE marketplace.app_artifact_scan_provider_jobs (
   CONSTRAINT app_artifact_scan_provider_jobs_status_check
     CHECK (status IN ('queued','submitting','pending','completed','manual_review','failed','expired')),
   CONSTRAINT app_artifact_scan_provider_jobs_verdict_check
-    CHECK (verdict IN ('pending','clean','malicious','suspicious','unsupported','error')),
+    CHECK (verdict IN ('pending','clean','malicious','suspicious','unsupported','error','informational')),
   CONSTRAINT app_artifact_scan_provider_jobs_attempts_check CHECK (attempt_count BETWEEN 0 AND 12),
   CONSTRAINT app_artifact_scan_provider_jobs_provider_check
     CHECK (provider_id ~ '^[a-z0-9][a-z0-9-]{1,63}$')

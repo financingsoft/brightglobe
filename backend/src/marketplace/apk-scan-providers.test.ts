@@ -64,63 +64,115 @@ test("Ostorlab adapter creates Android scans and remains contextual-only", async
   assert.equal(evaluateScanCoverage(SCAN_POLICIES.standard, [result]).verdict, "manual_review");
   assert.equal(calls.length, 3);
 });
-test("enhanced provider registry composes OPSWAT, VirusTotal Private and Ostorlab", () => {
-  const registry = new ScanProviderRegistry();
-  registry.register(createOpswatMetaDefenderAdapter({ apiKey: "opswat", maxFileBytes: 1024, estimatedCostMicrounits: 100, commercialUseApproved: true, privateProcessingApproved: true }));
-  registry.register(createVirusTotalPrivateScanningAdapter({ apiKey: "vt", maxFileBytes: 1024, estimatedCostMicrounits: 50, commercialUseApproved: true, privateProcessingApproved: true }));
-  registry.register(createOstorlabMobileScanAdapter({ apiKey: "ostorlab", maxFileBytes: 1024, scanProfile: "Fast Scan", estimatedCostMicrounits: 200, commercialUseApproved: true, privateProcessingApproved: true }));
-  assert.deepEqual(selectRegisteredScanProviders(registry, SCAN_POLICIES.enhanced, 100).map((provider) => provider.capabilities.id), [
-    "opswat-metadefender", "ostorlab-mobile"
+const HASH = "a".repeat(64);
+const COMPLETED = "2026-12-10T00:00:00.000Z";
+function evidence(provider: string, capability: NormalizedScanEvidence["capability"], verdict: NormalizedScanEvidence["verdict"] = capability === "multi_engine_malware" ? "clean" : "informational", coverageClass: NormalizedScanEvidence["coverageClass"] = capability === "multi_engine_malware" ? "multi_engine_malware" : "contextual_analysis"): NormalizedScanEvidence {
+  return { provider, providerJobId: provider + "-job-12345678", capability, verdict, coverageClass, fileSha256: HASH, completedAt: COMPLETED, findings: [] };
+}
+const malware2: ProviderCapabilities = { ...privateProvider, id: "second-multi-engine" };
+const malware3: ProviderCapabilities = { ...privateProvider, id: "third-multi-engine" };
+const vtProvider: ProviderCapabilities = {
+  id: "virustotal-private", capabilities: ["private_reputation"], maxFileBytes: 100_000,
+  estimatedCostMicrounits: 50, commercialUseApproved: true, privateProcessingApproved: true, enabled: true
+};
+const mobileProvider: ProviderCapabilities = {
+  id: "ostorlab-mobile", capabilities: ["mobile_static_analysis"], maxFileBytes: 100_000,
+  estimatedCostMicrounits: 200, commercialUseApproved: true, privateProcessingApproved: true, enabled: true
+};
+
+test("policy selector requires the full malware quorum and all supplementary capabilities", () => {
+  const providers = [privateProvider, malware2, malware3, vtProvider, mobileProvider];
+  assert.deepEqual(selectScanProviders(providers, SCAN_POLICIES.standard, 100).map((item) => item.id), [
+    "opswat-metadefender", "second-multi-engine"
   ]);
-  assert.deepEqual(selectRegisteredScanProviders(registry, SCAN_POLICIES.maximum, 100).map((provider) => provider.capabilities.id), [
-    "opswat-metadefender", "virustotal-private", "ostorlab-mobile"
+  assert.deepEqual(selectScanProviders(providers, SCAN_POLICIES.enhanced, 100).map((item) => item.id), [
+    "opswat-metadefender", "second-multi-engine", "ostorlab-mobile"
   ]);
-  assert.equal(selectRegisteredScanProviders(registry, SCAN_POLICIES.standard, 100).length, 1);
-  assert.equal(selectRegisteredScanProviders(registry, SCAN_POLICIES.maximum, 100, 350).length, 3);
-  assert.equal(selectRegisteredScanProviders(registry, SCAN_POLICIES.maximum, 100, 300).length, 2);
+  // Maximum requires 3 malware providers plus VT and Ostorlab, exceeding the
+  // initial three-provider cap. It must be explicitly unavailable, not partial.
+  assert.deepEqual(selectScanProviders(providers, SCAN_POLICIES.maximum, 100), []);
+  assert.deepEqual(selectScanProviders([privateProvider], SCAN_POLICIES.standard, 100), []);
 });
 
-test("provider selection excludes disabled, unapproved, non-private and oversized providers", () => {
+test("provider selection enforces approval, privacy, file size, unique identity and aggregate cost", () => {
   assert.deepEqual(selectScanProviders([
     privateProvider,
-    { ...privateProvider, id: "public-tier", privateProcessingApproved: false },
-    { ...privateProvider, id: "not-approved", commercialUseApproved: false },
-    { ...privateProvider, id: "disabled", enabled: false }
-  ], SCAN_POLICIES.standard, 100), [privateProvider]);
-  assert.deepEqual(selectScanProviders([privateProvider], SCAN_POLICIES.standard, 100_001), []);
-  assert.deepEqual(
-    selectScanProviders([privateProvider, { ...privateProvider, id: "second-multi-engine" }], SCAN_POLICIES.standard, 100).map((item) => item.id),
-    ["opswat-metadefender", "second-multi-engine"]
-  );
-  const priced = { ...privateProvider, estimatedCostMicrounits: 700 };
-  assert.equal(selectScanProviders([priced, { ...priced, id: "second", estimatedCostMicrounits: 500 }], SCAN_POLICIES.standard, 100, 1_000).length, 1);
-  assert.equal(selectScanProviders([privateProvider], SCAN_POLICIES.standard, 100, 1_000).length, 0);
+    { ...malware2, privateProcessingApproved: false },
+    { ...malware3, commercialUseApproved: false },
+    { ...malware3, id: "disabled", enabled: false },
+    { ...malware3, id: "too-small", maxFileBytes: 50 }
+  ], SCAN_POLICIES.standard, 100).map((item) => item.id), ["opswat-metadefender"]);
+  assert.deepEqual(selectScanProviders([privateProvider, privateProvider], SCAN_POLICIES.standard, 100), []);
+  assert.deepEqual(selectScanProviders([
+    { ...privateProvider, estimatedCostMicrounits: 700 },
+    { ...malware2, estimatedCostMicrounits: 500 }
+  ], SCAN_POLICIES.standard, 100, 1_000), []);
+  assert.deepEqual(selectScanProviders([
+    { ...privateProvider, estimatedCostMicrounits: 700 },
+    { ...malware2, estimatedCostMicrounits: 300 }
+  ], SCAN_POLICIES.standard, 100, 1_000).map((item) => item.id), ["opswat-metadefender", "second-multi-engine"]);
 });
 
-
-test("enhanced policy composes independent providers instead of requiring one vendor to do everything", () => {
-  const mobile: ProviderCapabilities = {
-    id: "ostorlab", capabilities: ["mobile_static_analysis"], maxFileBytes: 50_000,
-    commercialUseApproved: true, privateProcessingApproved: true, enabled: true
-  };
-  assert.deepEqual(
-    selectScanProviders([privateProvider, mobile], SCAN_POLICIES.enhanced, 100).map((item) => item.id),
-    ["opswat-metadefender", "ostorlab"]
-  );
+test("Standard evidence matrix requires two distinct completed hash-bound malware providers", () => {
+  const one = evidence("opswat-metadefender", "multi_engine_malware");
+  const two = evidence("second-multi-engine", "multi_engine_malware");
+  assert.equal(evaluateScanCoverage(SCAN_POLICIES.standard, [one]).verdict, "manual_review");
+  assert.equal(evaluateScanCoverage(SCAN_POLICIES.standard, [one, { ...one, providerJobId: "duplicate-job" }]).verdict, "clean");
+  assert.equal(evaluateScanCoverage(SCAN_POLICIES.standard, [one, two], HASH).verdict, "clean");
+  assert.equal(evaluateScanCoverage(SCAN_POLICIES.standard, [one, { ...two, fileSha256: "b".repeat(64) }], HASH).verdict, "manual_review");
 });
 
-test("scan policy fails closed on partial coverage and conflicting evidence", () => {
-  const clean: NormalizedScanEvidence = {
-    provider: "opswat-metadefender", providerJobId: "job-12345678", verdict: "clean", coverageClass: "multi_engine_malware", findings: []
-  };
-  assert.equal(evaluateScanCoverage(SCAN_POLICIES.standard, [clean]).verdict, "manual_review");
-  assert.equal(evaluateScanCoverage(SCAN_POLICIES.standard, [clean, { ...clean, provider: "virustotal-private", verdict: "informational", coverageClass: "contextual_analysis" }]).verdict, "manual_review");
-  assert.equal(evaluateScanCoverage(SCAN_POLICIES.standard, [clean, { ...clean, provider: "ostorlab-mobile", verdict: "malicious", coverageClass: "contextual_analysis" }]).verdict, "rejected");
-  assert.equal(evaluateScanCoverage(SCAN_POLICIES.standard, [clean, { ...clean, provider: "second-qualified-engine" }]).verdict, "clean");
-  assert.equal(evaluateScanCoverage(SCAN_POLICIES.enhanced, [clean]).verdict, "manual_review");
-  assert.equal(evaluateScanCoverage(SCAN_POLICIES.standard, [{ ...clean, verdict: "suspicious" }]).verdict, "manual_review");
-  assert.equal(evaluateScanCoverage(SCAN_POLICIES.standard, [{ ...clean, verdict: "malicious" }]).verdict, "rejected");
-  assert.equal(evaluateScanCoverage(SCAN_POLICIES.standard, [{ ...clean, verdict: "error" }]).verdict, "manual_review");
+test("Enhanced requires Standard malware quorum plus completed mobile static analysis", () => {
+  const standard = [
+    evidence("opswat-metadefender", "multi_engine_malware"),
+    evidence("second-multi-engine", "multi_engine_malware")
+  ];
+  assert.equal(evaluateScanCoverage(SCAN_POLICIES.enhanced, standard, HASH).verdict, "manual_review");
+  assert.equal(evaluateScanCoverage(SCAN_POLICIES.enhanced, [...standard, evidence("ostorlab-mobile", "mobile_static_analysis")], HASH).verdict, "clean");
+  assert.equal(evaluateScanCoverage(SCAN_POLICIES.enhanced, [
+    ...standard, evidence("virustotal-private", "private_reputation")
+  ], HASH).verdict, "manual_review");
+});
+
+test("Maximum evaluator requires three independent malware providers plus VT and Ostorlab evidence", () => {
+  const malware = [
+    evidence("opswat-metadefender", "multi_engine_malware"),
+    evidence("second-multi-engine", "multi_engine_malware"),
+    evidence("third-multi-engine", "multi_engine_malware")
+  ];
+  assert.equal(evaluateScanCoverage(SCAN_POLICIES.maximum, [
+    ...malware, evidence("virustotal-private", "private_reputation")
+  ], HASH).verdict, "manual_review");
+  assert.equal(evaluateScanCoverage(SCAN_POLICIES.maximum, [
+    ...malware, evidence("virustotal-private", "private_reputation"),
+    evidence("ostorlab-mobile", "mobile_static_analysis")
+  ], HASH).verdict, "clean");
+  assert.equal(evaluateScanCoverage(SCAN_POLICIES.maximum, [
+    ...malware.slice(0, 2), evidence("virustotal-private", "private_reputation"),
+    evidence("ostorlab-mobile", "mobile_static_analysis")
+  ], HASH).verdict, "manual_review");
+});
+
+test("contextual analysis can never masquerade as multi-engine malware coverage", () => {
+  const one = evidence("opswat-metadefender", "multi_engine_malware");
+  const vtMasquerade = evidence("virustotal-private", "private_reputation", "informational", "multi_engine_malware");
+  const ostorlabMasquerade = evidence("ostorlab-mobile", "mobile_static_analysis", "informational", "multi_engine_malware");
+  assert.equal(evaluateScanCoverage(SCAN_POLICIES.standard, [one, vtMasquerade]).verdict, "manual_review");
+  assert.equal(evaluateScanCoverage(SCAN_POLICIES.standard, [one, ostorlabMasquerade]).verdict, "manual_review");
+  assert.equal(evaluateScanCoverage(SCAN_POLICIES.standard, [
+    one, evidence("ostorlab-mobile", "multi_engine_malware", "clean", "contextual_analysis")
+  ]).verdict, "manual_review");
+});
+
+test("malicious, suspicious, pending, unsupported, failed and malformed evidence fail closed", () => {
+  const one = evidence("opswat-metadefender", "multi_engine_malware");
+  const two = evidence("second-multi-engine", "multi_engine_malware");
+  assert.equal(evaluateScanCoverage(SCAN_POLICIES.standard, [one, { ...two, verdict: "malicious" }]).verdict, "rejected");
+  for (const verdict of ["suspicious", "pending", "unsupported", "error"] as const) {
+    assert.equal(evaluateScanCoverage(SCAN_POLICIES.standard, [one, { ...two, verdict }]).verdict, "manual_review");
+  }
+  assert.equal(evaluateScanCoverage(SCAN_POLICIES.standard, [one, { ...two, completedAt: undefined }]).verdict, "manual_review");
+  assert.equal(evaluateScanCoverage(SCAN_POLICIES.standard, [one, { ...two, fileSha256: undefined }]).verdict, "manual_review");
 });
 
 test("OPSWAT adapter requires commercial/private approval and normalizes async reports", async () => {

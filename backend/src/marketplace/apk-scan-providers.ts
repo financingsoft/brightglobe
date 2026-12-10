@@ -21,6 +21,7 @@ export interface NormalizedScanEvidence {
   readonly providerJobId: string;
   readonly verdict: ScanVerdict;
   readonly coverageClass: "multi_engine_malware" | "contextual_analysis";
+  readonly capability: ScanCapability;
   readonly detectionCount?: number;
   readonly engineCount?: number;
   readonly completedAt?: string;
@@ -42,7 +43,7 @@ export interface ApkManifestMetadata {
 export interface ScanProvider {
   readonly capabilities: ProviderCapabilities;
   submit(input: { bytes: ArrayBuffer | Blob; fileName: string; sha256: string }): Promise<{ jobId: string }>;
-  getStatus(jobId: string): Promise<NormalizedScanEvidence>;
+  getStatus(jobId: string, expectedSha256?: string): Promise<NormalizedScanEvidence>;
   getApkManifest?(sha256: string): Promise<ApkManifestMetadata | null>;
 }
 
@@ -103,8 +104,8 @@ export function createVirusTotalPrivateScanningAdapter(input: {
       if (completed && (typeof sha256 !== "string" || !/^[a-f0-9]{64}$/i.test(sha256))) throw new Error("VirusTotal private analysis omitted its verified SHA-256.");
       return {
         provider: "virustotal-private", providerJobId: jobId,
-        verdict: completed ? "informational" : "pending", coverageClass: "contextual_analysis",
-        ...(typeof sha256 === "string" ? { reportReference: sha256 } : {}),
+        verdict: completed ? "informational" : "pending", coverageClass: "contextual_analysis", capability: "private_reputation",
+        ...(typeof sha256 === "string" ? { fileSha256: sha256.toLowerCase(), reportReference: sha256 } : {}),
         ...(completed ? { completedAt: new Date().toISOString() } : {}),
         findings: completed ? ["Private Scanning provides contextual and sandbox analysis only; it does not provide partner antivirus verdicts."] : []
       };
@@ -152,7 +153,7 @@ export function createOstorlabMobileScanAdapter(input: {
       if ((typeof scanId !== "string" && typeof scanId !== "number") || String(scanId).length > 80) throw new Error("Ostorlab scan ID is invalid.");
       return { jobId: String(scanId) };
     },
-    async getStatus(jobId) {
+    async getStatus(jobId, expectedSha256) {
       if (!/^\d{1,18}$/.test(jobId)) throw new Error("Invalid Ostorlab scan ID.");
       const query = "query { scans { scans { id title progress } } }";
       const response = await fetcher(endpoint, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ query }), redirect: "error", signal: AbortSignal.timeout(12_000) });
@@ -163,7 +164,7 @@ export function createOstorlabMobileScanAdapter(input: {
       if (!scan) throw new Error("Ostorlab scan was not found in the authenticated organization.");
       const progress = Number(scan.progress);
       if (!Number.isFinite(progress) || progress < 0 || progress > 100) throw new Error("Ostorlab returned invalid scan progress.");
-      if (progress < 100) return { provider: "ostorlab-mobile", providerJobId: jobId, verdict: "pending", coverageClass: "contextual_analysis", findings: [] };
+      if (progress < 100) return { provider: "ostorlab-mobile", providerJobId: jobId, verdict: "pending", coverageClass: "contextual_analysis", capability: "mobile_static_analysis", ...(expectedSha256 ? { fileSha256: expectedSha256 } : {}), findings: [] };
       const ticketsQuery = "query tickets($scanId: Int) { tickets(scanId: $scanId) { tickets { id withinSlo status priority } } }";
       const ticketsResponse = await fetcher(endpoint, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ query: ticketsQuery, variables: { scanId: Number(jobId) } }), redirect: "error", signal: AbortSignal.timeout(12_000) });
       if (!ticketsResponse.ok) throw new Error("Ostorlab ticket lookup failed with HTTP " + ticketsResponse.status + ".");
@@ -173,7 +174,7 @@ export function createOstorlabMobileScanAdapter(input: {
       const findingCount = tickets.length;
       const ticketFindings = tickets.slice(0, 100).map((ticket) => "ticket=" + String(ticket.id ?? "unknown") + ";priority=" + String(ticket.priority ?? "unknown") + ";status=" + String(ticket.status ?? "unknown"));
       if (findingCount > 100) ticketFindings.push("ticket_evidence_truncated=" + String(findingCount - 100));
-      return { provider: "ostorlab-mobile", providerJobId: jobId, verdict: findingCount > 0 ? "suspicious" : "informational", coverageClass: "contextual_analysis", completedAt: new Date().toISOString(), findings: ["Mobile static analysis completed; " + findingCount + " finding tickets returned. Any ticket requires security review; this provider does not replace multi-engine malware scanning.", ...ticketFindings] };
+      return { provider: "ostorlab-mobile", providerJobId: jobId, verdict: findingCount > 0 ? "suspicious" : "informational", coverageClass: "contextual_analysis", capability: "mobile_static_analysis", ...(expectedSha256 ? { fileSha256: expectedSha256 } : {}), completedAt: new Date().toISOString(), findings: ["Mobile static analysis completed; " + findingCount + " finding tickets returned. Any ticket requires security review; this provider does not replace multi-engine malware scanning.", ...ticketFindings] };
     }
   };
 }
@@ -207,13 +208,73 @@ export interface ScanPolicy {
   readonly name: ScanPolicyName;
   readonly requiredCapabilities: readonly ScanCapability[];
   readonly minimumIndependentProviders: number;
+  readonly maxProviders: number;
 }
 
 export const SCAN_POLICIES: Readonly<Record<ScanPolicyName, ScanPolicy>> = Object.freeze({
-  standard: { name: "standard", requiredCapabilities: ["multi_engine_malware"], minimumIndependentProviders: 2 },
-  enhanced: { name: "enhanced", requiredCapabilities: ["multi_engine_malware", "mobile_static_analysis"], minimumIndependentProviders: 2 },
-  maximum: { name: "maximum", requiredCapabilities: ["multi_engine_malware", "private_reputation", "mobile_static_analysis"], minimumIndependentProviders: 3 }
+  standard: { name: "standard", requiredCapabilities: ["multi_engine_malware"], minimumIndependentProviders: 2, maxProviders: 3 },
+  enhanced: { name: "enhanced", requiredCapabilities: ["multi_engine_malware", "mobile_static_analysis"], minimumIndependentProviders: 2, maxProviders: 3 },
+  // The initial three-provider cap makes Maximum unavailable with today's
+  // one-malware + private-reputation + mobile-analysis adapter portfolio.
+  maximum: { name: "maximum", requiredCapabilities: ["multi_engine_malware", "private_reputation", "mobile_static_analysis"], minimumIndependentProviders: 3, maxProviders: 3 }
 });
+
+export interface ScanProviderPlan {
+  readonly satisfied: boolean;
+  readonly selected: readonly ProviderCapabilities[];
+  readonly estimatedCostMicrounits: number | null;
+  readonly reason: "policy_satisfied" | "insufficient_independent_malware_providers" | "missing_required_capability" | "provider_limit_exceeded" | "cost_ceiling_exceeded" | "no_eligible_provider";
+}
+
+export function planScanProviders(
+  providers: readonly ProviderCapabilities[],
+  policy: ScanPolicy,
+  fileSizeBytes: number,
+  costCeilingMicrounits?: number
+): ScanProviderPlan {
+  const fail = (reason: ScanProviderPlan["reason"]): ScanProviderPlan =>
+    ({ satisfied: false, selected: [], estimatedCostMicrounits: null, reason });
+  if (!Number.isSafeInteger(fileSizeBytes) || fileSizeBytes <= 0) return fail("no_eligible_provider");
+  if (costCeilingMicrounits !== undefined &&
+      (!Number.isSafeInteger(costCeilingMicrounits) || costCeilingMicrounits < 0)) return fail("cost_ceiling_exceeded");
+  const ids = new Set<string>();
+  const eligible = providers.filter((provider) => {
+    if (ids.has(provider.id)) return false;
+    ids.add(provider.id);
+    return provider.enabled && provider.commercialUseApproved && provider.privateProcessingApproved &&
+      Number.isSafeInteger(provider.maxFileBytes) && provider.maxFileBytes >= fileSizeBytes &&
+      (costCeilingMicrounits === undefined ||
+        (Number.isSafeInteger(provider.estimatedCostMicrounits) && (provider.estimatedCostMicrounits ?? -1) >= 0));
+  });
+  const selected: ProviderCapabilities[] = [];
+  const selectedIds = new Set<string>();
+  let estimatedCost = 0;
+  const add = (provider: ProviderCapabilities): boolean => {
+    if (selectedIds.has(provider.id) || selected.length >= policy.maxProviders) return false;
+    const cost = provider.estimatedCostMicrounits ?? 0;
+    if (costCeilingMicrounits !== undefined && estimatedCost + cost > costCeilingMicrounits) return false;
+    selected.push(provider);
+    selectedIds.add(provider.id);
+    estimatedCost += cost;
+    return true;
+  };
+  const malware = eligible.filter((provider) => provider.capabilities.includes("multi_engine_malware"));
+  for (const provider of malware) {
+    if (selected.filter((item) => item.capabilities.includes("multi_engine_malware")).length >= policy.minimumIndependentProviders) break;
+    add(provider);
+  }
+  const malwareCount = selected.filter((item) => item.capabilities.includes("multi_engine_malware")).length;
+  if (malwareCount < policy.minimumIndependentProviders) {
+    return fail(costCeilingMicrounits === undefined ? "insufficient_independent_malware_providers" : "cost_ceiling_exceeded");
+  }
+  for (const capability of policy.requiredCapabilities.filter((item) => item !== "multi_engine_malware")) {
+    if (selected.some((provider) => provider.capabilities.includes(capability))) continue;
+    const provider = eligible.find((item) => item.capabilities.includes(capability) && !selectedIds.has(item.id));
+    if (!provider) return fail("missing_required_capability");
+    if (!add(provider)) return fail(selected.length >= policy.maxProviders ? "provider_limit_exceeded" : "cost_ceiling_exceeded");
+  }
+  return { satisfied: true, selected, estimatedCostMicrounits: estimatedCost, reason: "policy_satisfied" };
+}
 
 export function selectScanProviders(
   providers: readonly ProviderCapabilities[],
@@ -221,52 +282,66 @@ export function selectScanProviders(
   fileSizeBytes: number,
   costCeilingMicrounits?: number
 ): ProviderCapabilities[] {
-  if (!Number.isSafeInteger(fileSizeBytes) || fileSizeBytes <= 0) return [];
-  if (costCeilingMicrounits !== undefined &&
-      (!Number.isSafeInteger(costCeilingMicrounits) || costCeilingMicrounits < 0)) return [];
-  const eligible = providers.filter((provider) =>
-    provider.enabled && provider.commercialUseApproved && provider.privateProcessingApproved &&
-    fileSizeBytes <= provider.maxFileBytes &&
-    (costCeilingMicrounits === undefined ||
-      (Number.isSafeInteger(provider.estimatedCostMicrounits) && (provider.estimatedCostMicrounits ?? -1) >= 0))
-  );
-  const selected: ProviderCapabilities[] = [];
-  const covered = new Set<ScanCapability>();
-  let estimatedCost = 0;
-  for (const provider of eligible) {
-    if (selected.length >= 3) break;
-    const contributes = provider.capabilities.some((capability) =>
-      policy.requiredCapabilities.includes(capability)
-    );
-    const addsCoverage = provider.capabilities.some((capability) =>
-      policy.requiredCapabilities.includes(capability) && !covered.has(capability)
-    );
-    if (!contributes || (!addsCoverage && selected.length >= policy.minimumIndependentProviders)) continue;
-    const nextCost = estimatedCost + (provider.estimatedCostMicrounits ?? 0);
-    if (costCeilingMicrounits !== undefined && nextCost > costCeilingMicrounits) continue;
-    estimatedCost = nextCost;
-    selected.push(provider);
-    for (const capability of provider.capabilities) covered.add(capability);
-    if (policy.requiredCapabilities.every((capability) => covered.has(capability)) &&
-        selected.length >= policy.minimumIndependentProviders) break;
-  }
-  return selected;
+  const plan = planScanProviders(providers, policy, fileSizeBytes, costCeilingMicrounits);
+  return plan.satisfied ? [...plan.selected] : [];
+}
+
+export interface ScanCoverageEvaluation {
+  readonly verdict: "clean" | "manual_review" | "rejected";
+  readonly successfulProviders: number;
+  readonly reason: string;
+  readonly missingCapabilities: readonly ScanCapability[];
 }
 
 export function evaluateScanCoverage(
   policy: ScanPolicy,
-  evidence: readonly NormalizedScanEvidence[]
-): { verdict: "clean" | "manual_review" | "rejected"; successfulProviders: number; reason: string } {
-  const malicious = evidence.some((item) => item.verdict === "malicious");
-  if (malicious) return { verdict: "rejected", successfulProviders: evidence.filter((item) => item.verdict !== "pending" && item.verdict !== "error" && item.verdict !== "unsupported").length, reason: "malicious_detection" };
-  const cleanProviders = new Set(evidence.filter((item) => item.verdict === "clean" && item.coverageClass === "multi_engine_malware").map((item) => item.provider));
-  if (cleanProviders.size < policy.minimumIndependentProviders) {
-    return { verdict: "manual_review", successfulProviders: cleanProviders.size, reason: "insufficient_independent_coverage" };
+  evidence: readonly NormalizedScanEvidence[],
+  expectedSha256?: string
+): ScanCoverageEvaluation {
+  const malwareProviders = new Set<string>();
+  const satisfiedCapabilities = new Set<ScanCapability>();
+  const seen = new Map<string, string>();
+  const malformed = evidence.some((item) =>
+    !item.provider || !item.providerJobId || !/^[a-f0-9]{64}$/.test(item.fileSha256 ?? "") ||
+    (expectedSha256 !== undefined && item.fileSha256 !== expectedSha256) ||
+    !item.completedAt || Number.isNaN(Date.parse(item.completedAt))
+  );
+  if (evidence.some((item) => item.verdict === "malicious")) {
+    return { verdict: "rejected", successfulProviders: 0, reason: "malicious_detection", missingCapabilities: [] };
   }
-  if (evidence.some((item) => item.verdict === "suspicious" || item.verdict === "error" || item.verdict === "unsupported" || item.verdict === "pending")) {
-    return { verdict: "manual_review", successfulProviders: cleanProviders.size, reason: "incomplete_or_conflicting_evidence" };
+  for (const item of evidence) {
+    const key = item.provider + ":" + item.capability;
+    const fingerprint = [item.providerJobId, item.verdict, item.fileSha256, item.coverageClass].join(":");
+    const previous = seen.get(key);
+    if (previous && previous !== fingerprint) {
+      return { verdict: "manual_review", successfulProviders: malwareProviders.size, reason: "conflicting_provider_evidence", missingCapabilities: policy.requiredCapabilities };
+    }
+    seen.set(key, fingerprint);
+    const correctClass = item.capability === "multi_engine_malware"
+      ? item.coverageClass === "multi_engine_malware"
+      : item.coverageClass === "contextual_analysis";
+    if (!correctClass || item.verdict === "pending" || item.verdict === "error" ||
+        item.verdict === "unsupported" || item.verdict === "suspicious") continue;
+    if (item.capability === "multi_engine_malware" && item.verdict === "clean") {
+      malwareProviders.add(item.provider);
+      satisfiedCapabilities.add("multi_engine_malware");
+    } else if (item.capability !== "multi_engine_malware" &&
+        (item.verdict === "informational" || item.verdict === "clean")) {
+      satisfiedCapabilities.add(item.capability);
+    }
   }
-  return { verdict: "clean", successfulProviders: cleanProviders.size, reason: "policy_coverage_satisfied" };
+  const missing: ScanCapability[] = [];
+  if (malwareProviders.size < policy.minimumIndependentProviders) missing.push("multi_engine_malware");
+  for (const capability of policy.requiredCapabilities) {
+    if (capability !== "multi_engine_malware" && !satisfiedCapabilities.has(capability)) missing.push(capability);
+  }
+  if (malformed || evidence.some((item) => item.verdict === "pending" || item.verdict === "error" || item.verdict === "unsupported" || item.verdict === "suspicious")) {
+    return { verdict: "manual_review", successfulProviders: malwareProviders.size, reason: malformed ? "evidence_hash_or_completion_invalid" : "incomplete_or_conflicting_evidence", missingCapabilities: missing };
+  }
+  if (missing.length > 0) {
+    return { verdict: "manual_review", successfulProviders: malwareProviders.size, reason: missing.includes("multi_engine_malware") ? "insufficient_independent_coverage" : "required_capability_missing", missingCapabilities: missing };
+  }
+  return { verdict: "clean", successfulProviders: malwareProviders.size, reason: "policy_coverage_satisfied", missingCapabilities: [] };
 }
 
 export function selectRegisteredScanProviders(
@@ -313,6 +388,7 @@ function parseOpswatResult(payload: unknown, jobId: string): NormalizedScanEvide
     provider: "opswat-metadefender",
     providerJobId: jobId,
     verdict,
+    capability: "multi_engine_malware",
     coverageClass: "multi_engine_malware",
     ...(Number.isFinite(detections) ? { detectionCount: detections } : {}),
     ...(Number.isFinite(engines) ? { engineCount: engines } : {}),

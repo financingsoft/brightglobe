@@ -146,3 +146,61 @@ Evidence is append-only. A new APK object version or different SHA-256 invalidat
 - No public quarantine bucket or permanent public APK URL.
 - No automatic security certification or release approval from provider scores.
 - No Production deployment, provider secret provisioning, vendor purchase, R2 configuration change or shared database migration under this contract alone.
+
+---
+
+## 12. Round 9 multi-provider product decision amendment — 2026-12-10
+
+**Decision:** Globe Play will implement a provider-neutral scanning platform that can integrate multiple independent commercial scanning APIs. The adapter registry is extensible beyond three vendors, while the initial product scope is capped at **one primary and up to two supplementary providers**. This is a capability limit for the initial rollout, not a permanent architectural limit.
+
+### 12.1 Initial provider portfolio
+
+| Role | Candidate | Initial decision | Boundary |
+|---|---|---|---|
+| Primary multi-engine malware scanning | OPSWAT MetaDefender Cloud | First commercial integration candidate; implementation adapter may be built, but activation is blocked on a signed commercial plan and privacy/security review | Must verify the contracted engine roster, private-scan enforcement, APK handling, file-size/streaming limits, retention, region, SLA and price |
+| Supplementary threat intelligence/private analysis | VirusTotal Private API / Private Scanning product | Optional second adapter after commercial entitlement and data-processing terms are verified | Private Scanning is not partner multi-antivirus scanning; never count it as an independent multi-engine antivirus provider or equate its verdict with OPSWAT coverage |
+| Supplementary mobile application security analysis | Ostorlab | Optional third adapter; discovery/technical qualification only until a supported commercial API, automation entitlement, APK coverage and pricing are confirmed in writing | Do not claim an API capability from the existence of a hosted dashboard; no production activation without documented API and contract evidence |
+
+Koodous remains excluded from confidential/commercial developer APK submission by default because its sample-sharing terms are incompatible with private developer uploads unless a separate, explicit opt-in and legal approval establish otherwise. Public VirusTotal API and other free/community tiers whose terms prohibit commercial use or confidential sample handling are prohibited for production scanning.
+
+### 12.2 Provider portfolio and policy behavior
+
+1. Provider adapters are independent modules behind a provider registry. Adding, disabling, replacing or upgrading a vendor must not change the developer upload API, artifact state machine, security approval API or release API.
+2. The policy engine selects providers by file type/size, risk tier, region, tenant policy, provider capability/health, contract entitlement and cost budget. It must not silently fall back to a provider with weaker confidentiality or commercial rights.
+3. The default standard policy uses the approved primary provider. Enhanced policy may add a separately approved supplementary provider. Maximum policy may use up to three approved providers for elevated-risk artifacts or controlled sampling. Exact policy thresholds and required provider coverage are versioned and security-owned.
+4. A supplementary provider with a different capability class (for example, static/dynamic mobile security analysis or private threat intelligence) is not counted as an independent antivirus engine or as a second independent multi-engine scan.
+5. A scan run records the policy version, selected provider set, selection reason, required coverage and expected cost ceiling before any billable submission.
+6. Provider failure, timeout, quota exhaustion, unsupported APK, incomplete report or disagreement remains non-passing. The system records partial coverage and routes to retry or manual security review; it never treats a missing provider as clean.
+7. A provider may be disabled immediately by an operator kill switch. Existing evidence remains immutable and attributable to the provider/version that produced it. New runs follow the current policy version.
+8. A new provider can be added only after the onboarding checklist in §4 is complete: commercial-use rights, DPA/privacy, sample-sharing, data residency, retention/deletion, API/version, APK support, exact capabilities, limits, callback authentication, cost, SLA, incident notice, security review and exit path.
+
+### 12.3 Unified evidence and cost accounting
+
+Each provider job stores its provider role/capability class separately from its verdict. Normalized evidence must preserve:
+- vendor, product, API version and contracted plan identifier (non-secret);
+- provider role and capability class (multi-engine malware, threat intelligence, mobile app security);
+- scan policy version and whether this provider was required or supplementary;
+- exact artifact ID, immutable R2 object version/ETag, verified SHA-256 and size;
+- provider job/report identifier, submission and completion times, status and normalized findings;
+- coverage metadata, engine counts/identifiers when contractually disclosable, report freshness and provenance;
+- estimated and, when available, actual cost, currency and billing unit;
+- restricted raw-report reference/hash and callback/polling verification provenance.
+
+Provider-specific raw reports remain private, access-controlled and retention-governed. Public/developer-facing output exposes only approved, sanitized status and actionable remediation; it never exposes API credentials, confidential engine details, other tenants' data or raw reports.
+
+### 12.4 Implementation and activation gates
+
+- Build the generic adapter/registry, policy selection, normalized evidence, bounded asynchronous orchestration, provider health, circuit breakers and cost accounting without requiring live vendor credentials.
+- Implement contract-tested provider adapters using sanitized fixtures and mocked HTTP; no real developer APKs or live billable submissions during ordinary CI.
+- OPSWAT is the first adapter target. VirusTotal and Ostorlab adapters are conditional on current official API documentation and commercial entitlement verification; unsupported capabilities must be explicit rather than simulated.
+- Provider secrets are added only through approved environment secret management after vendor, Security and Privacy/Legal approval. Never commit secrets or add them to database rows.
+- Provider purchase, production secret provisioning, real APK submission, Staging/Production deployment and database migration remain separate approvals.
+- A vendor's marketing claims or a passing mock test do not satisfy procurement, privacy, security, operational or Staging acceptance.
+
+### 12.5 Acceptance additions
+
+- Tests prove one, two and three-provider policies, capability-aware selection, duplicate-job idempotency, per-provider cost ceilings, timeout/partial coverage, provider disablement and replacement without changing public API contracts.
+- Tests prove that supplementary threat-intelligence/mobile-analysis results cannot satisfy a required multi-engine malware coverage gate.
+- Tests prove no provider with unapproved commercial/privacy status can receive bytes or signed URLs.
+- Provider adapters are independently contract-tested for request signing, upload limits, asynchronous status, callback authentication/replay protection, normalization and malformed responses.
+- The initial rollout is not launch-ready until at least one contracted private-processing primary provider is approved and its exact commercial capabilities are evidenced; the number of configured adapters alone is not an acceptance metric.

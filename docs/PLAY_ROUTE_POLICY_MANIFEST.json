@@ -1027,7 +1027,7 @@
       "methods": [
         "POST"
       ],
-      "notes": "Creates a pending user review and moderation case; never publishes user content directly.",
+      "notes": "Creates a pending user review and moderation case; never publishes user content directly. Enforces the existing repost_allowed_at 30-day cooldown after a rejected first submission or author withdrawal; preserves the one-active-review partial unique index and blocks hidden/removed/open-appeal bypasses.",
       "implementationStatus": "implemented-module"
     },
     {
@@ -1093,7 +1093,7 @@
       "locale": "none",
       "cacheKey": [],
       "invalidationTags": [],
-      "notes": "Authenticated user's own review history, including separately identified published and pending revisions; canonical identity is server-resolved.",
+      "notes": "Authenticated user's own review history, including separately identified published, pending and withdrawn revisions plus private repostAllowedAt eligibility timestamp; canonical identity is server-resolved.",
       "implementationStatus": "implemented"
     },
     {

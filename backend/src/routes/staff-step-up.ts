@@ -17,7 +17,9 @@ const operations = new Set<StaffStepUpOperation>([
   "globe.play.release.approve",
   "globe.play.distribution.revoke",
   "globe.play.listing.takedown",
-  "globe.play.appeal.decide"
+  "globe.play.appeal.decide",
+  "globe.play.review.enforce",
+  "globe.play.review.appeal.decide"
 ]);
 
 export function createStaffStepUpRoutes(db: Database, auth: BetterAuthInstance) {

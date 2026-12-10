@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
 import type { Database } from "./db/client.js";
-import { apps, developerMemberships, moderationCases, reviewAppeals, reviewModerationAssignments, reviewRevisions, reviews, reviewVotes } from "./db/marketplace-schema.js";
+import { apps, auditEvents, developerMemberships, moderationCases, reviewAppeals, reviewModerationAssignments, reviewRevisions, reviews, reviewVotes } from "./db/marketplace-schema.js";
 import { applyReviewRatingTransition, emitReviewProjectionEvent } from "./marketplace-review-moderation-service.js";
 import { createUuidV7, isUuidV7 } from "./identity/ids.js";
 
@@ -199,6 +199,17 @@ export async function withdrawMarketplaceReview(db: Database, input: {
       eq(moderationCases.targetId, review.id),
       inArray(moderationCases.status, ["open", "investigating"])
     ));
+    await tx.insert(auditEvents).values({
+      id: createUuidV7(now.getTime() + 1),
+      actorCanonicalUserId: input.canonicalUserId,
+      actorType: "user",
+      action: "marketplace.review.withdrawn",
+      targetType: "review",
+      targetId: review.id,
+      reasonCode: "author_withdrawn",
+      correlationId: createUuidV7(now.getTime() + 2),
+      createdAt: now
+    });
     if (review.status === "published" && review.publishedRevisionId) {
       await emitReviewProjectionEvent(tx, {
         reviewId: review.id, appId: review.appId, canonicalUserId: review.canonicalUserId,

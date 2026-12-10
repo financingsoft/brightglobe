@@ -13,7 +13,8 @@ import { ArtifactSecurityReviewError, claimArtifactSecurityReview, decideArtifac
 import { promoteMarketplaceArtifactToApprovedStorage, type ArtifactR2Bucket, ArtifactPromotionError } from "./services/marketplace-artifact-promotion.js";
 import {
   activateMarketplaceRelease, approveMarketplaceRelease, changeMarketplaceReleaseRollout,
-  listMarketplaceReleases, MarketplaceReleaseError, pauseMarketplaceRelease,
+  getMarketplaceRelease, listMarketplaceReleaseQueue, listMarketplaceReleases,
+  listPendingArtifactReleaseApprovals, MarketplaceReleaseError, pauseMarketplaceRelease,
   rollbackMarketplaceRelease, withdrawMarketplaceRelease
 } from "./services/marketplace-releases.js";
 import { createUuidV7, isUuidV7 } from "./identity/ids.js";
@@ -946,6 +947,46 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
   artifactRoutes.use("*", createRequireStaffPermission(options.db, options.auth, "globe.play.artifact.review"));
 
   const releaseRoutes = new Hono<{ Variables: StaffAuthVariables }>();
+  releaseRoutes.get("/artifacts/release-approvals", createRequireStaffPermission(options.db, options.auth, "globe.play.release.approve"), async (context) => {
+    try {
+      const data = await listPendingArtifactReleaseApprovals(options.db, 100);
+      return privateJson({ data });
+    } catch (error) {
+      if (error instanceof MarketplaceReleaseError) return privateJson({ error: { code: error.code, message: error.message } }, 400);
+      throw error;
+    }
+  });
+
+  releaseRoutes.get("/artifacts/:artifactId/security-review", createRequireStaffPermission(options.db, options.auth, "globe.play.release.approve"), async (context) => {
+    try {
+      const data = await getArtifactSecurityReview(options.db, context.req.param("artifactId"));
+      await options.db.insert(staffAuditEvents).values({
+        id: createUuidV7(), actorStaffId: context.get("staffAuth").staffPrincipalId,
+        action: "globe.play.release.artifact_evidence.read",
+        reason: "Read an independently cleared artifact before release approval.",
+        metadata: { artifactId: context.req.param("artifactId") },
+        requestId: context.req.header("X-Request-ID") ?? null, createdAt: new Date()
+      });
+      return privateJson({ data });
+    } catch (error) {
+      if (error instanceof ArtifactSecurityReviewError) return privateJson({ error: { code: error.code, message: error.message } }, error.code === "NOT_FOUND" ? 404 : 400);
+      throw error;
+    }
+  });
+
+  releaseRoutes.get("/releases", createRequireStaffPermission(options.db, options.auth, "globe.play.release.approve"), async () => {
+    return privateJson({ data: await listMarketplaceReleaseQueue(options.db, 100) });
+  });
+
+  releaseRoutes.get("/releases/:releaseId", createRequireStaffPermission(options.db, options.auth, "globe.play.release.approve"), async (context) => {
+    try {
+      return privateJson({ data: await getMarketplaceRelease(options.db, context.req.param("releaseId")) });
+    } catch (error) {
+      if (error instanceof MarketplaceReleaseError) return privateJson({ error: { code: error.code, message: error.message } }, error.code === "NOT_FOUND" ? 404 : 400);
+      throw error;
+    }
+  });
+
   releaseRoutes.get("/apps/:appId/releases", createRequireStaffPermission(options.db, options.auth, "globe.play.release.approve"), async (context) => {
     try {
       const data = await listMarketplaceReleases(options.db, { appId: context.req.param("appId"), limit: 100 });

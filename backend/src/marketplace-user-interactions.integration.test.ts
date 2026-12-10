@@ -35,11 +35,12 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
   const moderationAuthorId = createUuidV7(now.getTime());
   const claimRaceAuthorId = createUuidV7(now.getTime());
   const withdrawAuthorId = createUuidV7(now.getTime());
+  const rejectedAuthorId = createUuidV7(now.getTime());
 
   try {
     await pool.query("SELECT 1 FROM marketplace.review_votes LIMIT 0");
     await pool.query("SELECT 1 FROM marketplace.app_bookmarks LIMIT 0");
-    await pool.query("INSERT INTO public.canonical_users(id) VALUES ($1), ($2), ($3), ($4), ($5), ($6)", [ownerId, voterId, racingUserId, moderationAuthorId, claimRaceAuthorId, withdrawAuthorId]);
+    await pool.query("INSERT INTO public.canonical_users(id) VALUES ($1), ($2), ($3), ($4), ($5), ($6), ($7)", [ownerId, voterId, racingUserId, moderationAuthorId, claimRaceAuthorId, withdrawAuthorId, rejectedAuthorId]);
 
     const organization = await createDeveloperOrganization(db, {
       actorCanonicalUserId: ownerId,
@@ -419,6 +420,66 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
     });
     assert.equal(withdrawalReplay.replayed, true);
     assert.equal((await db.select().from(domainOutbox).where(eq(domainOutbox.aggregateId, withdrawReview.reviewId))).length, 1);
+    const withdrawCooldownEnd = new Date(now.getTime() + 5000 + 30 * 24 * 60 * 60 * 1000);
+    await assert.rejects(
+      () => submitMarketplaceReview(db, {
+        appId: app.id, canonicalUserId: withdrawAuthorId, rating: 4, body: "Too early to repost.",
+        now: new Date(withdrawCooldownEnd.getTime() - 1)
+      }),
+      (error: unknown) => error instanceof MarketplaceReviewError && error.code === "INVALID_STATE"
+    );
+    const replacementAfterWithdrawal = await submitMarketplaceReview(db, {
+      appId: app.id, canonicalUserId: withdrawAuthorId, rating: 4,
+      body: "Replacement review after the full withdrawal cooldown.", now: withdrawCooldownEnd
+    });
+    assert.equal(replacementAfterWithdrawal.status, "pending");
+    const withdrawalHistoryRows = await db.select().from(reviews)
+      .where(eq(reviews.canonicalUserId, withdrawAuthorId));
+    assert.equal(withdrawalHistoryRows.length, 2);
+    assert.equal(withdrawalHistoryRows.filter((row) => row.repostAllowedAt === null).length, 1);
+
+    const rejectedReview = await submitMarketplaceReview(db, {
+      appId: app.id, canonicalUserId: rejectedAuthorId, rating: 2,
+      body: "A first submission that will be rejected by moderation.", now
+    });
+    await claimReviewModeration(db, {
+      reviewId: rejectedReview.reviewId, staffPrincipalId: reviewerId,
+      idempotencyKey: "round8-repost-reject-claim-0001",
+      reason: "Reviewing a first submission for repost cooldown acceptance.", now
+    });
+    await recordReviewModerationFinding(db, {
+      reviewId: rejectedReview.reviewId, staffPrincipalId: reviewerId,
+      idempotencyKey: "round8-repost-reject-finding-01",
+      reasonCode: "off_topic_or_not_firsthand",
+      note: "The submission does not describe a first-hand app experience.", now
+    });
+    await decideReviewModeration(db, {
+      reviewId: rejectedReview.reviewId, staffPrincipalId: reviewerId,
+      idempotencyKey: "round8-repost-reject-decision-01",
+      decision: "rejected", reasonCode: "off_topic_or_not_firsthand",
+      note: "The first submission is rejected under the first-hand experience policy.", now
+    });
+    const rejectionCooldownEnd = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+    const [rejectedReviewRow] = await db.select().from(reviews)
+      .where(eq(reviews.id, rejectedReview.reviewId)).limit(1);
+    assert.equal(rejectedReviewRow?.status, "rejected");
+    assert.equal(rejectedReviewRow?.repostAllowedAt?.getTime(), rejectionCooldownEnd.getTime());
+    await assert.rejects(
+      () => submitMarketplaceReview(db, {
+        appId: app.id, canonicalUserId: rejectedAuthorId, rating: 3,
+        body: "A premature replacement after rejection.", now: new Date(rejectionCooldownEnd.getTime() - 1)
+      }),
+      (error: unknown) => error instanceof MarketplaceReviewError && error.code === "INVALID_STATE"
+    );
+    const replacementAfterRejection = await submitMarketplaceReview(db, {
+      appId: app.id, canonicalUserId: rejectedAuthorId, rating: 3,
+      body: "A replacement after the rejected-first-submission cooldown.", now: rejectionCooldownEnd
+    });
+    assert.equal(replacementAfterRejection.status, "pending");
+    const rejectionHistoryRows = await db.select().from(reviews)
+      .where(eq(reviews.canonicalUserId, rejectedAuthorId));
+    assert.equal(rejectionHistoryRows.length, 2);
+    assert.equal(rejectionHistoryRows.filter((row) => row.repostAllowedAt === null).length, 1);
 
 
     await assert.rejects(

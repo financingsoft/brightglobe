@@ -161,7 +161,7 @@ export async function activateMarketplaceRelease(db: Database, input: {
         id: createUuidV7(now.getTime() + 1), releaseId: previous.id,
         actorStaffPrincipalId: input.staffPrincipalId, eventType: "paused",
         reasonCode: "superseded_by_new_release", note: "The release was paused when a newer release was activated.",
-        metadata: { replacementReleaseId: release.id }, idempotencyKey: input.idempotencyKey + ".previous", createdAt: now
+        metadata: { replacementReleaseId: release.id }, idempotencyKey: input.idempotencyKey.slice(0, 105) + ".previous." + release.id.slice(-8), createdAt: now
       }).onConflictDoNothing();
     }
     await tx.update(appReleases).set({
@@ -232,6 +232,18 @@ export async function pauseMarketplaceRelease(db: Database, input: {
   return db.transaction(async (tx) => {
     const [release] = await tx.select().from(appReleases).where(eq(appReleases.id, input.releaseId)).for("update").limit(1);
     if (!release) throw new MarketplaceReleaseError("NOT_FOUND", "The release was not found.");
+    const [replay] = await tx.select({
+      actorStaffPrincipalId: appReleaseEvents.actorStaffPrincipalId, eventType: appReleaseEvents.eventType,
+      note: appReleaseEvents.note
+    }).from(appReleaseEvents).where(and(
+      eq(appReleaseEvents.releaseId, release.id), eq(appReleaseEvents.idempotencyKey, input.idempotencyKey)
+    )).limit(1);
+    if (replay) {
+      if (replay.actorStaffPrincipalId !== input.staffPrincipalId || replay.eventType !== "paused" || replay.note !== input.note.trim()) {
+        throw new MarketplaceReleaseError("IDEMPOTENCY_CONFLICT", "The pause idempotency key was reused with different data.");
+      }
+      return { releaseId: release.id, status: release.status };
+    }
     if (!["active", "approved"].includes(release.status)) throw new MarketplaceReleaseError("INVALID_STATE", "Only an active or approved release can be paused.");
     await tx.update(appReleases).set({ status: "paused", pausedAt: now, updatedAt: now }).where(eq(appReleases.id, release.id));
     await tx.insert(appReleaseEvents).values({
@@ -254,7 +266,19 @@ export async function withdrawMarketplaceRelease(db: Database, input: {
   return db.transaction(async (tx) => {
     const [release] = await tx.select().from(appReleases).where(eq(appReleases.id, input.releaseId)).for("update").limit(1);
     if (!release) throw new MarketplaceReleaseError("NOT_FOUND", "The release was not found.");
-    if (["withdrawn", "rolled_back"].includes(release.status)) return { releaseId: release.id, status: release.status, replayed: true };
+    const [replay] = await tx.select({
+      actorStaffPrincipalId: appReleaseEvents.actorStaffPrincipalId, eventType: appReleaseEvents.eventType,
+      note: appReleaseEvents.note
+    }).from(appReleaseEvents).where(and(
+      eq(appReleaseEvents.releaseId, release.id), eq(appReleaseEvents.idempotencyKey, input.idempotencyKey)
+    )).limit(1);
+    if (replay) {
+      if (replay.actorStaffPrincipalId !== input.staffPrincipalId || replay.eventType !== "withdrawn" || replay.note !== input.note.trim()) {
+        throw new MarketplaceReleaseError("IDEMPOTENCY_CONFLICT", "The withdrawal idempotency key was reused with different data.");
+      }
+      return { releaseId: release.id, status: release.status, replayed: true };
+    }
+    if (["withdrawn", "rolled_back"].includes(release.status)) throw new MarketplaceReleaseError("INVALID_STATE", "The release is already withdrawn or rolled back.");
     await tx.update(appReleases).set({ status: "withdrawn", withdrawnAt: now, updatedAt: now }).where(eq(appReleases.id, release.id));
     await tx.insert(appReleaseEvents).values({
       id: createUuidV7(now.getTime()), releaseId: release.id,
@@ -278,6 +302,20 @@ export async function rollbackMarketplaceRelease(db: Database, input: {
     const [current] = await tx.select().from(appReleases).where(eq(appReleases.id, input.releaseId)).for("update").limit(1);
     const [target] = await tx.select().from(appReleases).where(eq(appReleases.id, input.targetReleaseId)).for("update").limit(1);
     if (!current || !target) throw new MarketplaceReleaseError("NOT_FOUND", "The current release or rollback target was not found.");
+    const [replay] = await tx.select({
+      actorStaffPrincipalId: appReleaseEvents.actorStaffPrincipalId, eventType: appReleaseEvents.eventType,
+      note: appReleaseEvents.note, metadata: appReleaseEvents.metadata
+    }).from(appReleaseEvents).where(and(
+      eq(appReleaseEvents.releaseId, current.id), eq(appReleaseEvents.idempotencyKey, input.idempotencyKey)
+    )).limit(1);
+    if (replay) {
+      const metadata = replay.metadata as Record<string, unknown>;
+      if (replay.actorStaffPrincipalId !== input.staffPrincipalId || replay.eventType !== "rolled_back" ||
+          replay.note !== input.note.trim() || metadata.targetReleaseId !== target.id) {
+        throw new MarketplaceReleaseError("IDEMPOTENCY_CONFLICT", "The rollback idempotency key was reused with different data.");
+      }
+      return { releaseId: current.id, targetReleaseId: target.id, status: current.status };
+    }
     if (current.trackId !== target.trackId || current.status !== "active" || !["paused", "approved"].includes(target.status)) {
       throw new MarketplaceReleaseError("INVALID_STATE", "The rollback target must be a paused or approved release on the same track.");
     }
@@ -294,7 +332,7 @@ export async function rollbackMarketplaceRelease(db: Database, input: {
       id: createUuidV7(now.getTime() + 1), releaseId: target.id,
       actorStaffPrincipalId: input.staffPrincipalId, eventType: "activated",
       reasonCode: "rollback_restoration", note: input.note.trim(),
-      metadata: { rolledBackReleaseId: current.id }, idempotencyKey: input.idempotencyKey + ".target", createdAt: now
+      metadata: { rolledBackReleaseId: current.id }, idempotencyKey: input.idempotencyKey.slice(0, 105) + ".target." + target.id.slice(-8), createdAt: now
     });
     return { releaseId: current.id, targetReleaseId: target.id, status: "rolled_back" as const };
   });

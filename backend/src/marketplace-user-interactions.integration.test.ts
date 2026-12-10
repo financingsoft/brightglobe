@@ -415,6 +415,23 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
     });
     assert.equal((privatePublisherResponse as { publishedRevision?: { id?: string } }).publishedRevision?.id, originalResponseRevisionId);
     assert.equal("reviewedByStaffPrincipalId" in ((privatePublisherResponse as { revisions: Array<Record<string, unknown>> }).revisions[0] ?? {}), false);
+    const ownerEditedPublisherResponse = await editMarketplacePublisherResponse(db, {
+      developerId: organization.id, appId: app.id, reviewId: moderationReview.reviewId,
+      canonicalUserId: ownerId, body: "The publisher has supplied a final, owner-reviewed response.",
+      now: new Date(now.getTime() + 5400)
+    });
+    assert.equal(ownerEditedPublisherResponse.revisionNumber, 3);
+    await decidePublisherResponse(db, {
+      responseId: publisherResponse.responseId, staffPrincipalId: reviewerId,
+      idempotencyKey: "round8-publisher-response-approve-edit-0001",
+      decision: "approved", reasonCode: "other_policy_violation",
+      note: "The owner-edited publisher response is policy compliant.", now: new Date(now.getTime() + 5500)
+    });
+    const finalPrivatePublisherResponse = await getMarketplacePublisherResponse(db, {
+      developerId: organization.id, appId: app.id, reviewId: moderationReview.reviewId,
+      canonicalUserId: ownerId
+    });
+    assert.equal((finalPrivatePublisherResponse as { publishedRevision?: { id?: string } }).publishedRevision?.id, ownerEditedPublisherResponse.revisionId);
 
     const enforcement = await requestReviewEnforcement(db, {
       reviewId: moderationReview.reviewId, staffPrincipalId: reviewerId,

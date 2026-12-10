@@ -199,3 +199,8 @@ CREATE INDEX app_artifact_scan_runs_manual_review_idx
 CREATE INDEX app_artifact_scan_provider_jobs_manual_review_idx
   ON marketplace.app_artifact_scan_provider_jobs(created_at)
   WHERE status = 'manual_review';
+
+REVOKE ALL ON FUNCTION marketplace.is_artifact_signer_continuous(uuid, uuid, varchar, jsonb) FROM PUBLIC;
+REVOKE ALL ON FUNCTION marketplace.enforce_globe_hosted_artifact_release_gate() FROM PUBLIC;
+REVOKE ALL ON FUNCTION marketplace.revoke_distribution_on_artifact_security_regression() FROM PUBLIC;
+REVOKE ALL ON FUNCTION marketplace.reconcile_artifact_scan_security_state() FROM PUBLIC;

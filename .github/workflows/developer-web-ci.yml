@@ -8,6 +8,15 @@ on:
       - "backend/src/marketplace/**"
       - "backend/src/services/marketplace-developers.ts"
       - "backend/src/marketplace-worker.ts"
+      - "backend/src/marketplace-staff-review-app.ts"
+      - "backend/src/marketplace-staff-review-worker.ts"
+      - "backend/src/marketplace-public-worker.ts"
+      - "backend/src/services/marketplace-artifact-security.ts"
+      - "backend/src/services/marketplace-artifact-promotion.ts"
+      - "backend/src/services/marketplace-releases.ts"
+      - "backend/drizzle-drafts/0048_marketplace_artifact_security_and_releases.sql"
+      - "backend/wrangler.staff-review.jsonc"
+      - "backend/wrangler.marketplace-public.jsonc"
       - "marketplace-api/developer-openapi.json"
       - "marketplace-api/scripts/validate-developer-openapi.mjs"
       - "docs/PLAY_ROUTE_POLICY_MANIFEST.json"
@@ -16,6 +25,7 @@ on:
     branches: [main, "feat/**"]
     paths:
       - "apps/developer-web/**"
+      - "apps/staff-review-web/**"
       - "backend/src/marketplace/**"
       - "backend/src/services/marketplace-developers.ts"
       - "backend/src/marketplace-worker.ts"

@@ -37,3 +37,8 @@ These drafts add the scan-run record, durable per-provider job state, append-onl
 - `0045_marketplace_apk_scanner_worker_grants.sql` grants only the read/lease/job/evidence operations needed by the scanner role. An operator must separately create the `brightglobe_play_scanner` LOGIN role and provision its credential; role creation is intentionally not automated.
 
 All five files remain draft-only. The Worker scheduler is disabled unless an isolated scanner database URL, vendor key, commercial-use approval, private-processing approval, file-size limit, per-scan cost estimate and cost ceiling are explicitly configured. APKs above the bounded Worker-memory limit are held for manual review; no VPS or additional Worker is introduced. CI uses sanitized fixtures and never submits a real APK or calls a billable vendor.
+
+
+## Provider health and kill switch drafts (0046–0047)
+
+`0046_marketplace_apk_scan_provider_health.sql` adds a disabled-by-default provider health record and circuit-breaker state. `0047_marketplace_apk_scan_provider_health_worker_grants.sql` lets the scanner update only circuit telemetry; it cannot change the operator-controlled `enabled` kill switch. The provider remains inactive until a qualified vendor is approved and an operator explicitly enables it. These are draft-only and must be validated on disposable PostgreSQL before any environment rollout.

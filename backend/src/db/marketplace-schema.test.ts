@@ -32,6 +32,7 @@ const expectedTables = [
   "appArtifactUploadSessions",
   "appArtifactUploadParts",
   "appArtifactScanRuns",
+  "appArtifactScanProviderJobs",
   "appArtifacts",
   "distributionSources",
   "reviews",
@@ -81,4 +82,17 @@ test("APK scan run Drizzle declaration has a matching draft SQL table", () => {
     assert.match(migration, new RegExp("\\b" + column + "\\b", "i"), `missing SQL column: ${column}`);
   }
   assert.match(migration, /GRANT SELECT, INSERT ON marketplace\\.app_artifact_scan_runs TO brightglobe_play_scanner/i);
+});
+
+test("APK provider job schema has a matching durable draft migration", () => {
+  const migration = readFileSync(new URL("../../drizzle-drafts/0031_marketplace_artifact_scan_provider_jobs.sql", import.meta.url), "utf8");
+  assert.match(migration, /CREATE TABLE marketplace\\.app_artifact_scan_provider_jobs/i);
+  for (const column of [
+    "scan_run_id", "provider_id", "provider_job_id", "idempotency_key", "status",
+    "verdict", "attempt_count", "next_poll_at", "evidence"
+  ]) {
+    assert.match(migration, new RegExp("\\b" + column + "\\b", "i"), `missing SQL column: ${column}`);
+  }
+  assert.match(migration, /UNIQUE \\(idempotency_key\\)/i);
+  assert.match(migration, /GRANT SELECT, INSERT, UPDATE ON marketplace\\.app_artifact_scan_provider_jobs TO brightglobe_play_scanner/i);
 });

@@ -95,7 +95,7 @@ test("enhanced policy composes independent providers instead of requiring one ve
 
 test("scan policy fails closed on partial coverage and conflicting evidence", () => {
   const clean: NormalizedScanEvidence = {
-    provider: "opswat-metadefender", providerJobId: "job-12345678", verdict: "clean", findings: []
+    provider: "opswat-metadefender", providerJobId: "job-12345678", verdict: "clean", coverageClass: "multi_engine_malware", findings: []
   };
   assert.equal(evaluateScanCoverage(SCAN_POLICIES.standard, [clean]).verdict, "manual_review");
   assert.equal(evaluateScanCoverage(SCAN_POLICIES.standard, [clean, { ...clean, provider: "second-qualified-engine" }]).verdict, "clean");

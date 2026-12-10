@@ -59,7 +59,7 @@ async function aggregateRun(input: {
   for (const row of rows) {
     if (row.evidenceType !== "poll_result") continue;
     const normalized = row.normalizedEvidence as unknown as NormalizedScanEvidence;
-    if (normalized && typeof normalized === "object") latest.set(row.providerJobId, normalized);
+    if (normalized && typeof normalized === "object") latest.set(row.providerJobId + ":" + normalized.capability, normalized);
   }
   const evidence = [...latest.values()];
   const trustedProviderCapabilities = jobs.map((job) => {
@@ -134,49 +134,71 @@ export async function pollPendingScanProviderJobs(input: {
     if (!provider) continue;
     const attemptCount = job.attempts + 1;
     try {
-      let result = await provider.getStatus(job.providerJobId as string, job.sha256);
-      const supportedCapability = provider.capabilities.capabilities.includes(result.capability);
-      const expectedCoverage = result.capability === "multi_engine_malware"
-        ? result.coverageClass === "multi_engine_malware"
-        : result.coverageClass === "contextual_analysis";
-      if (result.provider !== job.providerId || !supportedCapability || !expectedCoverage) {
-        result = { ...result, verdict: "suspicious", findings: [...result.findings, "provider_identity_or_capability_mismatch"] };
-      }
-      if (result.verdict !== "pending" && result.fileSha256 !== job.sha256) {
-        result = { ...result, verdict: "suspicious", findings: [...result.findings, "provider_report_sha256_mismatch"] };
-      }
-      let apkManifest = null as Awaited<ReturnType<NonNullable<typeof provider.getApkManifest>>> | null;
-      if (result.capability === "multi_engine_malware" && result.verdict === "clean" && provider.getApkManifest) {
-        apkManifest = await provider.getApkManifest(job.sha256);
-        const findings = [...result.findings];
-        if (!apkManifest) findings.push("apk_manifest_unavailable");
-        else {
-          if (!job.expectedPackageIdentifier || apkManifest.packageIdentifier !== job.expectedPackageIdentifier) findings.push("package_identifier_mismatch");
-          if (apkManifest.debuggable === true) findings.push("debuggable_apk_build");
-          // The current approved parser/API portfolio cannot verify APK v2/v3
-          // signing certificates. Never convert this missing proof into clean.
-          findings.push("signer_fingerprint_not_verified");
+      const rawResult = await provider.getStatus(job.providerJobId as string, job.sha256);
+      const rawResults: readonly NormalizedScanEvidence[] = Array.isArray(rawResult)
+        ? rawResult : [rawResult as NormalizedScanEvidence];
+      if (rawResults.length === 0) throw new Error("Provider returned no capability evidence.");
+      const processed: Array<{ result: NormalizedScanEvidence; normalized: Record<string, unknown> }> = [];
+      for (const raw of rawResults) {
+        let result = raw;
+        const supportedCapability = provider.capabilities.capabilities.includes(result.capability);
+        const expectedCoverage = result.capability === "multi_engine_malware"
+          ? result.coverageClass === "multi_engine_malware"
+          : result.coverageClass === "contextual_analysis";
+        if (result.provider !== job.providerId || !supportedCapability || !expectedCoverage) {
+          result = { ...result, verdict: "suspicious", findings: [...result.findings, "provider_identity_or_capability_mismatch"] };
         }
-        result = { ...result, verdict: "suspicious", findings };
+        if (result.verdict !== "pending" && result.fileSha256 !== job.sha256) {
+          result = { ...result, verdict: "suspicious", findings: [...result.findings, "provider_report_sha256_mismatch"] };
+        }
+        let apkManifest = null as Awaited<ReturnType<NonNullable<typeof provider.getApkManifest>>> | null;
+        if (result.capability === "multi_engine_malware" && result.verdict === "clean" && provider.getApkManifest) {
+          apkManifest = await provider.getApkManifest(job.sha256);
+          const findings = [...result.findings];
+          if (!apkManifest) findings.push("apk_manifest_unavailable");
+          else {
+            if (!job.expectedPackageIdentifier || apkManifest.packageIdentifier !== job.expectedPackageIdentifier) findings.push("package_identifier_mismatch");
+            if (apkManifest.debuggable === true) findings.push("debuggable_apk_build");
+            // No production-grade APK signature verifier is currently approved.
+            findings.push("signer_fingerprint_not_verified");
+          }
+          result = { ...result, verdict: "suspicious", findings };
+        }
+        processed.push({
+          result,
+          normalized: {
+            provider: result.provider, providerJobId: result.providerJobId,
+            capability: result.capability, coverageClass: result.coverageClass,
+            verdict: result.verdict, fileSha256: result.fileSha256 ?? null,
+            detectionCount: result.detectionCount ?? null, engineCount: result.engineCount ?? null,
+            completedAt: result.completedAt ?? null, reportReference: result.reportReference ?? null,
+            findings: [...result.findings], apkManifest
+          }
+        });
       }
-      const normalized = {
-        provider: result.provider, providerJobId: result.providerJobId,
-        capability: result.capability, coverageClass: result.coverageClass,
-        verdict: result.verdict, fileSha256: result.fileSha256 ?? null,
-        detectionCount: result.detectionCount ?? null, engineCount: result.engineCount ?? null,
-        completedAt: result.completedAt ?? null, reportReference: result.reportReference ?? null,
-        findings: [...result.findings], apkManifest
-      };
-      const evidenceText = JSON.stringify(normalized);
-      await input.database.transaction(async (tx) => {
-        await tx.insert(appArtifactScanProviderEvidence).values({
-          id: createUuidV7(now.getTime() + attemptCount), providerJobId: job.id,
-          evidenceType: "poll_result", providerApiVersion: provider.capabilities.id === "opswat-metadefender" ? "v4" : "provider-api",
+      const verdicts = processed.map((item) => item.result.verdict);
+      const jobVerdict = verdicts.includes("malicious") ? "malicious"
+        : verdicts.includes("error") ? "error"
+        : verdicts.includes("unsupported") ? "unsupported"
+        : verdicts.includes("suspicious") ? "suspicious"
+        : verdicts.includes("pending") ? "pending"
+        : "clean";
+      const evidenceRows = await Promise.all(processed.map(async (item, index) => {
+        const evidenceText = JSON.stringify(item.normalized);
+        return {
+          id: createUuidV7(now.getTime() + attemptCount + index),
+          providerJobId: job.id,
+          evidenceType: "poll_result" as const,
+          providerApiVersion: provider.capabilities.id === "opswat-metadefender" ? "v4" : "provider-api",
           evidenceSha256: await digest(evidenceText),
           normalizedEvidence: JSON.parse(evidenceText) as Record<string, unknown>,
-          callbackVerified: false, createdAt: now
-        }).onConflictDoNothing();
-        if (result.verdict === "pending") {
+          callbackVerified: false,
+          createdAt: now
+        };
+      }));
+      await input.database.transaction(async (tx) => {
+        await tx.insert(appArtifactScanProviderEvidence).values(evidenceRows).onConflictDoNothing();
+        if (jobVerdict === "pending") {
           const exhausted = attemptCount >= MAX_POLL_ATTEMPTS;
           await tx.update(appArtifactScanProviderJobs).set({
             attemptCount, status: exhausted ? "manual_review" : "pending",
@@ -185,9 +207,9 @@ export async function pollPendingScanProviderJobs(input: {
             lastErrorCode: exhausted ? "provider_poll_limit_exceeded" : null, updatedAt: now
           }).where(eq(appArtifactScanProviderJobs.id, job.id));
         } else {
-          const manual = result.verdict === "suspicious" || result.verdict === "unsupported" || result.verdict === "error";
+          const manual = jobVerdict === "suspicious" || jobVerdict === "unsupported" || jobVerdict === "error";
           await tx.update(appArtifactScanProviderJobs).set({
-            attemptCount, status: manual ? "manual_review" : "completed", verdict: result.verdict,
+            attemptCount, status: manual ? "manual_review" : "completed", verdict: jobVerdict,
             nextPollAt: null, completedAt: now, updatedAt: now
           }).where(eq(appArtifactScanProviderJobs.id, job.id));
         }

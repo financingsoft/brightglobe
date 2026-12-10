@@ -32,11 +32,12 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
   const ownerId = createUuidV7(now.getTime());
   const voterId = createUuidV7(now.getTime());
   const racingUserId = createUuidV7(now.getTime());
+  const moderationAuthorId = createUuidV7(now.getTime());
 
   try {
     await pool.query("SELECT 1 FROM marketplace.review_votes LIMIT 0");
     await pool.query("SELECT 1 FROM marketplace.app_bookmarks LIMIT 0");
-    await pool.query("INSERT INTO public.canonical_users(id) VALUES ($1), ($2), ($3)", [ownerId, voterId, racingUserId]);
+    await pool.query("INSERT INTO public.canonical_users(id) VALUES ($1), ($2), ($3), ($4)", [ownerId, voterId, racingUserId, moderationAuthorId]);
 
     const organization = await createDeveloperOrganization(db, {
       actorCanonicalUserId: ownerId,
@@ -139,6 +140,55 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
     assert.equal(afterEdit?.pendingRevisionId, edited.revisionId);
     const revisions = await db.select().from(reviewRevisions).where(eq(reviewRevisions.reviewId, submitted.reviewId));
     assert.deepEqual(revisions.map((revision) => revision.revisionNumber).sort(), [1, 2]);
+    assert.deepEqual(revisions.map((revision) => revision.revisionNumber).sort(), [1, 2]);
+    const moderationReview = await submitMarketplaceReview(db, {
+      appId: app.id, canonicalUserId: moderationAuthorId, rating: 4,
+      title: "Independent review", body: "A first-hand review from a non-publisher account.", now
+    });
+    assert.equal(moderationReview.status, "pending");
+    await db.insert(appRatingAggregates).values({
+      appId: app.id, ratingCount: 0, ratingSum: 0,
+      rating1Count: 0, rating2Count: 0, rating3Count: 0, rating4Count: 0, rating5Count: 0,
+      updatedAt: now
+    });
+    const claim = await claimReviewModeration(db, {
+      reviewId: moderationReview.reviewId, staffPrincipalId: reviewerId,
+      idempotencyKey: "round8-review-claim-000001",
+      reason: "Reviewing the first-hand review revision.", now
+    });
+    assert.equal(claim.revisionId, moderationReview.revisionId);
+    const finding = await recordReviewModerationFinding(db, {
+      reviewId: moderationReview.reviewId, staffPrincipalId: reviewerId,
+      idempotencyKey: "round8-review-finding-0001",
+      reasonCode: "off_topic_or_not_firsthand",
+      note: "The submitted content was checked against the first-hand review policy.", now
+    });
+    assert.equal(finding.replayed, false);
+    const decision = await decideReviewModeration(db, {
+      reviewId: moderationReview.reviewId, staffPrincipalId: reviewerId,
+      idempotencyKey: "round8-review-decision-0001",
+      decision: "approved", reasonCode: "other_policy_violation",
+      note: "The review is eligible for publication after moderation.", now
+    });
+    assert.equal(decision.status, "published");
+    assert.equal(decision.revisionId, moderationReview.revisionId);
+    const [ratingAggregate] = await db.select().from(appRatingAggregates).where(eq(appRatingAggregates.appId, app.id));
+    assert.equal(ratingAggregate?.ratingCount, 1);
+    assert.equal(ratingAggregate?.ratingSum, 4);
+    assert.equal(ratingAggregate?.rating4Count, 1);
+    assert.equal(ratingAggregate?.rating5Count, 0);
+    const projectionEvents = await db.select().from(domainOutbox).where(eq(domainOutbox.aggregateId, moderationReview.reviewId));
+    assert.equal(projectionEvents.length, 1);
+    assert.equal(projectionEvents[0]?.eventType, "review.projection.upsert.v1");
+    assert.equal(projectionEvents[0]?.aggregateVersion, 2);
+    const publicPayload = projectionEvents[0]?.payload.projection as Record<string, unknown>;
+    assert.equal(publicPayload.helpfulCount, null);
+    assert.equal("canonicalUserId" in publicPayload, false);
+    assert.deepEqual(projectionEvents[0]?.invalidationTags, [
+      "app:" + app.slug, "app:" + app.slug + ":reviews",
+      "app:" + app.slug + ":rating", "locale:en"
+    ]);
+
     await db.insert(appRatingAggregates).values({
       appId: app.id, ratingCount: 1, ratingSum: 5,
       rating1Count: 0, rating2Count: 0, rating3Count: 0, rating4Count: 0, rating5Count: 1,

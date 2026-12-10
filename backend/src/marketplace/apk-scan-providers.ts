@@ -92,7 +92,7 @@ export function createVirusTotalPrivateScanningAdapter(input: {
       const limitsPayload: unknown = await limitsResponse.json();
       if (!limitsPayload || typeof limitsPayload !== "object") throw new Error("OPSWAT remaining-limit response is malformed.");
       const limits = limitsPayload as { prevention_api?: unknown; throttling_limit?: unknown };
-      if (!Number.isFinite(Number(limits.prevention_api)) || Number(limits.prevention_api) <= 0 || !Number.isFinite(Number(limits.throttling_limit)) || Number(limits.throttling_limit) <= 0) throw new Error("OPSWAT scan quota or throttling allowance is exhausted.");
+      if (!Number.isFinite(Number(limits.prevention_api)) || Number(limits.prevention_api) <= 0 || !Number.isFinite(Number(limits.throttling_limit)) || Number(limits.throttling_limit) < 3) throw new Error("OPSWAT scan quota or throttling allowance is insufficient for a safe upload.");
       const form = new FormData();
       form.set("file", blob, file.fileName);
       form.set("enable_internet", "false");
@@ -399,7 +399,7 @@ export function createOpswatMetaDefenderAdapter(input: {
       if (!limitsResponse.ok) throw new Error("OPSWAT manifest quota preflight failed with HTTP " + limitsResponse.status + ".");
       const limitsPayload: unknown = await limitsResponse.json();
       const limits = limitsPayload && typeof limitsPayload === "object" ? limitsPayload as { reputation_api?: unknown; throttling_limit?: unknown } : {};
-      if (!Number.isFinite(Number(limits.reputation_api)) || Number(limits.reputation_api) <= 0 || !Number.isFinite(Number(limits.throttling_limit)) || Number(limits.throttling_limit) <= 0) throw new Error("OPSWAT manifest lookup quota is exhausted.");
+      if (!Number.isFinite(Number(limits.reputation_api)) || Number(limits.reputation_api) <= 0 || !Number.isFinite(Number(limits.throttling_limit)) || Number(limits.throttling_limit) < 2) throw new Error("OPSWAT manifest lookup quota or throttling allowance is insufficient.");
       const response = await fetcher(baseUrl + "/hash/" + sha256 + "/apk-manifest", { method: "GET", headers, redirect: "error", signal: AbortSignal.timeout(12_000) });
       if (response.status === 404) return null;
       if (!response.ok) throw new Error("OPSWAT APK manifest lookup failed with HTTP " + response.status + ".");

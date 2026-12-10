@@ -101,8 +101,10 @@ function parseOpswatResult(payload: unknown, jobId: string): NormalizedScanEvide
   const completed = progress >= 100;
   let verdict: ScanVerdict = "pending";
   if (completed) {
-    if (rawVerdict === "0" || rawVerdict.includes("no threat") || rawVerdict.includes("clean")) verdict = "clean";
-    else if (rawVerdict === "1" || rawVerdict.includes("infected") || rawVerdict.includes("malicious")) verdict = "malicious";
+    const detected = Number(results.total_detected_avs ?? root.total_detected_avs ?? 0);
+    if (rawVerdict === "1" || rawVerdict.includes("infected") || rawVerdict.includes("malicious")) verdict = "malicious";
+    else if ((rawVerdict === "0" || rawVerdict.includes("no threat") || rawVerdict.includes("clean")) &&
+      Number.isFinite(detected) && detected === 0) verdict = "clean";
     else verdict = "suspicious";
   }
   const detections = Number(results.total_detected_avs ?? root.total_detected_avs);

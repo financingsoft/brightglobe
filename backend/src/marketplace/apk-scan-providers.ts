@@ -285,7 +285,9 @@ function parseOpswatResult(payload: unknown, jobId: string): NormalizedScanEvide
   const root = payload as Record<string, unknown>;
   const results = (root.scan_results && typeof root.scan_results === "object")
     ? root.scan_results as Record<string, unknown> : {};
-  const progress = Number(results.progress_percentage ?? root.progress_percentage ?? 0);
+  const processInfo = (root.process_info && typeof root.process_info === "object")
+    ? root.process_info as Record<string, unknown> : {};
+  const progress = Number(results.progress_percentage ?? processInfo.progress_percentage ?? root.progress_percentage ?? 0);
   const rawVerdict = String(results.scan_all_result_i ?? root.scan_all_result_i ?? "").toLowerCase();
   const completed = progress >= 100;
   let verdict: ScanVerdict = "pending";

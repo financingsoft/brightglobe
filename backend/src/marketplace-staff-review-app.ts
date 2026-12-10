@@ -10,6 +10,12 @@ import { reviewModerationAssignments, reviewRevisions, reviews, apps as marketpl
 import { claimReviewModeration, ReviewModerationAssignmentError, recordReviewModerationFinding, decideReviewModeration, ReviewModerationDecisionError, claimReviewAppeal, recordReviewAppealFinding, decideReviewAppeal, ReviewAppealError, requestReviewEnforcement, decideReviewEnforcement, ReviewEnforcementError, decidePublisherResponse } from "./marketplace-review-moderation-service.js";
 import { staffAuditEvents } from "./db/schema.js";
 import { ArtifactSecurityReviewError, claimArtifactSecurityReview, decideArtifactSecurityReview, getArtifactSecurityReview, listArtifactSecurityReviews, recordArtifactSecurityFinding } from "./services/marketplace-artifact-security.js";
+import { promoteMarketplaceArtifactToApprovedStorage, type ArtifactR2Bucket, ArtifactPromotionError } from "./services/marketplace-artifact-promotion.js";
+import {
+  activateMarketplaceRelease, approveMarketplaceRelease, changeMarketplaceReleaseRollout,
+  listMarketplaceReleases, MarketplaceReleaseError, pauseMarketplaceRelease,
+  rollbackMarketplaceRelease, withdrawMarketplaceRelease
+} from "./services/marketplace-releases.js";
 import { createUuidV7, isUuidV7 } from "./identity/ids.js";
 import { claimListingReview, ListingReviewAssignmentError, recordListingReviewFinding, ListingReviewFindingError, requestListingChanges, ListingReviewChangesRequestedError, decideListingReview, ListingReviewDecisionError } from "./marketplace-listing-review-service.js";
 import { claimMarketplaceListingAppeal, decideMarketplaceListingAppeal, MarketplaceAppealError, recordMarketplaceListingAppealFinding } from "./services/marketplace-appeals.js";
@@ -28,6 +34,10 @@ interface StaffReviewAppOptions {
   auth: BetterAuthInstance;
   allowedOrigins: string[];
   rateLimiter: StaffReviewRateLimitBinding;
+  artifactQuarantineBucket: ArtifactR2Bucket;
+  artifactApprovedBucket: ArtifactR2Bucket;
+  artifactQuarantineBucketName: string;
+  artifactApprovedBucketName: string;
 }
 
 function privateJson(data: unknown, status = 200) {
@@ -934,6 +944,122 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
 
   const artifactRoutes = new Hono<{ Variables: StaffAuthVariables }>();
   artifactRoutes.use("*", createRequireStaffPermission(options.db, options.auth, "globe.play.artifact.review"));
+
+  artifactRoutes.get("/apps/:appId/releases", async (context) => {
+    try {
+      const data = await listMarketplaceReleases(options.db, { appId: context.req.param("appId"), limit: 100 });
+      return privateJson({ data });
+    } catch (error) {
+      if (error instanceof MarketplaceReleaseError) return privateJson({ error: { code: error.code, message: error.message } }, 400);
+      throw error;
+    }
+  });
+
+  artifactRoutes.post("/artifacts/:artifactId/releases/approve", createRequireStaffPermissionWithStepUp(options.db, options.auth, "globe.play.release.approve"), async (context) => {
+    const body = await context.req.json().catch(() => null) as {
+      trackType?: unknown; publicAccess?: unknown; note?: unknown;
+    } | null;
+    if (!body || !["internal", "beta", "production"].includes(String(body.trackType)) ||
+        (body.publicAccess !== undefined && typeof body.publicAccess !== "boolean") || typeof body.note !== "string") {
+      return privateJson({ error: { code: "INVALID_INPUT", message: "A release track, access policy and approval note are required." } }, 400);
+    }
+    try {
+      await promoteMarketplaceArtifactToApprovedStorage(options.db, {
+        artifactId: context.req.param("artifactId"),
+        quarantineBucket: options.artifactQuarantineBucket,
+        approvedBucket: options.artifactApprovedBucket,
+        quarantineBucketName: options.artifactQuarantineBucketName,
+        approvedBucketName: options.artifactApprovedBucketName
+      });
+      const data = await approveMarketplaceRelease(options.db, {
+        artifactId: context.req.param("artifactId"),
+        staffPrincipalId: context.get("staffAuth").staffPrincipalId,
+        trackType: body.trackType as "internal" | "beta" | "production",
+        publicAccess: body.publicAccess as boolean | undefined,
+        note: body.note,
+        idempotencyKey: context.req.header("Idempotency-Key") ?? ""
+      });
+      return privateJson({ data }, 201);
+    } catch (error) {
+      if (error instanceof ArtifactPromotionError || error instanceof MarketplaceReleaseError) {
+        const status = error.code === "NOT_FOUND" ? 404 : error.code === "INVALID_INPUT" ? 400 :
+          error.code === "FOUR_EYES_REQUIRED" ? 403 : 409;
+        return privateJson({ error: { code: error.code, message: error.message } }, status);
+      }
+      throw error;
+    }
+  });
+
+  artifactRoutes.post("/releases/:releaseId/activate", createRequireStaffPermissionWithStepUp(options.db, options.auth, "globe.play.release.approve"), async (context) => {
+    const body = await context.req.json().catch(() => null) as { rolloutPercent?: unknown; note?: unknown } | null;
+    if (!body || typeof body.rolloutPercent !== "number" || typeof body.note !== "string") return privateJson({ error: { code: "INVALID_INPUT", message: "A rollout percentage and activation note are required." } }, 400);
+    try {
+      return privateJson({ data: await activateMarketplaceRelease(options.db, {
+        releaseId: context.req.param("releaseId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId,
+        rolloutPercent: body.rolloutPercent, note: body.note, idempotencyKey: context.req.header("Idempotency-Key") ?? ""
+      }) });
+    } catch (error) {
+      if (error instanceof MarketplaceReleaseError) return privateJson({ error: { code: error.code, message: error.message } }, error.code === "NOT_FOUND" ? 404 : error.code === "INVALID_INPUT" ? 400 : 409);
+      throw error;
+    }
+  });
+
+  artifactRoutes.post("/releases/:releaseId/rollout", createRequireStaffPermissionWithStepUp(options.db, options.auth, "globe.play.release.approve"), async (context) => {
+    const body = await context.req.json().catch(() => null) as { rolloutPercent?: unknown; note?: unknown } | null;
+    if (!body || typeof body.rolloutPercent !== "number" || typeof body.note !== "string") return privateJson({ error: { code: "INVALID_INPUT", message: "A rollout percentage and note are required." } }, 400);
+    try {
+      return privateJson({ data: await changeMarketplaceReleaseRollout(options.db, {
+        releaseId: context.req.param("releaseId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId,
+        rolloutPercent: body.rolloutPercent, note: body.note, idempotencyKey: context.req.header("Idempotency-Key") ?? ""
+      }) });
+    } catch (error) {
+      if (error instanceof MarketplaceReleaseError) return privateJson({ error: { code: error.code, message: error.message } }, error.code === "NOT_FOUND" ? 404 : error.code === "INVALID_INPUT" ? 400 : 409);
+      throw error;
+    }
+  });
+
+  artifactRoutes.post("/releases/:releaseId/pause", createRequireStaffPermissionWithStepUp(options.db, options.auth, "globe.play.distribution.revoke"), async (context) => {
+    const body = await context.req.json().catch(() => null) as { note?: unknown } | null;
+    if (!body || typeof body.note !== "string") return privateJson({ error: { code: "INVALID_INPUT", message: "A pause note is required." } }, 400);
+    try {
+      return privateJson({ data: await pauseMarketplaceRelease(options.db, {
+        releaseId: context.req.param("releaseId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId,
+        note: body.note, idempotencyKey: context.req.header("Idempotency-Key") ?? ""
+      }) });
+    } catch (error) {
+      if (error instanceof MarketplaceReleaseError) return privateJson({ error: { code: error.code, message: error.message } }, error.code === "NOT_FOUND" ? 404 : error.code === "INVALID_INPUT" ? 400 : 409);
+      throw error;
+    }
+  });
+
+  artifactRoutes.post("/releases/:releaseId/withdraw", createRequireStaffPermissionWithStepUp(options.db, options.auth, "globe.play.distribution.revoke"), async (context) => {
+    const body = await context.req.json().catch(() => null) as { note?: unknown } | null;
+    if (!body || typeof body.note !== "string") return privateJson({ error: { code: "INVALID_INPUT", message: "A withdrawal note is required." } }, 400);
+    try {
+      return privateJson({ data: await withdrawMarketplaceRelease(options.db, {
+        releaseId: context.req.param("releaseId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId,
+        note: body.note, idempotencyKey: context.req.header("Idempotency-Key") ?? ""
+      }) });
+    } catch (error) {
+      if (error instanceof MarketplaceReleaseError) return privateJson({ error: { code: error.code, message: error.message } }, error.code === "NOT_FOUND" ? 404 : error.code === "INVALID_INPUT" ? 400 : 409);
+      throw error;
+    }
+  });
+
+  artifactRoutes.post("/releases/:releaseId/rollback", createRequireStaffPermissionWithStepUp(options.db, options.auth, "globe.play.distribution.revoke"), async (context) => {
+    const body = await context.req.json().catch(() => null) as { targetReleaseId?: unknown; note?: unknown } | null;
+    if (!body || typeof body.targetReleaseId !== "string" || typeof body.note !== "string") return privateJson({ error: { code: "INVALID_INPUT", message: "A rollback target and note are required." } }, 400);
+    try {
+      return privateJson({ data: await rollbackMarketplaceRelease(options.db, {
+        releaseId: context.req.param("releaseId"), targetReleaseId: body.targetReleaseId,
+        staffPrincipalId: context.get("staffAuth").staffPrincipalId,
+        note: body.note, idempotencyKey: context.req.header("Idempotency-Key") ?? ""
+      }) });
+    } catch (error) {
+      if (error instanceof MarketplaceReleaseError) return privateJson({ error: { code: error.code, message: error.message } }, error.code === "NOT_FOUND" ? 404 : error.code === "INVALID_INPUT" ? 400 : 409);
+      throw error;
+    }
+  });
 
   artifactRoutes.get("/artifacts/security-reviews", async (context) => {
     const rawLimit = context.req.query("limit");

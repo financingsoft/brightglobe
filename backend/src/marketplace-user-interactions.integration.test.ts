@@ -475,6 +475,20 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
     });
     assert.equal((privatePublisherResponse as { publishedRevision?: { id?: string } }).publishedRevision?.id, originalResponseRevisionId);
     assert.equal("reviewedByStaffPrincipalId" in ((privatePublisherResponse as { revisions: Array<Record<string, unknown>> }).revisions[0] ?? {}), false);
+    await assert.rejects(
+      () => getMarketplacePublisherResponse(db, {
+        developerId: createUuidV7(now.getTime() + 6000), appId: app.id,
+        reviewId: moderationReview.reviewId, canonicalUserId: releaseManagerId
+      }),
+      (error: unknown) => error instanceof MarketplacePublisherResponseError && error.code === "NOT_FOUND"
+    );
+    await assert.rejects(
+      () => getMarketplacePublisherResponse(db, {
+        developerId: organization.id, appId: createUuidV7(now.getTime() + 6001),
+        reviewId: moderationReview.reviewId, canonicalUserId: releaseManagerId
+      }),
+      (error: unknown) => error instanceof MarketplacePublisherResponseError && error.code === "NOT_FOUND"
+    );
     const ownerEditedPublisherResponse = await editMarketplacePublisherResponse(db, {
       developerId: organization.id, appId: app.id, reviewId: moderationReview.reviewId,
       canonicalUserId: ownerId, body: "The publisher has supplied a final, owner-reviewed response.",

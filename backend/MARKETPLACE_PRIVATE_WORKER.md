@@ -56,6 +56,20 @@ The private API includes two authenticated read operations:
 
 Workspace members can see active member display names and roles. Only Owner/Admin receives pending invitation email addresses. The private DB role receives column-level SELECT on `public.canonical_user_profiles(canonical_user_id, display_name)`; it does not receive profile email, bio or locale access. Edge-IP and canonical-user/organization read limits apply. All responses remain private no-store.
 
+## Publisher response authoring
+
+The private Worker exposes the developer-organization-scoped publisher response lifecycle:
+
+- `GET /api/v1/play/developers/:developerId/apps/:appId/reviews/:reviewId/response`
+- `POST /api/v1/play/developers/:developerId/apps/:appId/reviews/:reviewId/response`
+- `PATCH /api/v1/play/developers/:developerId/apps/:appId/reviews/:reviewId/response`
+
+Every request resolves the canonical user from the Better Auth session and rechecks active organization membership in the transaction. Only `owner`, `admin`, and `release_manager` may author or edit; `analyst` and `support_readonly` are denied. The app and review must be published. The database's one-response-per-review unique index remains authoritative.
+
+Each create/edit writes an immutable pending response revision. An edit does not replace the prior approved pointer while moderation is pending; rejecting an edit retains the prior public version. The existing Staff Review Worker queue is `GET /api/v1/staff/play/publisher-responses`, with decisions at `POST /api/v1/staff/play/publisher-responses/:responseId/decision`. The staff queue and decisions remain private/no-store and require existing review permissions. No response is publicly projected until the separate approved projection path publishes it.
+
+The dedicated DB-role grants for response authoring and moderation are recorded in the draft migration `drizzle-drafts/0040_globe_play_review_enforcement_and_publisher_responses.sql` and its assertions. Merging code does not apply that draft or activate the role.
+
 ## Local validation
 
 1. Install backend dependencies from `backend/`.
@@ -82,8 +96,8 @@ Workspace members can see active member display names and roles. Only Owner/Admi
 
 ## Explicitly not done
 
-No role creation, grants, Neon migration, secret provisioning, Rate Limiting
+No role creation, draft grant application, Neon migration, secret provisioning, Rate Limiting
 namespace creation, Worker creation/deploy, DNS or Cloudflare route binding,
-R2/cache configuration, Production action or PR merge has been performed. The Worker
+R2/cache configuration or Production action has been performed. The Worker
 returns configuration-unavailable until every required binding and secret is
 provided.

@@ -423,6 +423,15 @@ export async function decidePublisherResponse(db:Database,input:{responseId:stri
     if (priorDecision) return { responseId: input.responseId, status: input.decision, replayed: true };
     const [response]=await tx.select().from(publisherResponses).where(eq(publisherResponses.id,input.responseId)).limit(1).for("update");
     if(!response||!response.pendingRevisionId)throw new ReviewEnforcementError("NOT_FOUND","A pending publisher response was not found.");
+    const [review] = await tx.select({ id: reviews.id, appId: reviews.appId, status: reviews.status })
+      .from(reviews).where(eq(reviews.id, response.reviewId)).for("update").limit(1);
+    if (!review || review.status !== "published") {
+      throw new ReviewEnforcementError("INVALID_STATE", "A publisher response can be approved only while its review remains published.");
+    }
+    const [app] = await tx.select({ developerId: apps.developerId, status: apps.status }).from(apps).where(eq(apps.id, review.appId)).limit(1);
+    if (!app || app.developerId !== response.developerId || app.status !== "published") {
+      throw new ReviewEnforcementError("INVALID_STATE", "A publisher response can be approved only while its app remains published.");
+    }
     const [revision]=await tx.select().from(publisherResponseRevisions).where(eq(publisherResponseRevisions.id,response.pendingRevisionId)).limit(1).for("update");
     if(!revision||revision.moderationStatus!=="pending")throw new ReviewEnforcementError("INVALID_STATE","The response revision is no longer pending.");
     await tx.update(publisherResponseRevisions).set({moderationStatus:input.decision,reviewedByStaffPrincipalId:input.staffPrincipalId,decisionCode:reasonCode,reviewedAt:now}).where(eq(publisherResponseRevisions.id,revision.id));

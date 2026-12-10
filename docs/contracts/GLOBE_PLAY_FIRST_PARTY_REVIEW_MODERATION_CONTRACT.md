@@ -266,7 +266,7 @@ Until then, Round 8 remains **IN_PROGRESS** or **BLOCKED**, not complete based o
 4. V1 includes helpful/not-helpful voting, one mutable vote per canonical user/review. Authors cannot vote on their own review. Public helpfulness totals remain omitted until a separately bounded aggregate/projection path is implemented.
 5. V1 includes review reporting, private user review history and a single publisher response per published review.
 6. Arbitrary user-to-user comments, threaded discussions and public comment feeds are explicitly deferred from V1. They are not a Round 8 blocker.
-7. Publisher response is V1: one response per published review, authored only by an active member of that app's developer organization with an approved response-capable role. It is separately labeled, cannot change the review/rating/votes, is versioned on edit, and is public only after staff moderation approval. No response is allowed on pending, hidden or removed reviews.
+7. Publisher response is V1: one response per published review, authored only by an active member of that app's developer organization with an approved response-capable role. The approved V1 roles are `owner`, `admin`, and `release_manager`; `analyst` and `support_readonly` are read-only for this capability. It is separately labeled, cannot change the review/rating/votes, is versioned on edit, and is public only after staff moderation approval. A new response or edit creates an immutable pending revision; an edit under moderation leaves the prior approved response public, and a rejected edit preserves that prior public revision. No response is allowed on pending, hidden or removed reviews.
 
 ### 14.2 Review states, editing, withdrawal and appeals
 

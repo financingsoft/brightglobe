@@ -20,6 +20,7 @@ import {
 import { createResendDeveloperInvitationDelivery } from "./marketplace/developer-invitation-email.js";
 import { bookmarkMarketplaceApp, followMarketplaceDeveloper, followMarketplaceDeveloperBySlug, getMarketplaceAppBookmarkStatus, getMarketplaceDeveloperFollowStatusBySlug, listMarketplaceUserLibrary, removeMarketplaceAppBookmark, unfollowMarketplaceDeveloper, unfollowMarketplaceDeveloperBySlug } from "./marketplace-user-interactions.js";
 import { editMarketplaceReview, getMarketplaceReviewVoteStatuses, listMarketplaceUserReviews, submitMarketplaceReview, voteOnMarketplaceReview, withdrawMarketplaceReview } from "./marketplace-reviews.js";
+import { createMarketplacePublisherResponse, editMarketplacePublisherResponse, getMarketplacePublisherResponse } from "./marketplace-publisher-responses.js";
 import { createDeveloperPrivateApp, type DeveloperRateLimitBinding } from "./marketplace/developer-private-app.js";
 import type { ArtifactQuarantineBucket } from "./marketplace/developer-artifact-routes.js";
 import {
@@ -118,7 +119,13 @@ const worker = {
         },
         appDependencies: {
           resolveIdentity: (incomingRequest) => resolveDeveloperRequestIdentity(db, auth, incomingRequest),
-          apps: appTransactions, rateLimit
+          apps: appTransactions,
+          publisherResponses: {
+            get: (input) => getMarketplacePublisherResponse(db, input),
+            create: (input) => createMarketplacePublisherResponse(db, input),
+            edit: (input) => editMarketplacePublisherResponse(db, input)
+          },
+          rateLimit
         },
         listingMediaDependencies: {
           resolveIdentity: (incomingRequest) => resolveDeveloperRequestIdentity(db, auth, incomingRequest),

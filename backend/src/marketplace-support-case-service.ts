@@ -54,9 +54,10 @@ export async function appendStaffSupportMessage(db: Database, input: {
     const [existing] = await tx.select().from(supportCaseEvents)
       .where(and(eq(supportCaseEvents.caseId, input.caseId), eq(supportCaseEvents.idempotencyKey, input.idempotencyKey))).limit(1);
     if (existing) {
-      const [message] = await tx.select().from(supportCaseMessages)
-        .where(and(eq(supportCaseMessages.caseId, input.caseId), eq(supportCaseMessages.authorStaffPrincipalId, input.staffPrincipalId)))
-        .orderBy(desc(supportCaseMessages.createdAt)).limit(1);
+      const messageId = typeof existing.metadata === "object" && existing.metadata !== null && "messageId" in existing.metadata
+        ? String(existing.metadata.messageId) : "";
+      const [message] = messageId ? await tx.select().from(supportCaseMessages)
+        .where(and(eq(supportCaseMessages.id, messageId), eq(supportCaseMessages.caseId, input.caseId), eq(supportCaseMessages.authorStaffPrincipalId, input.staffPrincipalId))).limit(1) : [];
       if (!message || message.body !== body || message.visibility !== input.visibility) {
         throw new SupportCaseServiceError("IDEMPOTENCY_CONFLICT", "The idempotency key was already used for a different request.");
       }
@@ -66,8 +67,9 @@ export async function appendStaffSupportMessage(db: Database, input: {
     if (!record) throw new SupportCaseServiceError("NOT_FOUND", "The support case does not exist.");
     if (record.status === "closed") throw new SupportCaseServiceError("CONFLICT", "Closed support cases cannot receive messages.");
     const now = new Date();
+    const messageId = createUuidV7();
     const message = {
-      id: createUuidV7(), caseId: input.caseId, authorKind: "staff" as const,
+      id: messageId, caseId: input.caseId, authorKind: "staff" as const,
       authorCanonicalUserId: null, authorStaffPrincipalId: input.staffPrincipalId,
       visibility: input.visibility, body, createdAt: now
     };
@@ -77,7 +79,7 @@ export async function appendStaffSupportMessage(db: Database, input: {
       actorCanonicalUserId: null, actorStaffPrincipalId: input.staffPrincipalId,
       eventType: "message_added", reasonCode: null, requestId: input.requestId ?? null,
       idempotencyKey: input.idempotencyKey, fromVersion: record.aggregateVersion,
-      toVersion: record.aggregateVersion, metadata: { visibility: input.visibility }, createdAt: now
+      toVersion: record.aggregateVersion, metadata: { visibility: input.visibility, messageId }, createdAt: now
     });
     return { message, replayed: false };
   });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  createOpswatMetaDefenderAdapter, createOstorlabMobileScanAdapter, createVirusTotalPrivateScanningAdapter, evaluateScanCoverage, SCAN_POLICIES, selectScanProviders, ScanProviderRegistry,
+  createOpswatMetaDefenderAdapter, createOstorlabMobileScanAdapter, createVirusTotalPrivateScanningAdapter, evaluateScanCoverage, SCAN_POLICIES, selectRegisteredScanProviders, selectScanProviders, ScanProviderRegistry,
   type NormalizedScanEvidence, type ProviderCapabilities
 } from "./apk-scan-providers.js";
 
@@ -64,7 +64,7 @@ test("Ostorlab adapter creates Android scans and remains contextual-only", async
   assert.equal(evaluateScanCoverage(SCAN_POLICIES.standard, [result]).verdict, "manual_review");
   assert.equal(calls.length, 3);
 });
-test("provider selection excludes disabled, unapproved, non-private and oversized providers", () => {
+test("enhanced provider registry composes OPSWAT, VirusTotal Private and Ostorlab", () => {\n  const registry = new ScanProviderRegistry();\n  registry.register(createOpswatMetaDefenderAdapter({ apiKey: "opswat", maxFileBytes: 1024, commercialUseApproved: true, privateProcessingApproved: true }));\n  registry.register(createVirusTotalPrivateScanningAdapter({ apiKey: "vt", maxFileBytes: 1024, storageRegion: "US", commercialUseApproved: true, privateProcessingApproved: true }));\n  registry.register(createOstorlabMobileScanAdapter({ apiKey: "ostorlab", maxFileBytes: 1024, scanProfile: "Fast Scan", commercialUseApproved: true, privateProcessingApproved: true }));\n  assert.deepEqual(selectRegisteredScanProviders(registry, SCAN_POLICIES.enhanced, 100).map((provider) => provider.capabilities.id), [\n    "opswat-metadefender", "virustotal-private", "ostorlab-mobile"\n  ]);\n  assert.equal(selectRegisteredScanProviders(registry, SCAN_POLICIES.standard, 100).length, 1);\n});\ntest("provider selection excludes disabled, unapproved, non-private and oversized providers", () => {
   assert.deepEqual(selectScanProviders([
     privateProvider,
     { ...privateProvider, id: "public-tier", privateProcessingApproved: false },

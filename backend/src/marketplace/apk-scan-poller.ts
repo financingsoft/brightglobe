@@ -41,7 +41,7 @@ export async function pollPendingOpswatJobs(input: {
     try {
       const result = await adapter.getStatus(job.providerJobId as string);
       const evidence = JSON.stringify({
-        provider: result.provider, providerJobId: result.providerJobId, verdict: result.verdict,
+        provider: result.provider, providerJobId: result.providerJobId, verdict: result.verdict, coverageClass: result.coverageClass,
         detectionCount: result.detectionCount ?? null, engineCount: result.engineCount ?? null,
         completedAt: result.completedAt ?? null, findings: result.findings
       });

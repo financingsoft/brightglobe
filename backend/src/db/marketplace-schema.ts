@@ -548,6 +548,105 @@ export const appArtifacts = marketplace.table("app_artifacts", {
   check("app_artifacts_approval_status_check", sql.raw("approval_status IN ('pending','approved','rejected','revoked')"))
 ]);
 
+export const appArtifactSecurityReviews = marketplace.table("app_artifact_security_reviews", {
+  id: uuid("id").primaryKey(),
+  artifactId: uuid("artifact_id").notNull().references(() => appArtifacts.id, { onDelete: "restrict" }),
+  status: varchar("status", { length: 24 }).notNull().default("pending"),
+  reviewerStaffPrincipalId: uuid("reviewer_staff_principal_id").references(() => staffPrincipals.id, { onDelete: "restrict" }),
+  claimedAt: timestamp("claimed_at", { withTimezone: true }),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+  reasonCode: varchar("reason_code", { length: 80 }),
+  note: varchar("note", { length: 2000 }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
+}, (t) => [
+  uniqueIndex("app_artifact_security_reviews_artifact_uidx").on(t.artifactId),
+  index("app_artifact_security_reviews_status_idx").on(t.status, t.createdAt),
+  check("app_artifact_security_reviews_status_check", sql.raw("status IN ('pending','in_review','security_cleared','rejected')")),
+  check("app_artifact_security_reviews_assignment_check", sql.raw("(status = 'pending' AND reviewer_staff_principal_id IS NULL AND claimed_at IS NULL AND completed_at IS NULL) OR (status = 'in_review' AND reviewer_staff_principal_id IS NOT NULL AND claimed_at IS NOT NULL AND completed_at IS NULL) OR (status IN ('security_cleared','rejected') AND reviewer_staff_principal_id IS NOT NULL AND claimed_at IS NOT NULL AND completed_at IS NOT NULL)"))
+]);
+
+export const appArtifactSecurityReviewEvents = marketplace.table("app_artifact_security_review_events", {
+  id: uuid("id").primaryKey(),
+  securityReviewId: uuid("security_review_id").notNull().references(() => appArtifactSecurityReviews.id, { onDelete: "restrict" }),
+  actorStaffPrincipalId: uuid("actor_staff_principal_id").notNull().references(() => staffPrincipals.id, { onDelete: "restrict" }),
+  eventType: varchar("event_type", { length: 32 }).notNull(),
+  reasonCode: varchar("reason_code", { length: 80 }),
+  note: varchar("note", { length: 2000 }).notNull(),
+  evidence: jsonb("evidence").$type<Record<string, unknown>>().notNull().default({}),
+  idempotencyKey: varchar("idempotency_key", { length: 128 }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
+}, (t) => [
+  uniqueIndex("app_artifact_security_review_events_idempotency_uidx").on(t.securityReviewId, t.idempotencyKey),
+  index("app_artifact_security_review_events_created_idx").on(t.securityReviewId, t.createdAt),
+  check("app_artifact_security_review_events_type_check", sql.raw("event_type IN ('claimed','finding','security_cleared','rejected')")),
+  check("app_artifact_security_review_events_note_check", sql.raw("length(trim(note)) BETWEEN 1 AND 2000"))
+]);
+
+export const appReleaseTracks = marketplace.table("app_release_tracks", {
+  id: uuid("id").primaryKey(),
+  appId: uuid("app_id").notNull().references(() => apps.id, { onDelete: "restrict" }),
+  trackType: varchar("track_type", { length: 16 }).notNull(),
+  status: varchar("status", { length: 16 }).notNull().default("active"),
+  publicAccess: boolean("public_access").notNull().default(false),
+  rolloutPercent: smallint("rollout_percent").notNull().default(100),
+  regionPolicy: jsonb("region_policy").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
+}, (t) => [
+  uniqueIndex("app_release_tracks_app_type_uidx").on(t.appId, t.trackType),
+  index("app_release_tracks_status_idx").on(t.status, t.trackType),
+  check("app_release_tracks_type_check", sql.raw("track_type IN ('internal','beta','production')")),
+  check("app_release_tracks_status_check", sql.raw("status IN ('active','paused','withdrawn')")),
+  check("app_release_tracks_rollout_check", sql.raw("rollout_percent BETWEEN 0 AND 100")),
+  check("app_release_tracks_public_check", sql.raw("track_type <> 'production' OR public_access = true"))
+]);
+
+export const appReleases = marketplace.table("app_releases", {
+  id: uuid("id").primaryKey(),
+  appVersionId: uuid("app_version_id").notNull().references(() => appVersions.id, { onDelete: "restrict" }),
+  artifactId: uuid("artifact_id").notNull().references(() => appArtifacts.id, { onDelete: "restrict" }),
+  trackId: uuid("track_id").notNull().references(() => appReleaseTracks.id, { onDelete: "restrict" }),
+  status: varchar("status", { length: 20 }).notNull().default("pending_approval"),
+  rolloutPercent: smallint("rollout_percent").notNull().default(0),
+  idempotencyKey: varchar("idempotency_key", { length: 128 }).notNull(),
+  approvedByStaffPrincipalId: uuid("approved_by_staff_principal_id").references(() => staffPrincipals.id, { onDelete: "restrict" }),
+  approvedAt: timestamp("approved_at", { withTimezone: true }),
+  activatedAt: timestamp("activated_at", { withTimezone: true }),
+  pausedAt: timestamp("paused_at", { withTimezone: true }),
+  withdrawnAt: timestamp("withdrawn_at", { withTimezone: true }),
+  rollbackTargetReleaseId: uuid("rollback_target_release_id"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
+}, (t) => [
+  uniqueIndex("app_releases_idempotency_uidx").on(t.idempotencyKey),
+  uniqueIndex("app_releases_track_version_uidx").on(t.trackId, t.appVersionId),
+  index("app_releases_track_status_idx").on(t.trackId, t.status, t.updatedAt),
+  index("app_releases_artifact_idx").on(t.artifactId, t.status),
+  check("app_releases_status_check", sql.raw("status IN ('pending_approval','approved','active','paused','withdrawn','rolled_back','rejected')")),
+  check("app_releases_rollout_check", sql.raw("rollout_percent BETWEEN 0 AND 100")),
+  check("app_releases_approval_check", sql.raw("status NOT IN ('approved','active','paused','withdrawn','rolled_back') OR (approved_by_staff_principal_id IS NOT NULL AND approved_at IS NOT NULL)")),
+  check("app_releases_activation_check", sql.raw("status <> 'active' OR (activated_at IS NOT NULL AND rollout_percent BETWEEN 1 AND 100)")),
+  foreignKey({ columns: [t.rollbackTargetReleaseId], foreignColumns: [t.id], name: "app_releases_rollback_target_fk" })
+]);
+
+export const appReleaseEvents = marketplace.table("app_release_events", {
+  id: uuid("id").primaryKey(),
+  releaseId: uuid("release_id").notNull().references(() => appReleases.id, { onDelete: "restrict" }),
+  actorStaffPrincipalId: uuid("actor_staff_principal_id").notNull().references(() => staffPrincipals.id, { onDelete: "restrict" }),
+  eventType: varchar("event_type", { length: 32 }).notNull(),
+  reasonCode: varchar("reason_code", { length: 80 }),
+  note: varchar("note", { length: 2000 }).notNull(),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+  idempotencyKey: varchar("idempotency_key", { length: 128 }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
+}, (t) => [
+  uniqueIndex("app_release_events_idempotency_uidx").on(t.releaseId, t.idempotencyKey),
+  index("app_release_events_created_idx").on(t.releaseId, t.createdAt),
+  check("app_release_events_type_check", sql.raw("event_type IN ('submitted','approved','activated','rollout_changed','paused','withdrawn','rolled_back','revoked')")),
+  check("app_release_events_note_check", sql.raw("length(trim(note)) BETWEEN 1 AND 2000"))
+]);
+
 export const distributionSources = marketplace.table("distribution_sources", {
   id: uuid("id").primaryKey(),
   appVersionId: uuid("app_version_id").notNull().references(() => appVersions.id, { onDelete: "restrict" }),
@@ -1156,6 +1255,11 @@ export const marketplaceSchema = {
   appArtifactScanProviderEvidence,
   appArtifactScanProviderHealth,
   appArtifacts,
+  appArtifactSecurityReviews,
+  appArtifactSecurityReviewEvents,
+  appReleaseTracks,
+  appReleases,
+  appReleaseEvents,
   distributionSources,
   reviews,
   reviewRevisions,

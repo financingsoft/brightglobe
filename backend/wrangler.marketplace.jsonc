@@ -4,6 +4,7 @@
   "main": "src/marketplace-worker.ts",
   "compatibility_date": "2026-11-17",
   "compatibility_flags": ["nodejs_compat"],
+  "triggers": { "crons": ["*/5 * * * *"] },
   "workers_dev": false,
   "r2_buckets": [{"binding":"ARTIFACT_QUARANTINE","bucket_name":"globe-play-artifacts-quarantine","preview_bucket_name":"globe-play-artifacts-quarantine-preview"}],
   "vars": {

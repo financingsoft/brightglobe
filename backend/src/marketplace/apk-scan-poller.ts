@@ -83,7 +83,7 @@ export async function pollPendingOpswatJobs(input: {
       await input.database.update(appArtifactScanProviderJobs).set({
         attemptCount, status: exhausted ? "manual_review" : "pending",
         verdict: exhausted ? "error" : "pending",
-        nextPollAt: exhausted ? null : new Date(now.getTime() + Math.min(30 * 60_000, 60_000 * 2 ** Math.min(attemptCount, 5))),
+        nextPollAt: exhausted ? null : pollRetryAt(now, attemptCount),
         lastErrorCode: "provider_poll_failed", updatedAt: now
       }).where(eq(appArtifactScanProviderJobs.id, job.id));
       if (exhausted) await input.database.update(appArtifactScanRuns).set({

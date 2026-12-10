@@ -85,6 +85,11 @@ test("OPSWAT adapter requires commercial/private approval and normalizes async r
     adapter.submit({ bytes: new Uint8Array([0, 1, 2, 3]).buffer, fileName: "bad.apk", sha256: "0".repeat(64) }),
     /SHA-256 does not match/
   );
+  const invalidMagic = new Uint8Array([0, 1, 2, 3]);
+  const invalidDigest = await crypto.subtle.digest("SHA-256", invalidMagic);
+  const invalidSha = Array.from(new Uint8Array(invalidDigest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  await assert.rejects(adapter.submit({ bytes: invalidMagic.buffer, fileName: "not-an-apk.apk", sha256: invalidSha }), /ZIP magic bytes are invalid/);
+  assert.equal(calls.length, 0);
   const submitted = await adapter.submit({ bytes: fixture.buffer, fileName: "fixture.apk", sha256 });
   assert.equal(submitted.jobId, "data-12345678");
   const result = await adapter.getStatus(submitted.jobId);

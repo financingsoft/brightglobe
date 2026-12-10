@@ -335,3 +335,40 @@ First-party references:
 - Terms and Conditions: https://www.attachmentscanner.com/terms
 - Plans and Pricing: https://www.attachmentscanner.com/plans-and-pricing
 - API reference: https://www.attachmentscanner.com/docs/api.html
+
+
+## 12.10 Round 9 policy implementation conformance finding — 2026-12-10
+
+Source-level inspection of the merged Round 9 provider registry, dispatcher, poller and fixture tests found a policy-evaluator mismatch. This is an implementation defect against the already approved §12.2/§12.5 policy semantics, not a product-policy change.
+
+### Existing contract semantics remain authoritative
+
+- Standard: at least two independent providers with `multi_engine_malware`.
+- Enhanced: all Standard requirements, plus completed `mobile_static_analysis` evidence.
+- Maximum: at least three independent `multi_engine_malware` providers, plus completed `private_reputation` and `mobile_static_analysis` evidence.
+- VirusTotal Private and Ostorlab are contextual capability providers only; neither can count toward the multi-engine provider minimum.
+- Missing or incomplete required capability evidence must remain `manual_review`; a malicious result remains `rejected`.
+
+### Observed implementation gap
+
+In `backend/src/marketplace/apk-scan-providers.ts`:
+
+1. `selectScanProviders` treats `minimumIndependentProviders` as a minimum total number of selected adapters, while `evaluateScanCoverage` interprets it as the minimum number of clean multi-engine providers. Those are not equivalent.
+2. The evaluator counts only clean `multi_engine_malware` evidence and never checks whether Enhanced has mobile static-analysis evidence or Maximum has private-reputation and mobile static-analysis evidence.
+3. The current Enhanced fixture demonstrates selecting one OPSWAT malware provider plus Ostorlab, but this selection cannot satisfy the contract's two independent malware-provider minimum.
+4. The current Maximum fixture demonstrates selecting OPSWAT + VirusTotal Private + Ostorlab. That set contains only one multi-engine malware provider and therefore cannot satisfy the three-provider malware minimum.
+5. The registry/selection path has a hard three-adapter cap, while the written Maximum policy can require three malware providers plus two supplementary capability providers unless a future qualified vendor contractually supplies multiple capability classes. The current initial adapter portfolio cannot meet Maximum.
+
+### Required correction before claiming Enhanced/Maximum policy support
+
+- Keep the product policy above unchanged; do not reduce the Standard/Enhanced/Maximum independent malware thresholds to fit the current vendors.
+- Make provider selection capability-aware and explicitly count independent providers only within the `multi_engine_malware` class.
+- Make the evaluator verify every policy-required capability with completed, hash-bound evidence, as well as the required independent malware count.
+- Ensure contextual providers can contribute their required capability evidence but never increment the malware-provider count.
+- If no qualified/approved provider set can satisfy the full policy within its cost and configured provider limits, return an explicit unsatisfied selection and `manual_review`; do not submit partial jobs and later imply policy coverage.
+- Resolve the initial three-adapter cap versus Maximum's potential five adapters by either keeping Maximum unavailable until a qualified combined-capability provider exists, or submitting a separately reviewed contract amendment before expanding the cap. Do not silently change topology or the policy threshold.
+- Update tests to prove the complete evidence matrix for Standard, Enhanced and Maximum, including missing capability, wrong capability class, duplicate provider identity, pending evidence, provider failure, hash mismatch, cost ceiling and provider-count boundary.
+
+### Execution boundary
+
+The durable dispatcher and poller currently process only `opswat-metadefender`; VirusTotal Private and Ostorlab are registered/tested adapters but are not wired into durable scheduled submission/polling. Implementing multi-provider scheduling must wait until the policy evaluator and selection defect above are fixed and contract tests prove that unqualified/disabled providers receive no artifact bytes. No real APKs, live billable scans, credentials or production changes are permitted during this correction.

@@ -78,6 +78,13 @@ test("OPSWAT adapter requires commercial/private approval and normalizes async r
   assert.equal(result.engineCount, 12);
   assert.equal(calls.length, 2);
   assert.equal((calls[0].init?.headers as Record<string, string>).apikey, "test-key");
+  const inconsistent = createOpswatMetaDefenderAdapter({
+    apiKey: "test-key", maxFileBytes: 1024, commercialUseApproved: true, privateProcessingApproved: true,
+    fetcher: async () => Response.json({ data_id: "data-87654321", scan_results: {
+      progress_percentage: 100, scan_all_result_i: 0, total_detected_avs: 1, total_avs: 12
+    } })
+  });
+  assert.equal((await inconsistent.getStatus("data-87654321")).verdict, "suspicious");
   assert.equal(createOpswatMetaDefenderAdapter({
     apiKey: "test-key", maxFileBytes: 1024, commercialUseApproved: true, privateProcessingApproved: false
   }).capabilities.enabled, false);

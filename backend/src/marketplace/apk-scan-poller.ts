@@ -54,7 +54,7 @@ async function aggregateRun(input: {
   const jobIds = jobs.map((job) => job.id);
   const rows = await input.database.select().from(appArtifactScanProviderEvidence)
     .where(inArray(appArtifactScanProviderEvidence.providerJobId, jobIds))
-    .orderBy(asc(appArtifactScanProviderEvidence.createdAt));
+    .orderBy(asc(appArtifactScanProviderEvidence.createdAt), asc(appArtifactScanProviderEvidence.id));
   const latest = new Map<string, NormalizedScanEvidence>();
   for (const row of rows) {
     if (row.evidenceType !== "poll_result") continue;
@@ -139,13 +139,18 @@ export async function pollPendingScanProviderJobs(input: {
         ? rawResult : [rawResult as NormalizedScanEvidence];
       if (rawResults.length === 0) throw new Error("Provider returned no capability evidence.");
       const processed: Array<{ result: NormalizedScanEvidence; normalized: Record<string, unknown> }> = [];
+      const seenCapabilities = new Set<NormalizedScanEvidence["capability"]>();
       for (const raw of rawResults) {
         let result = raw;
+        if (seenCapabilities.has(result.capability)) {
+          result = { ...result, verdict: "suspicious", findings: [...result.findings, "duplicate_capability_evidence"] };
+        }
+        seenCapabilities.add(result.capability);
         const supportedCapability = provider.capabilities.capabilities.includes(result.capability);
         const expectedCoverage = result.capability === "multi_engine_malware"
           ? result.coverageClass === "multi_engine_malware"
           : result.coverageClass === "contextual_analysis";
-        if (result.provider !== job.providerId || !supportedCapability || !expectedCoverage) {
+        if (result.provider !== job.providerId || result.providerJobId !== job.providerJobId || !supportedCapability || !expectedCoverage) {
           result = { ...result, verdict: "suspicious", findings: [...result.findings, "provider_identity_or_capability_mismatch"] };
         }
         if (result.verdict !== "pending" && result.fileSha256 !== job.sha256) {

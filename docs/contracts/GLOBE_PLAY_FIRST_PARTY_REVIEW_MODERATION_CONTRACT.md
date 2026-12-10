@@ -136,7 +136,7 @@ Proposed baseline:
 - public response content is projected only after approval;
 - publisher response routes and data are isolated from user review ownership and staff decision fields.
 
-Whether publisher responses are editable, reportable, translated, or subject to the same moderation queue requires Product/Trust & Safety approval.
+V1 Product/Trust & Safety decision: publisher responses are editable by active `owner`, `admin`, and `release_manager` members only; `analyst` and `support_readonly` cannot create or edit them. Each edit creates an immutable pending revision in the existing staff moderation queue. The prior approved response remains public until the edit is approved; rejecting an edit preserves the prior public revision. Publisher-response translation and user reporting are deferred from V1.
 
 ## 7. Rating aggregate and public projection
 

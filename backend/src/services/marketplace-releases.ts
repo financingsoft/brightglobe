@@ -83,10 +83,10 @@ export async function approveMarketplaceRelease(db: Database, input: {
   }
   return db.transaction(async (tx) => {
     const [existing] = await tx.select({
-      id: appReleases.id, status: appReleases.status, artifactId: appReleases.artifactId
+      id: appReleases.id, status: appReleases.status, artifactId: appReleases.artifactId, approvedByStaffPrincipalId: appReleases.approvedByStaffPrincipalId
     }).from(appReleases).where(eq(appReleases.idempotencyKey, input.idempotencyKey)).limit(1);
     if (existing) {
-      if (existing.artifactId !== input.artifactId) throw new MarketplaceReleaseError("IDEMPOTENCY_CONFLICT", "The idempotency key belongs to another artifact release.");
+      if (existing.artifactId !== input.artifactId || existing.approvedByStaffPrincipalId !== input.staffPrincipalId) throw new MarketplaceReleaseError("IDEMPOTENCY_CONFLICT", "The idempotency key belongs to another artifact release or approver.");
       return { releaseId: existing.id, status: existing.status, replayed: true };
     }
     const artifact = await requireReleaseEvidence(tx, input.artifactId);

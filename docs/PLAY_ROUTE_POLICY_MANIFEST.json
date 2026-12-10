@@ -1042,26 +1042,10 @@
       "cacheKey": [],
       "invalidationTags": [],
       "methods": [
-        "PATCH"
-      ],
-      "notes": "Owner-only review revision submission; new revisions remain pending moderation.",
-      "implementationStatus": "implemented-module"
-    },
-    {
-      "id": "user-review-withdraw-api",
-      "pattern": "/api/v1/play/reviews/{reviewId}",
-      "surface": "marketplace-private-api",
-      "access": "authenticated",
-      "cache": "private-no-store",
-      "ttlSeconds": 0,
-      "seo": "noindex",
-      "locale": "none",
-      "cacheKey": [],
-      "invalidationTags": [],
-      "methods": [
+        "PATCH",
         "DELETE"
       ],
-      "notes": "Author-only withdrawal of a pending or published review; transactionally cancels active moderation assignment, removes public projection eligibility, subtracts the eligible rating contribution once and starts the 30-day repost eligibility window. Hidden, removed, rejected or appealed reviews cannot use withdrawal to bypass moderation.",
+      "notes": "Owner-only review revision submission (PATCH) and author withdrawal (DELETE). Withdrawal is limited to pending/published reviews, cancels active moderation assignment, removes public projection eligibility, subtracts an eligible rating once and starts the 30-day repost eligibility window; open appeals and hidden/removed/rejected reviews cannot use withdrawal to bypass moderation.",
       "implementationStatus": "implemented-module"
     },
     {

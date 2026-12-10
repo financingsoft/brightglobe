@@ -70,11 +70,14 @@ test("enhanced provider registry composes OPSWAT, VirusTotal Private and Ostorla
   registry.register(createVirusTotalPrivateScanningAdapter({ apiKey: "vt", maxFileBytes: 1024, storageRegion: "US", estimatedCostMicrounits: 50, commercialUseApproved: true, privateProcessingApproved: true }));
   registry.register(createOstorlabMobileScanAdapter({ apiKey: "ostorlab", maxFileBytes: 1024, scanProfile: "Fast Scan", estimatedCostMicrounits: 200, commercialUseApproved: true, privateProcessingApproved: true }));
   assert.deepEqual(selectRegisteredScanProviders(registry, SCAN_POLICIES.enhanced, 100).map((provider) => provider.capabilities.id), [
+    "opswat-metadefender", "ostorlab-mobile"
+  ]);
+  assert.deepEqual(selectRegisteredScanProviders(registry, SCAN_POLICIES.maximum, 100).map((provider) => provider.capabilities.id), [
     "opswat-metadefender", "virustotal-private", "ostorlab-mobile"
   ]);
   assert.equal(selectRegisteredScanProviders(registry, SCAN_POLICIES.standard, 100).length, 1);
-  assert.equal(selectRegisteredScanProviders(registry, SCAN_POLICIES.enhanced, 100, 350).length, 3);
-  assert.equal(selectRegisteredScanProviders(registry, SCAN_POLICIES.enhanced, 100, 300).length, 2);
+  assert.equal(selectRegisteredScanProviders(registry, SCAN_POLICIES.maximum, 100, 350).length, 3);
+  assert.equal(selectRegisteredScanProviders(registry, SCAN_POLICIES.maximum, 100, 300).length, 2);
 });
 
 test("provider selection excludes disabled, unapproved, non-private and oversized providers", () => {

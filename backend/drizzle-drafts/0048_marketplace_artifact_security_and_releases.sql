@@ -108,14 +108,20 @@ GRANT SELECT ON TABLE
   marketplace.app_artifact_scan_provider_jobs, marketplace.app_artifact_scan_provider_evidence,
   marketplace.storage_object_versions, marketplace.distribution_sources
 TO brightglobe_play_staff_review_app;
-GRANT SELECT, INSERT, UPDATE ON TABLE marketplace.app_artifact_security_reviews
+GRANT SELECT, INSERT ON TABLE marketplace.app_artifact_security_reviews
   TO brightglobe_play_staff_review_app;
+GRANT UPDATE (status, reviewer_staff_principal_id, claimed_at, completed_at, reason_code, note, updated_at)
+  ON TABLE marketplace.app_artifact_security_reviews TO brightglobe_play_staff_review_app;
 GRANT SELECT, INSERT ON TABLE marketplace.app_artifact_security_review_events
   TO brightglobe_play_staff_review_app;
-GRANT SELECT, INSERT, UPDATE ON TABLE marketplace.app_release_tracks
+GRANT SELECT, INSERT ON TABLE marketplace.app_release_tracks
   TO brightglobe_play_staff_review_app;
-GRANT SELECT, INSERT, UPDATE ON TABLE marketplace.app_releases
+GRANT UPDATE (status, public_access, rollout_percent, region_policy, updated_at)
+  ON TABLE marketplace.app_release_tracks TO brightglobe_play_staff_review_app;
+GRANT SELECT, INSERT ON TABLE marketplace.app_releases
   TO brightglobe_play_staff_review_app;
+GRANT UPDATE (status, rollout_percent, approved_by_staff_principal_id, approved_at, activated_at, paused_at, withdrawn_at, rollback_target_release_id, updated_at)
+  ON TABLE marketplace.app_releases TO brightglobe_play_staff_review_app;
 GRANT SELECT, INSERT ON TABLE marketplace.app_release_events
   TO brightglobe_play_staff_review_app;
 GRANT INSERT ON TABLE marketplace.storage_object_versions TO brightglobe_play_staff_review_app;
@@ -124,7 +130,6 @@ GRANT UPDATE (storage_object_version_id, signer_fingerprint, provenance, approva
 GRANT UPDATE (status, sha256, object_etag, verified_at, updated_at, size_bytes)
   ON TABLE marketplace.storage_object_versions TO brightglobe_play_staff_review_app;
 GRANT UPDATE (status, updated_at) ON TABLE marketplace.app_versions TO brightglobe_play_staff_review_app;
-GRANT SELECT, INSERT, UPDATE ON TABLE marketplace.distribution_sources TO brightglobe_play_staff_review_app;
 
 -- Public downloads read only the approved release projection and approved R2 object metadata.
 GRANT SELECT ON TABLE

@@ -6,7 +6,7 @@ import { createRequireStaffPermission, createRequireStaffPermissionWithStepUp, t
 import type { Database } from "./db/client.js";
 import { appListingAppealEvents, appListingAppeals, appListingReviewAssignments, appListingReviewEvents, appListingSubmissions, apps } from "./db/marketplace-schema.js";
 import { createStaffStepUpRoutes } from "./routes/staff-step-up.js";
-import { reviewModerationAssignments, reviewRevisions, reviews, apps as marketplaceApps } from "./db/marketplace-schema.js";
+import { reviewModerationAssignments, reviewRevisions, reviews, apps as marketplaceApps, publisherResponses, publisherResponseRevisions } from "./db/marketplace-schema.js";
 import { claimReviewModeration, ReviewModerationAssignmentError, recordReviewModerationFinding, decideReviewModeration, ReviewModerationDecisionError, claimReviewAppeal, recordReviewAppealFinding, decideReviewAppeal, ReviewAppealError, requestReviewEnforcement, decideReviewEnforcement, ReviewEnforcementError, decidePublisherResponse } from "./marketplace-review-moderation-service.js";
 import { staffAuditEvents } from "./db/schema.js";
 import { createUuidV7, isUuidV7 } from "./identity/ids.js";

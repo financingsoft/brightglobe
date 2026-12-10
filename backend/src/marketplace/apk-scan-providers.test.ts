@@ -131,8 +131,8 @@ test("OPSWAT adapter requires commercial/private approval and normalizes async r
       calls.push({ url: String(input), init });
       if (String(input).endsWith("/apikey/")) return Response.json({ enforce_private_scan: true, max_upload_file_size: 1 });
       if (String(input).endsWith("/file")) return Response.json({ data_id: "data-12345678" });
-      return Response.json({ data_id: "data-12345678", scan_results: {
-        progress_percentage: 100, scan_all_result_i: 0, total_detected_avs: 0, total_avs: 12
+      return Response.json({ data_id: "data-12345678", process_info: { progress_percentage: 100 }, scan_results: {
+        scan_all_result_i: 0, total_detected_avs: 0, total_avs: 12
       } });
     }
   });
@@ -165,12 +165,12 @@ test("OPSWAT adapter requires commercial/private approval and normalizes async r
   assert.equal(publicTierCalls, 1);
   const inconsistent = createOpswatMetaDefenderAdapter({
     apiKey: "test-key", maxFileBytes: 1024, commercialUseApproved: true, privateProcessingApproved: true,
-    fetcher: async () => Response.json({ data_id: "data-87654321", scan_results: {
-      progress_percentage: 100, scan_all_result_i: 0, total_detected_avs: 1, total_avs: 12
+    fetcher: async () => Response.json({ data_id: "data-87654321", process_info: { progress_percentage: 100 }, scan_results: {
+      scan_all_result_i: 0, total_detected_avs: 1, total_avs: 12
     } })
   });
   assert.equal((await inconsistent.getStatus("data-87654321")).verdict, "suspicious");
-  const incomplete = createOpswatMetaDefenderAdapter({ apiKey: "test-key", maxFileBytes: 1024, commercialUseApproved: true, privateProcessingApproved: true, fetcher: async () => Response.json({ scan_results: { progress_percentage: 100, scan_all_result_i: 0 } }) });
+  const incomplete = createOpswatMetaDefenderAdapter({ apiKey: "test-key", maxFileBytes: 1024, commercialUseApproved: true, privateProcessingApproved: true, fetcher: async () => Response.json({ process_info: { progress_percentage: 100 }, scan_results: { scan_all_result_i: 0 } }) });
   assert.equal((await incomplete.getStatus("data-11111111")).verdict, "suspicious");
   assert.equal(createOpswatMetaDefenderAdapter({
     apiKey: "test-key", maxFileBytes: 1024, commercialUseApproved: true, privateProcessingApproved: false

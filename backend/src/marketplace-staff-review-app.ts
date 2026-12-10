@@ -162,7 +162,10 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     if (status && !["open", "in_progress", "waiting_requester", "waiting_internal", "escalated", "resolved", "closed"].includes(status)) {
       return privateJson({ error: { code: "INVALID_STATUS", message: "The support case status is invalid." } }, 400);
     }
-    const permissions = context.get("staffAuth").permissions;\n    const data = await listStaffSupportCases(options.db, { limit, status: status as never, canReadRestricted: permissions.has("globe.play.evidence.read") });
+    const permissions = context.get("staffAuth").permissions;\n    const rawBefore = context.req.query("before");
+    const before = rawBefore ? new Date(rawBefore) : undefined;
+    if (before && Number.isNaN(before.getTime())) return privateJson({ error: { code: "INVALID_CURSOR", message: "The before cursor must be an ISO timestamp." } }, 400);
+    const data = await listStaffSupportCases(options.db, { limit, status: status as never, before, canReadRestricted: permissions.has("globe.play.evidence.read") });
     return privateJson({ data });
   });
 
@@ -185,6 +188,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
       const result = await appendStaffSupportMessage(options.db, {
         caseId: context.req.param("caseId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId,
         body: body.body, visibility: body.visibility, idempotencyKey: context.req.header("Idempotency-Key") ?? "",
+        canReadRestricted: context.get("staffAuth").permissions.has("globe.play.evidence.read"),
         requestId: context.req.header("CF-Ray") ?? undefined
       });
       return privateJson({ data: result }, result.replayed ? 200 : 201);
@@ -213,6 +217,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
         caseId: context.req.param("caseId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId,
         action: body.action as never, expectedVersion: body.expectedVersion,
         permissions: context.get("staffAuth").permissions, reasonCode: body.reasonCode,
+        canReadRestricted: context.get("staffAuth").permissions.has("globe.play.evidence.read"),
         idempotencyKey: context.req.header("Idempotency-Key") ?? "", requestId: context.req.header("CF-Ray") ?? undefined
       });
       return privateJson({ data: result });

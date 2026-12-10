@@ -199,7 +199,7 @@ export async function dispatchQuarantinedApkEvents(config: ApkScanDispatchConfig
       await updateOutbox(config.database, event.eventId, {
         dispatchedAt: now, leaseOwner: null, leaseExpiresAt: null, lastErrorCode: "idempotent_provider_job_exists"
       });
-      manualReview += 1;
+      if (prepared.status === "submitting" || (prepared.status !== "pending" && prepared.status !== "completed")) manualReview += 1;
       continue;
     }
 

@@ -181,6 +181,9 @@ test("contextual analysis can never masquerade as multi-engine malware coverage"
   assert.equal(evaluate(SCAN_POLICIES.standard, [
     one, evidence("ostorlab-mobile", "multi_engine_malware", "clean", "contextual_analysis")
   ]).verdict, "manual_review");
+  assert.equal(evaluate(SCAN_POLICIES.standard, [
+    one, evidence("virustotal-private", "multi_engine_malware", "clean", "multi_engine_malware")
+  ]).verdict, "manual_review");
 });
 
 test("malicious, suspicious, pending, unsupported, failed and malformed evidence fail closed", () => {

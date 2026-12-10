@@ -164,7 +164,7 @@ test("OPSWAT adapter requires commercial/private approval and normalizes async r
   assert.equal(manifest?.versionName, "1.2.3");
   assert.equal(manifest?.versionCode, "12");
   assert.equal(manifest?.targetSdkVersion, 35);
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 5);
   assert.equal((calls[0]?.init?.headers as Record<string, string>).apikey, "test-key");
   let publicTierCalls = 0;
   const publicTier = createOpswatMetaDefenderAdapter({ apiKey: "test-key", maxFileBytes: 1024, commercialUseApproved: true, privateProcessingApproved: true, fetcher: async () => { publicTierCalls += 1; return Response.json({ enforce_private_scan: false, max_upload_file_size: 1 }); } });

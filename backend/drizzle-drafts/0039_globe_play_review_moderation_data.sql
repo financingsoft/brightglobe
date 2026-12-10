@@ -18,7 +18,6 @@ ALTER TABLE marketplace.review_revisions
 ALTER TABLE marketplace.review_revisions
   ADD CONSTRAINT review_revisions_rating_check CHECK (rating BETWEEN 1 AND 5);
 --> statement-breakpoint
---> statement-breakpoint
 ALTER TABLE marketplace.reviews
   DROP CONSTRAINT reviews_status_check;
 --> statement-breakpoint

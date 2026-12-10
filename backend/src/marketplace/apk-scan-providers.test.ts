@@ -20,6 +20,18 @@ test("provider selection excludes disabled, unapproved, non-private and oversize
   assert.deepEqual(selectScanProviders([privateProvider], SCAN_POLICIES.standard, 100_001), []);
 });
 
+
+test("enhanced policy composes independent providers instead of requiring one vendor to do everything", () => {
+  const mobile: ProviderCapabilities = {
+    id: "ostorlab", capabilities: ["mobile_static_analysis"], maxFileBytes: 50_000,
+    commercialUseApproved: true, privateProcessingApproved: true, enabled: true
+  };
+  assert.deepEqual(
+    selectScanProviders([privateProvider, mobile], SCAN_POLICIES.enhanced, 100).map((item) => item.id),
+    ["opswat-metadefender", "ostorlab"]
+  );
+});
+
 test("scan policy fails closed on partial coverage and conflicting evidence", () => {
   const clean: NormalizedScanEvidence = {
     provider: "opswat-metadefender", providerJobId: "job-12345678", verdict: "clean", findings: []

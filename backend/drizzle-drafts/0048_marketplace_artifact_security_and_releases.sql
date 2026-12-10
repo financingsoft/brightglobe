@@ -37,7 +37,7 @@ CREATE TABLE marketplace.app_artifact_security_review_events (
     CHECK (length(trim(note)) BETWEEN 1 AND 2000)
 );
 CREATE INDEX app_artifact_security_review_events_created_idx
-  ON marketplace.app_artifact_security_review_events(security_review_id, created_at DESC);
+  ON marketplace.app_artifact_security_review_events(security_review_id, created_at);
 
 CREATE TABLE marketplace.app_release_tracks (
   id uuid PRIMARY KEY,
@@ -82,7 +82,7 @@ CREATE TABLE marketplace.app_releases (
   CONSTRAINT app_releases_activation_check
     CHECK (status <> 'active' OR (activated_at IS NOT NULL AND rollout_percent BETWEEN 1 AND 100))
 );
-CREATE INDEX app_releases_track_status_idx ON marketplace.app_releases(track_id, status, updated_at DESC);
+CREATE INDEX app_releases_track_status_idx ON marketplace.app_releases(track_id, status, updated_at);
 CREATE INDEX app_releases_artifact_idx ON marketplace.app_releases(artifact_id, status);
 
 CREATE TABLE marketplace.app_release_events (
@@ -100,7 +100,7 @@ CREATE TABLE marketplace.app_release_events (
     CHECK (event_type IN ('submitted','approved','activated','rollout_changed','paused','withdrawn','rolled_back','revoked')),
   CONSTRAINT app_release_events_note_check CHECK (length(trim(note)) BETWEEN 1 AND 2000)
 );
-CREATE INDEX app_release_events_created_idx ON marketplace.app_release_events(release_id, created_at DESC);
+CREATE INDEX app_release_events_created_idx ON marketplace.app_release_events(release_id, created_at);
 
 -- The Staff Review Worker receives only narrow access to security and release state.
 GRANT SELECT ON TABLE

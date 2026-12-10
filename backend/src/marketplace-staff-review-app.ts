@@ -6,6 +6,8 @@ import { createRequireStaffPermission, createRequireStaffPermissionWithStepUp, t
 import type { Database } from "./db/client.js";
 import { appListingAppealEvents, appListingAppeals, appListingReviewAssignments, appListingReviewEvents, appListingSubmissions, apps } from "./db/marketplace-schema.js";
 import { createStaffStepUpRoutes } from "./routes/staff-step-up.js";
+import { reviewModerationAssignments, reviewRevisions, reviews, apps as marketplaceApps } from "./db/marketplace-schema.js";
+import { claimReviewModeration, ReviewModerationAssignmentError } from "./marketplace-review-moderation-service.js";
 import { staffAuditEvents } from "./db/schema.js";
 import { createUuidV7, isUuidV7 } from "./identity/ids.js";
 import { claimListingReview, ListingReviewAssignmentError, recordListingReviewFinding, ListingReviewFindingError, requestListingChanges, ListingReviewChangesRequestedError, decideListingReview, ListingReviewDecisionError } from "./marketplace-listing-review-service.js";
@@ -812,8 +814,52 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
 
 
 
+  const reviewRoutes = new Hono<{ Variables: StaffAuthVariables }>();
+  reviewRoutes.use("*", createRequireStaffPermission(options.db, options.auth, "globe.play.review.read"));
+
+  reviewRoutes.get("/reviews", async (context) => {
+    const rawLimit = context.req.query("limit");
+    const limit = rawLimit === undefined ? 50 : Number(rawLimit);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) return privateJson({ error: { code: "INVALID_LIMIT", message: "Limit must be an integer between 1 and 100." } }, 400);
+    const assignment = context.req.query("assignment") ?? "all";
+    if (!["all", "mine", "assigned", "unassigned"].includes(assignment)) return privateJson({ error: { code: "INVALID_ASSIGNMENT_FILTER", message: "Assignment must be all, mine, assigned or unassigned." } }, 400);
+    const rows = await options.db.select({
+      reviewId: reviews.id, appId: reviews.appId, appSlug: marketplaceApps.slug, reviewStatus: reviews.status,
+      revisionId: reviewRevisions.id, revisionNumber: reviewRevisions.revisionNumber, rating: reviewRevisions.rating,
+      title: reviewRevisions.title, body: reviewRevisions.body, createdAt: reviewRevisions.createdAt,
+      assignmentId: reviewModerationAssignments.id, assignedTo: reviewModerationAssignments.reviewerStaffPrincipalId
+    }).from(reviews)
+      .innerJoin(reviewRevisions, eq(reviewRevisions.id, reviews.pendingRevisionId))
+      .innerJoin(marketplaceApps, eq(marketplaceApps.id, reviews.appId))
+      .leftJoin(reviewModerationAssignments, and(eq(reviewModerationAssignments.revisionId, reviewRevisions.id), eq(reviewModerationAssignments.status, "active")))
+      .where(eq(reviewRevisions.moderationStatus, "pending"))
+      .orderBy(desc(reviewRevisions.createdAt), desc(reviewRevisions.id)).limit(limit);
+    const staffId = context.get("staffAuth").staffPrincipalId;
+    const filtered = rows.filter((row) => assignment === "all" ||
+      (assignment === "mine" && row.assignedTo === staffId) ||
+      (assignment === "assigned" && row.assignmentId !== null) ||
+      (assignment === "unassigned" && row.assignmentId === null));
+    return privateJson({ data: filtered.map(({ assignedTo, ...row }) => ({ ...row, assignedToMe: assignedTo === staffId, createdAt: row.createdAt.toISOString() })) });
+  });
+
+  reviewRoutes.post("/reviews/:reviewId/claim", createRequireStaffPermission(options.db, options.auth, "globe.play.review.moderate"), async (context) => {
+    const body = await context.req.json().catch(() => null) as { reason?: unknown } | null;
+    if (!body || typeof body.reason !== "string") return privateJson({ error: { code: "INVALID_INPUT", message: "A claim reason is required." } }, 400);
+    try {
+      const result = await claimReviewModeration(options.db, { reviewId: context.req.param("reviewId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId, idempotencyKey: context.req.header("Idempotency-Key") ?? "", reason: body.reason });
+      return privateJson({ data: result }, result.replayed ? 200 : 201);
+    } catch (error) {
+      if (error instanceof ReviewModerationAssignmentError) {
+        const status = error.code === "NOT_FOUND" ? 404 : error.code === "INVALID_INPUT" ? 400 : error.code === "ALREADY_ASSIGNED" ? 409 : 422;
+        return privateJson({ error: { code: error.code, message: error.message } }, status);
+      }
+      throw error;
+    }
+  });
+
   app.route("/api/v1/staff/play", listingRoutes);
   app.route("/api/v1/staff/play", appealRoutes);
+  app.route("/api/v1/staff/play", reviewRoutes);
   app.route("/api/v1/staff/play-reports", reportRoutes);
   app.route("/api/v1/staff/step-up", createStaffStepUpRoutes(options.db, options.auth));
   app.notFound(() => privateJson({ error: { code: "NOT_FOUND", message: "The requested endpoint does not exist." } }, 404));

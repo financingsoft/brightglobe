@@ -922,7 +922,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
   });
   reviewRoutes.get("/publisher-responses", createRequireStaffPermission(options.db, options.auth, "globe.play.review.read"), async () => {
     const rows = await options.db.select({ responseId: publisherResponses.id, reviewId: publisherResponses.reviewId, developerId: publisherResponses.developerId, revisionId: publisherResponseRevisions.id, body: publisherResponseRevisions.body, createdAt: publisherResponseRevisions.createdAt }).from(publisherResponses).innerJoin(publisherResponseRevisions, eq(publisherResponseRevisions.id, publisherResponses.pendingRevisionId)).innerJoin(reviews, eq(reviews.id, publisherResponses.reviewId)).where(and(eq(publisherResponseRevisions.moderationStatus, "pending"), eq(reviews.status, "published"))).orderBy(desc(publisherResponseRevisions.createdAt)).limit(100);
-    return privateJson({ data: rows.map(row => ({ ...row, createdAt: row.createdAt.toISOString() })) });
+    return privateJson({ data: rows.map(row => ({ ...row, id: row.responseId, createdAt: row.createdAt.toISOString() })) });
   });
   reviewRoutes.post("/publisher-responses/:responseId/decision", createRequireStaffPermission(options.db, options.auth, "globe.play.review.moderate"), async (context) => {
     const body = await context.req.json().catch(() => null) as { decision?: unknown; reasonCode?: unknown; note?: unknown } | null;

@@ -3,7 +3,8 @@
 import { useState } from "react";
 
 type Props = {
-  releaseId: string;
+  releaseId?: string | null;
+  appSlug?: string;
   label: string;
   unavailableLabel: string;
 };
@@ -20,8 +21,23 @@ export function DownloadReleaseButton({ releaseId, label, unavailableLabel }: Pr
     setBusy(true);
     setError(null);
     try {
+      let targetReleaseId = releaseId ?? null;
+      if (!targetReleaseId && appSlug) {
+        const latestResponse = await fetch(
+          origin + "/api/v1/play/apps/" + encodeURIComponent(appSlug) + "/latest-release",
+          { method: "GET", headers: { accept: "application/json" }, cache: "no-store", credentials: "omit" }
+        );
+        const latestBody: unknown = await latestResponse.json();
+        if (!latestResponse.ok || !latestBody || typeof latestBody !== "object" ||
+            !("data" in latestBody) || !latestBody.data || typeof latestBody.data !== "object" ||
+            !("releaseId" in latestBody.data) || typeof latestBody.data.releaseId !== "string") {
+          throw new Error(unavailableLabel);
+        }
+        targetReleaseId = latestBody.data.releaseId;
+      }
+      if (!targetReleaseId) throw new Error(unavailableLabel);
       const response = await fetch(
-        origin + "/api/v1/play/releases/" + encodeURIComponent(releaseId) + "/download-url",
+        origin + "/api/v1/play/releases/" + encodeURIComponent(targetReleaseId) + "/download-url",
         { method: "GET", headers: { accept: "application/json" }, cache: "no-store", credentials: "omit" }
       );
       const body: unknown = await response.json();

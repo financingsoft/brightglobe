@@ -1048,6 +1048,23 @@
       "implementationStatus": "implemented-module"
     },
     {
+      "id": "user-review-withdraw-api",
+      "pattern": "/api/v1/play/reviews/{reviewId}",
+      "surface": "marketplace-private-api",
+      "access": "authenticated",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "methods": [
+        "DELETE"
+      ],
+      "notes": "Author-only withdrawal of a pending or published review; transactionally cancels active moderation assignment, removes public projection eligibility, subtracts the eligible rating contribution once and starts the 30-day repost eligibility window. Hidden, removed, rejected or appealed reviews cannot use withdrawal to bypass moderation.",
+      "implementationStatus": "implemented-module"
+    },
+    {
       "id": "user-review-vote-api",
       "pattern": "/api/v1/play/reviews/{reviewId}/votes",
       "surface": "marketplace-private-api",

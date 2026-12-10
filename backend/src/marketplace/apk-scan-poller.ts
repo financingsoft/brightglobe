@@ -56,7 +56,7 @@ export async function pollPendingOpswatJobs(input: {
         normalizedResult = { ...result, verdict: "suspicious", findings };
       }
       const evidence = JSON.stringify({
-        provider: normalizedResult.provider, providerJobId: normalizedResult.providerJobId, verdict: normalizedResult.verdict, coverageClass: normalizedResult.coverageClass,
+        provider: normalizedResult.provider, providerJobId: normalizedResult.providerJobId, providerVerdict: result.verdict, policyVerdict: normalizedResult.verdict, coverageClass: normalizedResult.coverageClass,
         detectionCount: normalizedResult.detectionCount ?? null, engineCount: normalizedResult.engineCount ?? null,
         apkManifest, completedAt: normalizedResult.completedAt ?? null, findings: normalizedResult.findings
       });

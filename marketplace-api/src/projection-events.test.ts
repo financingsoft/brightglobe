@@ -116,7 +116,7 @@ const reviewProjection = {
   author: { displayName: "Reader", publisherAffiliation: "none" },
   appVersion: null,
   createdAt: "2026-11-10T12:00:00.000Z",
-  helpfulCount: 0
+  helpfulCount: null
 };
 
 test("accepts a sanitized first-party review projection with required cache scope", () => {

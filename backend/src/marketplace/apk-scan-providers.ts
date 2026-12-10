@@ -34,6 +34,69 @@ export interface ScanProvider {
   getStatus(jobId: string): Promise<NormalizedScanEvidence>;
 }
 
+export function createVirusTotalPrivateScanningAdapter(input: {
+  apiKey: string; maxFileBytes: number; storageRegion: "US" | "EU";
+  fetcher?: typeof fetch; commercialUseApproved: boolean; privateProcessingApproved: boolean;
+}): ScanProvider {
+  const fetcher = input.fetcher ?? fetch;
+  if (!input.apiKey.trim()) throw new Error("VirusTotal Private Scanning API key is required.");
+  const capabilities: ProviderCapabilities = {
+    id: "virustotal-private", capabilities: ["private_reputation"],
+    maxFileBytes: Math.min(input.maxFileBytes, 32 * 1024 * 1024),
+    commercialUseApproved: input.commercialUseApproved,
+    privateProcessingApproved: input.privateProcessingApproved,
+    enabled: input.commercialUseApproved && input.privateProcessingApproved
+  };
+  const headers = { "x-apikey": input.apiKey };
+  return {
+    capabilities,
+    async submit(file) {
+      const blob = file.bytes instanceof Blob ? file.bytes : new Blob([file.bytes], { type: "application/vnd.android.package-archive" });
+      if (blob.size <= 0 || blob.size > capabilities.maxFileBytes) throw new Error("APK exceeds VirusTotal Private Scanning upload limit.");
+      if (!/^[a-f0-9]{64}$/.test(file.sha256)) throw new Error("A verified SHA-256 is required.");
+      const bytes = await blob.arrayBuffer();
+      const digest = await crypto.subtle.digest("SHA-256", bytes);
+      const actual = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+      if (actual !== file.sha256) throw new Error("APK SHA-256 does not match the immutable upload evidence.");
+      const magic = new Uint8Array(bytes.slice(0, 4));
+      if (magic[0] !== 0x50 || magic[1] !== 0x4b || magic[2] !== 0x03 || magic[3] !== 0x04) throw new Error("APK ZIP magic bytes are invalid.");
+      const form = new FormData();
+      form.set("file", blob, file.fileName);
+      form.set("enable_internet", "false");
+      form.set("retention_period_days", "1");
+      form.set("storage_region", input.storageRegion);
+      const response = await fetcher("https://www.virustotal.com/api/v3/private/files", {
+        method: "POST", headers, body: form, redirect: "error", signal: AbortSignal.timeout(20_000)
+      });
+      if (!response.ok) throw new Error("VirusTotal Private Scanning submission failed with HTTP " + response.status + ".");
+      const payload: unknown = await response.json();
+      const dataId = payload && typeof payload === "object" ? (payload as { data?: { id?: unknown } }).data?.id : undefined;
+      if (typeof dataId !== "string" || dataId.length < 8 || dataId.length > 512) throw new Error("VirusTotal private analysis ID is invalid.");
+      return { jobId: dataId };
+    },
+    async getStatus(jobId) {
+      if (!jobId || jobId.length > 512) throw new Error("Invalid VirusTotal private analysis ID.");
+      const response = await fetcher("https://www.virustotal.com/api/v3/private/analyses/" + encodeURIComponent(jobId), {
+        method: "GET", headers, redirect: "error", signal: AbortSignal.timeout(12_000)
+      });
+      if (!response.ok) throw new Error("VirusTotal private analysis lookup failed with HTTP " + response.status + ".");
+      const payload: unknown = await response.json();
+      if (!payload || typeof payload !== "object") throw new Error("Malformed VirusTotal private analysis response.");
+      const root = payload as { data?: { attributes?: { status?: unknown }; id?: unknown }; meta?: { file_info?: { sha256?: unknown } } };
+      const status = root.data?.attributes?.status;
+      const sha256 = root.meta?.file_info?.sha256;
+      const completed = status === "completed";
+      if (!completed && status !== "queued" && status !== "in-progress") throw new Error("Unknown VirusTotal private analysis status.");
+      return {
+        provider: "virustotal-private", providerJobId: jobId,
+        verdict: completed ? "informational" : "pending", coverageClass: "contextual_analysis",
+        ...(typeof sha256 === "string" ? { reportReference: sha256 } : {}),
+        ...(completed ? { completedAt: new Date().toISOString() } : {}),
+        findings: completed ? ["Private Scanning provides contextual and sandbox analysis only; it does not provide partner antivirus verdicts."] : []
+      };
+    }
+  };
+}
 export class ScanProviderRegistry {
   private readonly providers = new Map<string, ScanProvider>();
 

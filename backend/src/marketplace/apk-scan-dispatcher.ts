@@ -102,9 +102,10 @@ export async function dispatchQuarantinedApkEvents(config: ApkScanDispatchConfig
       .innerJoin(storageObjectVersions, eq(appArtifactUploadSessions.storageObjectVersionId, storageObjectVersions.id))
       .where(eq(appArtifactUploadSessions.id, uploadSessionId)).limit(1);
 
+    const objectEtag = record?.objectEtag;
     if (!record || record.sessionStatus !== "uploaded_quarantined" || record.storageStatus !== "quarantined" ||
         record.bucketName !== config.bucketName || record.objectKey !== record.storageObjectKey ||
-        !record.objectEtag || record.objectEtag !== record.storageEtag) {
+        !objectEtag || objectEtag !== record.storageEtag) {
       await updateOutbox(config.database, event.eventId, {
         dispatchedAt: now, leaseOwner: null, leaseExpiresAt: null, lastErrorCode: "quarantine_metadata_mismatch"
       });
@@ -113,7 +114,7 @@ export async function dispatchQuarantinedApkEvents(config: ApkScanDispatchConfig
     }
 
     const head = await config.quarantine.head(record.objectKey);
-    if (!head || head.etag !== record.objectEtag || head.size !== record.expectedSizeBytes) {
+    if (!head || head.etag !== objectEtag || head.size !== record.expectedSizeBytes) {
       await updateOutbox(config.database, event.eventId, {
         availableAt: new Date(now.getTime() + 5 * 60_000), leaseOwner: null, leaseExpiresAt: null,
         lastErrorCode: "r2_object_version_mismatch"
@@ -159,14 +160,14 @@ export async function dispatchQuarantinedApkEvents(config: ApkScanDispatchConfig
     const prepared = await config.database.transaction(async (tx) => {
       const [run] = await tx.insert(appArtifactScanRuns).values({
         id: runId, uploadSessionId: record.sessionId, appVersionId: record.appVersionId,
-        quarantineStorageObjectVersionId: record.storageObjectVersionId, objectEtag: record.objectEtag,
+        quarantineStorageObjectVersionId: record.storageObjectVersionId, objectEtag,
         scannerEngine: "opswat-metadefender", scannerVersion: "mdcloud-api-v4",
         signatureDatabaseVersion: "provider-managed", sha256, verdict: "pending",
         findings: [], scanDurationMs: 0, startedAt: now, completedAt: null, createdAt: now
       }).onConflictDoNothing().returning({ id: appArtifactScanRuns.id });
       const existingRun = run ?? (await tx.select({ id: appArtifactScanRuns.id }).from(appArtifactScanRuns)
         .where(and(eq(appArtifactScanRuns.uploadSessionId, record.sessionId),
-          eq(appArtifactScanRuns.objectEtag, record.objectEtag),
+          eq(appArtifactScanRuns.objectEtag, objectEtag),
           eq(appArtifactScanRuns.scannerEngine, "opswat-metadefender"),
           eq(appArtifactScanRuns.scannerVersion, "mdcloud-api-v4"),
           eq(appArtifactScanRuns.signatureDatabaseVersion, "provider-managed"))).limit(1))[0];

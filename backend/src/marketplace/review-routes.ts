@@ -7,6 +7,7 @@ export interface MarketplaceReviewRouteDependencies {
   reviews: {
     submit(input: { appId: string; canonicalUserId: string; rating: number; title?: string | null; body: string }): Promise<unknown>;
     edit(input: { reviewId: string; canonicalUserId: string; rating: number; title?: string | null; body: string; changeReason?: string }): Promise<unknown>;
+    withdraw(input: { reviewId: string; canonicalUserId: string }): Promise<unknown>;
     vote(input: { reviewId: string; canonicalUserId: string; vote: "helpful" | "not_helpful" }): Promise<unknown>;
     voteStatuses(input: { reviewIds: string[]; canonicalUserId: string }): Promise<unknown>;
     listMine(input: { canonicalUserId: string; limit?: number }): Promise<unknown>;
@@ -79,6 +80,19 @@ export function createMarketplaceReviewRoutes(dependencies: MarketplaceReviewRou
     if (!parsed.success) return respond(context, { error: { code: "INVALID_INPUT", message: "Review fields are invalid or exceed their limits." } }, 400);
     try { return respond(context, { data: await dependencies.reviews.edit({ reviewId, canonicalUserId: user.canonicalUserId, ...parsed.data }) }); }
     catch (error) { return errorResponse(context, error); }
+  });
+  routes.delete("/reviews/:reviewId", async (context) => {
+    const user = await authenticate(context, dependencies);
+    if (!user) return respond(context, { error: { code: "UNAUTHORIZED", message: "A valid BrightGlobe session is required." } }, 401);
+    const reviewId = context.req.param("reviewId");
+    if (!uuidV7.safeParse(reviewId).success) return respond(context, { error: { code: "NOT_FOUND", message: "The review was not found." } }, 404);
+    const rate = await limit(context, dependencies, user.canonicalUserId, "withdraw");
+    if (rate) return rate;
+    try {
+      return respond(context, { data: await dependencies.reviews.withdraw({ reviewId, canonicalUserId: user.canonicalUserId }) });
+    } catch (error) {
+      return errorResponse(context, error);
+    }
   });
   routes.get("/me/review-votes", async (context) => {
     const user = await authenticate(context, dependencies);

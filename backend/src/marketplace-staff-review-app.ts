@@ -945,7 +945,8 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
   const artifactRoutes = new Hono<{ Variables: StaffAuthVariables }>();
   artifactRoutes.use("*", createRequireStaffPermission(options.db, options.auth, "globe.play.artifact.review"));
 
-  artifactRoutes.get("/apps/:appId/releases", async (context) => {
+  const releaseRoutes = new Hono<{ Variables: StaffAuthVariables }>();
+  releaseRoutes.get("/apps/:appId/releases", createRequireStaffPermission(options.db, options.auth, "globe.play.release.approve"), async (context) => {
     try {
       const data = await listMarketplaceReleases(options.db, { appId: context.req.param("appId"), limit: 100 });
       return privateJson({ data });
@@ -955,7 +956,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     }
   });
 
-  artifactRoutes.post("/artifacts/:artifactId/releases/approve", createRequireStaffPermissionWithStepUp(options.db, options.auth, "globe.play.release.approve"), async (context) => {
+  releaseRoutes.post("/artifacts/:artifactId/releases/approve", createRequireStaffPermissionWithStepUp(options.db, options.auth, "globe.play.release.approve"), async (context) => {
     const body = await context.req.json().catch(() => null) as {
       trackType?: unknown; publicAccess?: unknown; note?: unknown;
     } | null;
@@ -994,7 +995,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     }
   });
 
-  artifactRoutes.post("/releases/:releaseId/activate", createRequireStaffPermissionWithStepUp(options.db, options.auth, "globe.play.release.approve"), async (context) => {
+  releaseRoutes.post("/releases/:releaseId/activate", createRequireStaffPermissionWithStepUp(options.db, options.auth, "globe.play.release.approve"), async (context) => {
     const body = await context.req.json().catch(() => null) as { rolloutPercent?: unknown; note?: unknown } | null;
     if (!body || typeof body.rolloutPercent !== "number" || typeof body.note !== "string") return privateJson({ error: { code: "INVALID_INPUT", message: "A rollout percentage and activation note are required." } }, 400);
     try {
@@ -1008,7 +1009,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     }
   });
 
-  artifactRoutes.post("/releases/:releaseId/rollout", createRequireStaffPermissionWithStepUp(options.db, options.auth, "globe.play.release.approve"), async (context) => {
+  releaseRoutes.post("/releases/:releaseId/rollout", createRequireStaffPermissionWithStepUp(options.db, options.auth, "globe.play.release.approve"), async (context) => {
     const body = await context.req.json().catch(() => null) as { rolloutPercent?: unknown; note?: unknown } | null;
     if (!body || typeof body.rolloutPercent !== "number" || typeof body.note !== "string") return privateJson({ error: { code: "INVALID_INPUT", message: "A rollout percentage and note are required." } }, 400);
     try {
@@ -1022,7 +1023,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     }
   });
 
-  artifactRoutes.post("/releases/:releaseId/pause", createRequireStaffPermissionWithStepUp(options.db, options.auth, "globe.play.distribution.revoke"), async (context) => {
+  releaseRoutes.post("/releases/:releaseId/pause", createRequireStaffPermissionWithStepUp(options.db, options.auth, "globe.play.distribution.revoke"), async (context) => {
     const body = await context.req.json().catch(() => null) as { note?: unknown } | null;
     if (!body || typeof body.note !== "string") return privateJson({ error: { code: "INVALID_INPUT", message: "A pause note is required." } }, 400);
     try {
@@ -1036,7 +1037,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     }
   });
 
-  artifactRoutes.post("/releases/:releaseId/withdraw", createRequireStaffPermissionWithStepUp(options.db, options.auth, "globe.play.distribution.revoke"), async (context) => {
+  releaseRoutes.post("/releases/:releaseId/withdraw", createRequireStaffPermissionWithStepUp(options.db, options.auth, "globe.play.distribution.revoke"), async (context) => {
     const body = await context.req.json().catch(() => null) as { note?: unknown } | null;
     if (!body || typeof body.note !== "string") return privateJson({ error: { code: "INVALID_INPUT", message: "A withdrawal note is required." } }, 400);
     try {
@@ -1050,7 +1051,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     }
   });
 
-  artifactRoutes.post("/releases/:releaseId/rollback", createRequireStaffPermissionWithStepUp(options.db, options.auth, "globe.play.distribution.revoke"), async (context) => {
+  releaseRoutes.post("/releases/:releaseId/rollback", createRequireStaffPermissionWithStepUp(options.db, options.auth, "globe.play.distribution.revoke"), async (context) => {
     const body = await context.req.json().catch(() => null) as { targetReleaseId?: unknown; note?: unknown } | null;
     if (!body || typeof body.targetReleaseId !== "string" || typeof body.note !== "string") return privateJson({ error: { code: "INVALID_INPUT", message: "A rollback target and note are required." } }, 400);
     try {
@@ -1170,6 +1171,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
   app.route("/api/v1/staff/play", appealRoutes);
   app.route("/api/v1/staff/play", reviewRoutes);
   app.route("/api/v1/staff/play", artifactRoutes);
+  app.route("/api/v1/staff/play", releaseRoutes);
   app.route("/api/v1/staff/play-reports", reportRoutes);
   app.route("/api/v1/staff/step-up", createStaffStepUpRoutes(options.db, options.auth));
   app.notFound(() => privateJson({ error: { code: "NOT_FOUND", message: "The requested endpoint does not exist." } }, 404));

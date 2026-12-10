@@ -79,11 +79,12 @@ async function installStaffApi(page: Page) {
       return;
     }
     if (path === "/api/v1/staff/play/publisher-responses/" + publisherResponseId + "/decision" && method === "POST") {
+      const decisionBody = request.postDataJSON() as Record<string, unknown>;
       publisherResponseDecision = {
-        body: request.postDataJSON() as Record<string, unknown>,
+        body: decisionBody,
         idempotencyKey: request.headers()["idempotency-key"] ?? null
       };
-      await json(route, { data: { responseId: publisherResponseId, status: publisherResponseDecision.body.decision, replayed: false } }, 201);
+      await json(route, { data: { responseId: publisherResponseId, status: decisionBody.decision, replayed: false } }, 201);
       return;
     }
 

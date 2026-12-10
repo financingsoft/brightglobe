@@ -10,6 +10,9 @@ const cors = {
 const listingId = "0194a1a0-7b00-7000-8000-000000000001";
 const appealId = "0194a1a0-7b00-7000-8000-000000000002";
 const reportId = "0194a1a0-7b00-7000-8000-000000000003";
+const publisherResponseId = "0194a1a0-7b00-7000-8000-000000000004";
+const publisherReviewId = "0194a1a0-7b00-7000-8000-000000000005";
+let publisherResponseDecision: { body: Record<string, unknown>; idempotencyKey: string | null } | null = null;
 
 async function json(route: Route, data: unknown, status = 200) {
   await route.fulfill({
@@ -62,6 +65,25 @@ async function installStaffApi(page: Page) {
           "Access-Control-Allow-Headers": "Accept,Content-Type,Idempotency-Key,X-BG-Staff-Step-Up"
         }
       });
+      return;
+    }
+
+    if (path === "/api/v1/staff/play/publisher-responses" && method === "GET") {
+      await json(route, { data: [{
+        id: publisherResponseId, responseId: publisherResponseId, reviewId: publisherReviewId,
+        developerId: "0194a1a0-7b00-7000-8000-000000000006", status: "pending",
+        revisionId: "0194a1a0-7b00-7000-8000-000000000007",
+        body: "Thank you for reporting this issue. Our team has shipped a fix.",
+        createdAt: "2026-12-09T12:00:00.000Z"
+      }] });
+      return;
+    }
+    if (path === "/api/v1/staff/play/publisher-responses/" + publisherResponseId + "/decision" && method === "POST") {
+      publisherResponseDecision = {
+        body: request.postDataJSON() as Record<string, unknown>,
+        idempotencyKey: request.headers()["idempotency-key"] ?? null
+      };
+      await json(route, { data: { responseId: publisherResponseId, status: publisherResponseDecision.body.decision, replayed: false } }, 201);
       return;
     }
 
@@ -179,6 +201,7 @@ async function installStaffApi(page: Page) {
 }
 
 test.beforeEach(async ({ page }) => {
+  publisherResponseDecision = null;
   await installSession(page);
   await installStaffApi(page);
 });
@@ -208,6 +231,25 @@ test("listing queue supports detail, findings and action-bound TOTP approval", a
   await page.getByLabel("Authenticator code (required for final decision)").fill("123456");
   await page.getByRole("button", { name: "Approve listing" }).click();
   await expect(page.getByRole("status")).toContainText("Action recorded successfully");
+});
+
+test("publisher response queue exposes the pending revision and records an approval decision", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Publisher responses" }).click();
+  await expect(page.getByRole("heading", { name: "Publisher responses" })).toBeVisible();
+  await page.getByRole("button", { name: /Publisher response ·/ }).click();
+  await expect(page.getByText("Submitted response text")).toBeVisible();
+  await expect(page.getByText("Thank you for reporting this issue. Our team has shipped a fix.")).toBeVisible();
+  await page.getByLabel("Policy reason code").fill("other_policy_violation");
+  await page.getByLabel("Internal moderation note").fill("The publisher response is accurate and policy compliant.");
+  await page.getByRole("button", { name: "Approve response" }).click();
+  await expect(page.getByRole("status")).toContainText("Action recorded successfully");
+  expect(publisherResponseDecision?.body).toEqual({
+    decision: "approved",
+    reasonCode: "other_policy_violation",
+    note: "The publisher response is accurate and policy compliant."
+  });
+  expect(publisherResponseDecision?.idempotencyKey).toMatch(/^[A-Za-z0-9._:-]{16,128}$/);
 });
 
 test("appeal and report queues are separate staff work surfaces", async ({ page }) => {

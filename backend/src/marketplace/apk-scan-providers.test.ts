@@ -64,7 +64,18 @@ test("Ostorlab adapter creates Android scans and remains contextual-only", async
   assert.equal(evaluateScanCoverage(SCAN_POLICIES.standard, [result]).verdict, "manual_review");
   assert.equal(calls.length, 3);
 });
-test("enhanced provider registry composes OPSWAT, VirusTotal Private and Ostorlab", () => {\n  const registry = new ScanProviderRegistry();\n  registry.register(createOpswatMetaDefenderAdapter({ apiKey: "opswat", maxFileBytes: 1024, commercialUseApproved: true, privateProcessingApproved: true }));\n  registry.register(createVirusTotalPrivateScanningAdapter({ apiKey: "vt", maxFileBytes: 1024, storageRegion: "US", commercialUseApproved: true, privateProcessingApproved: true }));\n  registry.register(createOstorlabMobileScanAdapter({ apiKey: "ostorlab", maxFileBytes: 1024, scanProfile: "Fast Scan", commercialUseApproved: true, privateProcessingApproved: true }));\n  assert.deepEqual(selectRegisteredScanProviders(registry, SCAN_POLICIES.enhanced, 100).map((provider) => provider.capabilities.id), [\n    "opswat-metadefender", "virustotal-private", "ostorlab-mobile"\n  ]);\n  assert.equal(selectRegisteredScanProviders(registry, SCAN_POLICIES.standard, 100).length, 1);\n});\ntest("provider selection excludes disabled, unapproved, non-private and oversized providers", () => {
+test("enhanced provider registry composes OPSWAT, VirusTotal Private and Ostorlab", () => {
+  const registry = new ScanProviderRegistry();
+  registry.register(createOpswatMetaDefenderAdapter({ apiKey: "opswat", maxFileBytes: 1024, commercialUseApproved: true, privateProcessingApproved: true }));
+  registry.register(createVirusTotalPrivateScanningAdapter({ apiKey: "vt", maxFileBytes: 1024, storageRegion: "US", commercialUseApproved: true, privateProcessingApproved: true }));
+  registry.register(createOstorlabMobileScanAdapter({ apiKey: "ostorlab", maxFileBytes: 1024, scanProfile: "Fast Scan", commercialUseApproved: true, privateProcessingApproved: true }));
+  assert.deepEqual(selectRegisteredScanProviders(registry, SCAN_POLICIES.enhanced, 100).map((provider) => provider.capabilities.id), [
+    "opswat-metadefender", "virustotal-private", "ostorlab-mobile"
+  ]);
+  assert.equal(selectRegisteredScanProviders(registry, SCAN_POLICIES.standard, 100).length, 1);
+});
+
+test("provider selection excludes disabled, unapproved, non-private and oversized providers", () => {
   assert.deepEqual(selectScanProviders([
     privateProvider,
     { ...privateProvider, id: "public-tier", privateProcessingApproved: false },

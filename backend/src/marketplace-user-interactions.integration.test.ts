@@ -365,6 +365,13 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
       decision: "approved", reasonCode: "other_policy_violation",
       note: "The publisher response is policy compliant and may be published.", now: new Date(now.getTime() + 5100)
     });
+    const publisherResponseApprovalReplay = await decidePublisherResponse(db, {
+      responseId: publisherResponse.responseId, staffPrincipalId: reviewerId,
+      idempotencyKey: "round8-publisher-response-approve-0001",
+      decision: "approved", reasonCode: "other_policy_violation",
+      note: "The publisher response is policy compliant and may be published.", now: new Date(now.getTime() + 5110)
+    });
+    assert.equal(publisherResponseApprovalReplay.replayed, true);
     const [approvedPublisherResponse] = await db.select().from(publisherResponses)
       .where(eq(publisherResponses.id, publisherResponse.responseId)).limit(1);
     const originalResponseRevisionId = approvedPublisherResponse?.publishedRevisionId;

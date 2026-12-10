@@ -438,7 +438,18 @@ export async function decidePublisherResponse(db:Database,input:{responseId:stri
     )).limit(1);
     if (priorDecision) return { responseId: input.responseId, status: input.decision, replayed: true };
     const [response]=await tx.select().from(publisherResponses).where(eq(publisherResponses.id,input.responseId)).limit(1).for("update");
-    if(!response||!response.pendingRevisionId)throw new ReviewEnforcementError("NOT_FOUND","A pending publisher response was not found.");
+    if (!response) throw new ReviewEnforcementError("NOT_FOUND", "A publisher response was not found.");
+    if (!response.pendingRevisionId) {
+      // A concurrent retry may have checked the audit table before the first
+      // transaction committed, then waited on this response row lock.
+      const [completedDecision] = await tx.select({ id: staffAuditEvents.id }).from(staffAuditEvents).where(and(
+        eq(staffAuditEvents.actorStaffId, input.staffPrincipalId),
+        eq(staffAuditEvents.action, responseAction),
+        eq(staffAuditEvents.metadata, responseMetadata)
+      )).limit(1);
+      if (completedDecision) return { responseId: input.responseId, status: input.decision, replayed: true };
+      throw new ReviewEnforcementError("NOT_FOUND", "A pending publisher response was not found.");
+    }
     const [review] = await tx.select({
       id: reviews.id, appId: reviews.appId, status: reviews.status,
       canonicalUserId: reviews.canonicalUserId, publisherAffiliation: reviews.publisherAffiliation,

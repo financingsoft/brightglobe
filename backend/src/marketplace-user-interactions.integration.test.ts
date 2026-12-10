@@ -249,7 +249,7 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
     assert.equal(withdrawalAudit.length, 1);
     assert.equal(withdrawalAudit[0]?.actorCanonicalUserId, claimRaceAuthorId);
     assert.equal(withdrawalAudit[0]?.action, "marketplace.review.withdrawn");
-    assert.equal(withdrawalAudit[0]?.reasonCode, "author_withdrawn");
+    assert.equal(withdrawalAudit[0]?.reasonCode, null);
     assert.equal((await db.select().from(domainOutbox).where(eq(domainOutbox.aggregateId, claimRaceReview.reviewId))).length, 0);
 
     const moderationReview = await submitMarketplaceReview(db, {

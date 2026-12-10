@@ -66,13 +66,15 @@ test("Ostorlab adapter creates Android scans and remains contextual-only", async
 });
 test("enhanced provider registry composes OPSWAT, VirusTotal Private and Ostorlab", () => {
   const registry = new ScanProviderRegistry();
-  registry.register(createOpswatMetaDefenderAdapter({ apiKey: "opswat", maxFileBytes: 1024, commercialUseApproved: true, privateProcessingApproved: true }));
-  registry.register(createVirusTotalPrivateScanningAdapter({ apiKey: "vt", maxFileBytes: 1024, storageRegion: "US", commercialUseApproved: true, privateProcessingApproved: true }));
-  registry.register(createOstorlabMobileScanAdapter({ apiKey: "ostorlab", maxFileBytes: 1024, scanProfile: "Fast Scan", commercialUseApproved: true, privateProcessingApproved: true }));
+  registry.register(createOpswatMetaDefenderAdapter({ apiKey: "opswat", maxFileBytes: 1024, estimatedCostMicrounits: 100, commercialUseApproved: true, privateProcessingApproved: true }));
+  registry.register(createVirusTotalPrivateScanningAdapter({ apiKey: "vt", maxFileBytes: 1024, storageRegion: "US", estimatedCostMicrounits: 50, commercialUseApproved: true, privateProcessingApproved: true }));
+  registry.register(createOstorlabMobileScanAdapter({ apiKey: "ostorlab", maxFileBytes: 1024, scanProfile: "Fast Scan", estimatedCostMicrounits: 200, commercialUseApproved: true, privateProcessingApproved: true }));
   assert.deepEqual(selectRegisteredScanProviders(registry, SCAN_POLICIES.enhanced, 100).map((provider) => provider.capabilities.id), [
     "opswat-metadefender", "virustotal-private", "ostorlab-mobile"
   ]);
   assert.equal(selectRegisteredScanProviders(registry, SCAN_POLICIES.standard, 100).length, 1);
+  assert.equal(selectRegisteredScanProviders(registry, SCAN_POLICIES.enhanced, 100, 350).length, 3);
+  assert.equal(selectRegisteredScanProviders(registry, SCAN_POLICIES.enhanced, 100, 300).length, 2);
 });
 
 test("provider selection excludes disabled, unapproved, non-private and oversized providers", () => {

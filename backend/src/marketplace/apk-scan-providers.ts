@@ -137,7 +137,7 @@ export function createOstorlabMobileScanAdapter(input: {
       return { jobId: String(scanId) };
     },
     async getStatus(jobId) {
-      if (!/^\\d{1,18}$/.test(jobId)) throw new Error("Invalid Ostorlab scan ID.");
+      if (!/^\d{1,18}$/.test(jobId)) throw new Error("Invalid Ostorlab scan ID.");
       const query = "query { scans { scans { id title progress } } }";
       const response = await fetcher(endpoint, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ query }), redirect: "error", signal: AbortSignal.timeout(12_000) });
       if (!response.ok) throw new Error("Ostorlab scan status lookup failed with HTTP " + response.status + ".");

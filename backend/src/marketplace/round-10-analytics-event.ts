@@ -1,0 +1,90 @@
+import { z } from "zod";
+
+export const MARKETPLACE_ANALYTICS_EVENT_NAMES = [
+  "impression",
+  "detail_view",
+  "search",
+  "search_result_click",
+  "bookmark",
+  "follow_developer",
+  "outbound_store_click",
+  "download_authorized",
+  "download_started",
+  "download_completed",
+  "install_verified",
+  "review_submitted",
+  "report_submitted",
+  "release_published"
+] as const;
+
+export const marketplaceAnalyticsEventSchema = z.object({
+  eventId: z.string().uuid(),
+  schemaVersion: z.literal(1),
+  eventName: z.enum(MARKETPLACE_ANALYTICS_EVENT_NAMES),
+  occurredAt: z.string().datetime({ offset: true }),
+  receivedAt: z.string().datetime({ offset: true }),
+  sessionId: z.string().min(8).max(128).nullable(),
+  canonicalUserId: z.string().uuid().nullable(),
+  appId: z.string().uuid().nullable(),
+  appVersionId: z.string().uuid().nullable(),
+  platform: z.enum(["android", "ios", "web", "unknown"]),
+  locale: z.string().regex(/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/).max(35),
+  coarseRegion: z.string().regex(/^[A-Z]{2}$/).nullable(),
+  sourceSurface: z.enum(["home", "search", "category", "collection", "app_detail", "developer", "external", "unknown"]),
+  campaign: z.string().max(80).nullable(),
+  requestId: z.string().min(8).max(128).nullable(),
+  botClassification: z.enum(["human", "suspected", "bot", "unknown"]),
+  verificationEvidenceId: z.string().uuid().nullable()
+}).strict().superRefine((event, context) => {
+  if (event.eventName === "install_verified" && !event.verificationEvidenceId) {
+    context.addIssue({
+      code: "custom",
+      path: ["verificationEvidenceId"],
+      message: "Verified install events require a trusted evidence reference."
+    });
+  }
+  if (event.eventName !== "install_verified" && event.verificationEvidenceId) {
+    context.addIssue({
+      code: "custom",
+      path: ["verificationEvidenceId"],
+      message: "Install evidence is only valid for verified install events."
+    });
+  }
+  if (Date.parse(event.occurredAt) > Date.parse(event.receivedAt) + 5 * 60 * 1000) {
+    context.addIssue({
+      code: "custom",
+      path: ["occurredAt"],
+      message: "Event occurrence time is too far in the future."
+    });
+  }
+});
+
+export type MarketplaceAnalyticsEvent = z.infer<typeof marketplaceAnalyticsEventSchema>;
+
+export type MarketplaceMetric =
+  | "impression"
+  | "detail_view"
+  | "outbound_click"
+  | "download_authorized"
+  | "download_started"
+  | "download_completed"
+  | "verified_install"
+  | "not_a_metric";
+
+export function classifyMarketplaceMetric(
+  event: Pick<MarketplaceAnalyticsEvent, "eventName" | "verificationEvidenceId" | "botClassification">
+): MarketplaceMetric {
+  if (event.botClassification === "bot") return "not_a_metric";
+  switch (event.eventName) {
+    case "impression": return "impression";
+    case "detail_view": return "detail_view";
+    case "outbound_store_click":
+    case "search_result_click": return "outbound_click";
+    case "download_authorized": return "download_authorized";
+    case "download_started": return "download_started";
+    case "download_completed": return "download_completed";
+    case "install_verified":
+      return event.verificationEvidenceId ? "verified_install" : "not_a_metric";
+    default: return "not_a_metric";
+  }
+}

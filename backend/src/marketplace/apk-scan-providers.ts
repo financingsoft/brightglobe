@@ -35,7 +35,7 @@ export interface ScanProvider {
 }
 
 export function createVirusTotalPrivateScanningAdapter(input: {
-  apiKey: string; maxFileBytes: number; storageRegion: "US" | "EU";
+  apiKey: string; maxFileBytes: number; storageRegion: "US" | "EU"; estimatedCostMicrounits?: number;
   fetcher?: typeof fetch; commercialUseApproved: boolean; privateProcessingApproved: boolean;
 }): ScanProvider {
   const fetcher = input.fetcher ?? fetch;
@@ -43,6 +43,7 @@ export function createVirusTotalPrivateScanningAdapter(input: {
   const capabilities: ProviderCapabilities = {
     id: "virustotal-private", capabilities: ["private_reputation"],
     maxFileBytes: Math.min(input.maxFileBytes, 32 * 1024 * 1024),
+    ...(input.estimatedCostMicrounits !== undefined ? { estimatedCostMicrounits: input.estimatedCostMicrounits } : {}),
     commercialUseApproved: input.commercialUseApproved,
     privateProcessingApproved: input.privateProcessingApproved,
     enabled: input.commercialUseApproved && input.privateProcessingApproved
@@ -98,7 +99,7 @@ export function createVirusTotalPrivateScanningAdapter(input: {
   };
 }
 export function createOstorlabMobileScanAdapter(input: {
-  apiKey: string; maxFileBytes: number; scanProfile: "Fast Scan" | "Full Scan";
+  apiKey: string; maxFileBytes: number; scanProfile: "Fast Scan" | "Full Scan"; estimatedCostMicrounits?: number;
   fetcher?: typeof fetch; commercialUseApproved: boolean; privateProcessingApproved: boolean;
 }): ScanProvider {
   const fetcher = input.fetcher ?? fetch;
@@ -106,6 +107,7 @@ export function createOstorlabMobileScanAdapter(input: {
   const capabilities: ProviderCapabilities = {
     id: "ostorlab-mobile", capabilities: ["mobile_static_analysis"],
     maxFileBytes: Math.min(input.maxFileBytes, 32 * 1024 * 1024),
+    ...(input.estimatedCostMicrounits !== undefined ? { estimatedCostMicrounits: input.estimatedCostMicrounits } : {}),
     commercialUseApproved: input.commercialUseApproved,
     privateProcessingApproved: input.privateProcessingApproved,
     enabled: input.commercialUseApproved && input.privateProcessingApproved
@@ -296,6 +298,7 @@ export function createOpswatMetaDefenderAdapter(input: {
   apiKey: string;
   baseUrl?: string;
   maxFileBytes: number;
+  estimatedCostMicrounits?: number;
   fetcher?: typeof fetch;
   privateProcessingApproved: boolean;
   commercialUseApproved: boolean;
@@ -307,6 +310,7 @@ export function createOpswatMetaDefenderAdapter(input: {
     id: "opswat-metadefender",
     capabilities: ["multi_engine_malware"],
     maxFileBytes: input.maxFileBytes,
+    ...(input.estimatedCostMicrounits !== undefined ? { estimatedCostMicrounits: input.estimatedCostMicrounits } : {}),
     commercialUseApproved: input.commercialUseApproved,
     privateProcessingApproved: input.privateProcessingApproved,
     enabled: input.commercialUseApproved && input.privateProcessingApproved

@@ -93,7 +93,8 @@ const worker = {
     const costCeilingMicrounits = bindings.APK_SCAN_COST_CEILING_MICRO_USD === undefined ? undefined : Number(bindings.APK_SCAN_COST_CEILING_MICRO_USD);
     const { db, pool } = createDatabase(databaseUrl);
     try {
-      await dispatchQuarantinedApkEvents({ database: db, quarantine: bucket, bucketName, opswatApiKey: apiKey, commercialUseApproved, privateProcessingApproved, maxFileBytes, ...(estimatedCostMicrounits !== undefined ? { estimatedCostMicrounits } : {}), ...(costCeilingMicrounits !== undefined ? { costCeilingMicrounits } : {}) });
+      const outcome = await dispatchQuarantinedApkEvents({ database: db, quarantine: bucket, bucketName, opswatApiKey: apiKey, commercialUseApproved, privateProcessingApproved, maxFileBytes, ...(estimatedCostMicrounits !== undefined ? { estimatedCostMicrounits } : {}), ...(costCeilingMicrounits !== undefined ? { costCeilingMicrounits } : {}) });
+      console.info("[globe-play-private] APK scan dispatch cycle", outcome);
     } catch (error) {
       console.error("[globe-play-private] APK scan dispatch failed", { errorType: error instanceof Error ? error.name : "unknown" });
     } finally {

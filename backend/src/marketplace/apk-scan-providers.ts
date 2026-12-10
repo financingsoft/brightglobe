@@ -73,6 +73,14 @@ export function createVirusTotalPrivateScanningAdapter(input: {
       if (!privateScanEnforced) throw new Error("OPSWAT account does not enforce private processing; confidential APK submission is blocked.");
       const maxUploadMb = Number(account.max_upload_file_size ?? account.organization?.max_upload_file_size);
       if (!Number.isFinite(maxUploadMb) || maxUploadMb <= 0 || blob.size > maxUploadMb * 1_000_000) throw new Error("OPSWAT account upload entitlement does not cover this APK size.");
+      const limitsResponse = await fetcher(baseUrl + "/apikey/limits/status", {
+        method: "GET", headers, redirect: "error", signal: AbortSignal.timeout(10_000)
+      });
+      if (!limitsResponse.ok) throw new Error("OPSWAT remaining-limit preflight failed with HTTP " + limitsResponse.status + ".");
+      const limitsPayload: unknown = await limitsResponse.json();
+      if (!limitsPayload || typeof limitsPayload !== "object") throw new Error("OPSWAT remaining-limit response is malformed.");
+      const limits = limitsPayload as { prevention_api?: unknown; throttling_limit?: unknown };
+      if (!Number.isFinite(Number(limits.prevention_api)) || Number(limits.prevention_api) <= 0 || !Number.isFinite(Number(limits.throttling_limit)) || Number(limits.throttling_limit) <= 0) throw new Error("OPSWAT scan quota or throttling allowance is exhausted.");
       const form = new FormData();
       form.set("file", blob, file.fileName);
       form.set("enable_internet", "false");

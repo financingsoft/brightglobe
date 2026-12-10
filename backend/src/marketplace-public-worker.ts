@@ -194,7 +194,27 @@ const worker = {
     if (url.pathname !== prefix && !url.pathname.startsWith(prefix + "/")) {
       return jsonError("NOT_FOUND", "The requested endpoint does not exist.", 404);
     }
-    return handleRequest(new Request(request.url, request), bindings, prefix);
+    const allowedOrigins = new Set((bindings.PLAY_WEB_ORIGINS ?? "").split(",").map((value) => value.trim()).filter(Boolean));
+    const origin = request.headers.get("Origin");
+    if (origin && !allowedOrigins.has(origin)) return jsonError("ORIGIN_NOT_ALLOWED", "The request origin is not allowed.", 403);
+    if (request.method === "OPTIONS") {
+      if (!origin || !allowedOrigins.has(origin)) return jsonError("ORIGIN_NOT_ALLOWED", "The request origin is not allowed.", 403);
+      return new Response(null, { status: 204, headers: privateNoStoreHeaders({
+        "Access-Control-Allow-Origin": origin,
+        "Access-Control-Allow-Methods": "GET, OPTIONS",
+        "Access-Control-Allow-Headers": "Accept",
+        "Access-Control-Max-Age": "300",
+        "Vary": "Origin"
+      }) });
+    }
+    const response = await handleRequest(new Request(request.url, request), bindings, prefix);
+    if (origin && allowedOrigins.has(origin)) {
+      const headers = new Headers(response.headers);
+      headers.set("Access-Control-Allow-Origin", origin);
+      headers.set("Vary", "Origin");
+      return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+    }
+    return response;
   }
 };
 

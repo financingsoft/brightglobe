@@ -155,6 +155,58 @@ test("listing appeal status is tenant-scoped and private no-store", async () => 
   assert.deepEqual(calls, ["appeal-read:" + user.canonicalUserId]);
 });
 
+test("publisher response authoring is authenticated, validated and private no-store", async () => {
+  const calls: string[] = [];
+  const { app } = setup({
+    publisherResponses: {
+      get: async (input) => { calls.push("get:" + input.canonicalUserId); return { status: "published" }; },
+      create: async (input) => { calls.push("create:" + input.canonicalUserId + ":" + input.body); return { status: "pending" }; },
+      edit: async (input) => { calls.push("edit:" + input.canonicalUserId + ":" + input.body); return { status: "pending" }; }
+    }
+  });
+  const path = "/developers/" + developerId + "/apps/" + appId + "/reviews/" + user.canonicalUserId + "/response";
+  const read = await app.request(path);
+  assert.equal(read.status, 200);
+  assert.equal(read.headers.get("Cache-Control"), "private, no-store, max-age=0");
+  const create = await app.request(path, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ body: "A helpful response from the app publisher." })
+  });
+  assert.equal(create.status, 201);
+  const edit = await app.request(path, {
+    method: "PATCH", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ body: "An updated response from the publisher." })
+  });
+  assert.equal(edit.status, 202);
+  assert.deepEqual(calls, [
+    "get:" + user.canonicalUserId,
+    "create:" + user.canonicalUserId + ":A helpful response from the app publisher.",
+    "edit:" + user.canonicalUserId + ":An updated response from the publisher."
+  ]);
+});
+
+test("publisher response authoring rejects anonymous and invalid payloads", async () => {
+  const anonymous = setup({ resolveIdentity: async () => null, publisherResponses: {
+    get: async () => null, create: async () => null, edit: async () => null
+  } });
+  const path = "/developers/" + developerId + "/apps/" + appId + "/reviews/" + user.canonicalUserId + "/response";
+  const denied = await anonymous.app.request(path, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ body: "A response." })
+  });
+  assert.equal(denied.status, 401);
+  const authenticated = setup({ publisherResponses: {
+    get: async () => null, create: async () => null, edit: async () => null
+  } });
+  const invalid = await authenticated.app.request(path, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ body: "   " })
+  });
+  assert.equal(invalid.status, 400);
+  const malformed = await authenticated.app.request("/developers/not-a-uuid/apps/" + appId + "/reviews/" + user.canonicalUserId + "/response", {
+    method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ body: "A response." })
+  });
+  assert.equal(malformed.status, 404);
+});
+
 test("invalid app identifiers are non-enumerating 404s", async () => {
   const { app, calls } = setup();
   const response = await app.request("/developers/not-a-uuid/apps");

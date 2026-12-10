@@ -259,5 +259,15 @@ export async function pollPendingScanProviderJobs(input: {
       await aggregateRun({ database: input.database, runId: job.runId, now });
     }
   }
+  // Recover runs whose provider jobs reached terminal state before a Worker
+  // invocation crashed between the job update and run aggregation.
+  const pendingRuns = await input.database.select({ id: appArtifactScanRuns.id })
+    .from(appArtifactScanRuns)
+    .where(eq(appArtifactScanRuns.verdict, "pending"))
+    .orderBy(asc(appArtifactScanRuns.startedAt))
+    .limit(Math.min(input.batchSize ?? 5, 10));
+  for (const run of pendingRuns) {
+    await aggregateRun({ database: input.database, runId: run.id, now });
+  }
   return polled;
 }

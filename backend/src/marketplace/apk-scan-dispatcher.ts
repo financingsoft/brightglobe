@@ -30,6 +30,12 @@ const BATCH_SIZE = 5;
 const LEASE_MS = 90_000;
 const WORKER_SAFE_MAX_BYTES = 32 * 1024 * 1024;
 
+function retryAt(now: Date, attempt: number): Date {
+  const base = Math.min(30 * 60_000, 60_000 * 2 ** Math.min(Math.max(attempt, 0), 5));
+  const jitter = Math.floor(Math.random() * Math.max(1, Math.floor(base * 0.2)));
+  return new Date(now.getTime() + base + jitter);
+}
+
 function sha256Hex(bytes: ArrayBuffer): Promise<string> {
   return crypto.subtle.digest("SHA-256", bytes).then((digest) =>
     Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("")
@@ -120,7 +126,7 @@ export async function dispatchQuarantinedApkEvents(config: ApkScanDispatchConfig
     const head = await config.quarantine.head(record.objectKey);
     if (!head || head.etag !== objectEtag || head.size !== record.expectedSizeBytes) {
       await updateOutbox(config.database, event.eventId, {
-        availableAt: new Date(now.getTime() + 5 * 60_000), leaseOwner: null, leaseExpiresAt: null,
+        availableAt: retryAt(now, event.attemptCount + 1), leaseOwner: null, leaseExpiresAt: null,
         lastErrorCode: "r2_object_version_mismatch"
       });
       continue;

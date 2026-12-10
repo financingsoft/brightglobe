@@ -108,13 +108,6 @@ export async function dispatchQuarantinedApkEvents(config: ApkScanDispatchConfig
     return { claimed: 0, submitted: 0, polled: 0, manualReview: 0, skipped: "scan_monthly_budget_missing_or_invalid" as const };
   }
   const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-  const [spendRow] = await config.database.select({
-    estimatedSpend: sql<number>`COALESCE(SUM(estimated_cost_microunits), 0)`
-  }).from(appArtifactScanProviderJobs).where(gte(appArtifactScanProviderJobs.createdAt, monthStart));
-  let monthlyEstimatedSpend = Number(spendRow?.estimatedSpend ?? 0);
-  if (!Number.isSafeInteger(monthlyEstimatedSpend) || monthlyEstimatedSpend < 0) {
-    return { claimed: 0, submitted: 0, polled: 0, manualReview: 0, skipped: "scan_monthly_spend_unavailable" as const };
-  }
   const maxFileBytes = Math.min(config.maxFileBytes ?? WORKER_SAFE_MAX_BYTES, WORKER_SAFE_MAX_BYTES);
   if (!Number.isSafeInteger(maxFileBytes) || maxFileBytes < 1) {
     return { claimed: 0, submitted: 0, polled: 0, manualReview: 0, skipped: "invalid_worker_file_limit" as const };
@@ -242,18 +235,9 @@ export async function dispatchQuarantinedApkEvents(config: ApkScanDispatchConfig
       continue;
     }
 
-    const selectedPlan = planScanProviders(
+    const plan = planScanProviders(
       eligibleProviders.map((provider) => provider.capabilities), policy, head.size, costCeiling
     );
-    const monthlyBudgetExceeded = selectedPlan.satisfied &&
-      (selectedPlan.estimatedCostMicrounits === null ||
-        monthlyEstimatedSpend + selectedPlan.estimatedCostMicrounits > monthlyCostCeiling);
-    const plan = monthlyBudgetExceeded
-      ? { ...selectedPlan, satisfied: false, selected: [], reason: "cost_ceiling_exceeded" as const }
-      : selectedPlan;
-    if (plan.satisfied && plan.estimatedCostMicrounits !== null) {
-      monthlyEstimatedSpend += plan.estimatedCostMicrounits;
-    }
     const artifactId = createUuidV7(now.getTime());
     await config.database.insert(appArtifacts).values({
       id: artifactId, appVersionId: record.appVersionId, artifactFormat: "apk",
@@ -296,51 +280,122 @@ export async function dispatchQuarantinedApkEvents(config: ApkScanDispatchConfig
       continue;
     }
 
-    let runSubmissionFailed = false;
-    for (const capability of plan.selected) {
+    const plannedJobs = await Promise.all(plan.selected.map(async (capability, index) => {
       const provider = eligibleProviders.find((item) => item.capabilities.id === capability.id);
-      if (!provider) { runSubmissionFailed = true; continue; }
+      if (!provider) throw new Error("Selected provider is not present in the approved registry.");
       const idempotencyKey = await digestText([
         record.sessionId, record.storageObjectVersionId, sha256, provider.capabilities.id, policyName, POLICY_VERSION
       ].join(":"));
-      const jobId = createUuidV7(now.getTime() + submitted + 1);
-      const metadata = {
+      const jobId = createUuidV7(now.getTime() + submitted + index + 1);
+      const metadata: Record<string, unknown> = {
         policyName, policyVersion: POLICY_VERSION, providerCapabilities: provider.capabilities.capabilities,
         requiredCapabilities: policy.requiredCapabilities, minimumIndependentProviders: policy.minimumIndependentProviders,
         estimatedCostMicrounits: provider.capabilities.estimatedCostMicrounits ?? null
       };
-      const [job] = await config.database.insert(appArtifactScanProviderJobs).values({
-        id: jobId, scanRunId: run.id, providerId: provider.capabilities.id, idempotencyKey,
-        status: "submitting", verdict: "pending", attemptCount: 1,
-        estimatedCostMicrounits: provider.capabilities.estimatedCostMicrounits ?? null,
-        evidence: metadata, createdAt: now, updatedAt: now
-      }).onConflictDoNothing().returning({ id: appArtifactScanProviderJobs.id });
-      if (!job) {
-        const [existing] = await config.database.select({
+      return { provider, idempotencyKey, jobId, metadata };
+    }));
+
+    const reservation = await config.database.transaction(async (tx) => {
+      // Serialize monthly budget checks and durable job reservations across
+      // overlapping scheduled invocations. The lock is released only after
+      // all selected provider-job estimates have been inserted.
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(7012026, 9)`);
+      const [spendRow] = await tx.select({
+        estimatedSpend: sql<number>`COALESCE(SUM(estimated_cost_microunits), 0)`
+      }).from(appArtifactScanProviderJobs).where(gte(appArtifactScanProviderJobs.createdAt, monthStart));
+      const currentSpend = Number(spendRow?.estimatedSpend ?? 0);
+      if (!Number.isSafeInteger(currentSpend) || currentSpend < 0) {
+        return { budgetExceeded: true, jobs: [] as Array<{
+          provider: ScanProvider; idempotencyKey: string; jobId: string;
+          metadata: Record<string, unknown>; fresh: boolean; status?: string; providerJobId?: string | null;
+        }> };
+      }
+      const resolved: Array<{
+        provider: ScanProvider; idempotencyKey: string; jobId: string;
+        metadata: Record<string, unknown>; fresh: boolean; status?: string; providerJobId?: string | null;
+      }> = [];
+      let additionalSpend = 0;
+      for (const item of plannedJobs) {
+        const [existing] = await tx.select({
           id: appArtifactScanProviderJobs.id, status: appArtifactScanProviderJobs.status,
           providerJobId: appArtifactScanProviderJobs.providerJobId
-        }).from(appArtifactScanProviderJobs).where(eq(appArtifactScanProviderJobs.idempotencyKey, idempotencyKey)).limit(1);
-        if (!existing || existing.status === "submitting" || !existing.providerJobId) {
-          if (existing) await config.database.update(appArtifactScanProviderJobs).set({
-            status: "manual_review", verdict: "error", lastErrorCode: "ambiguous_prior_provider_submission", updatedAt: now
-          }).where(eq(appArtifactScanProviderJobs.id, existing.id));
-          runSubmissionFailed = true;
+        }).from(appArtifactScanProviderJobs)
+          .where(eq(appArtifactScanProviderJobs.idempotencyKey, item.idempotencyKey)).limit(1);
+        if (existing) {
+          resolved.push({
+            ...item, jobId: existing.id, fresh: false,
+            status: existing.status, providerJobId: existing.providerJobId
+          });
+        } else {
+          additionalSpend += item.provider.capabilities.estimatedCostMicrounits ?? 0;
+          resolved.push({ ...item, fresh: true });
         }
+      }
+      if (additionalSpend > 0 && currentSpend + additionalSpend > monthlyCostCeiling) {
+        return { budgetExceeded: true, jobs: [] as typeof resolved };
+      }
+      for (const item of resolved.filter((entry) => entry.fresh)) {
+        const [inserted] = await tx.insert(appArtifactScanProviderJobs).values({
+          id: item.jobId, scanRunId: run.id, providerId: item.provider.capabilities.id,
+          idempotencyKey: item.idempotencyKey, status: "submitting", verdict: "pending",
+          attemptCount: 1, estimatedCostMicrounits: item.provider.capabilities.estimatedCostMicrounits ?? null,
+          evidence: item.metadata, createdAt: now, updatedAt: now
+        }).onConflictDoNothing().returning({ id: appArtifactScanProviderJobs.id });
+        if (!inserted) {
+          const [existing] = await tx.select({
+            id: appArtifactScanProviderJobs.id, status: appArtifactScanProviderJobs.status,
+            providerJobId: appArtifactScanProviderJobs.providerJobId
+          }).from(appArtifactScanProviderJobs)
+            .where(eq(appArtifactScanProviderJobs.idempotencyKey, item.idempotencyKey)).limit(1);
+          if (!existing) throw new Error("Unable to reserve idempotent provider job.");
+          item.jobId = existing.id;
+          item.fresh = false;
+          item.status = existing.status;
+          item.providerJobId = existing.providerJobId;
+        }
+      }
+      return { budgetExceeded: false, jobs: resolved };
+    });
+
+    if (reservation.budgetExceeded) {
+      await config.database.update(appArtifactScanRuns).set({
+        verdict: "suspicious", completedAt: now, findings: ["monthly_scan_budget_exceeded_manual_review"]
+      }).where(eq(appArtifactScanRuns.id, run.id));
+      await config.database.update(appArtifacts).set({ scanStatus: "suspicious" }).where(and(
+        eq(appArtifacts.storageObjectVersionId, record.storageObjectVersionId), eq(appArtifacts.sha256, sha256)
+      ));
+      await updateClaimedOutbox(event.eventId, {
+        dispatchedAt: now, leaseOwner: null, leaseExpiresAt: null, lastErrorCode: "monthly_scan_budget_exceeded"
+      });
+      manualReview += 1;
+      continue;
+    }
+
+    let runSubmissionFailed = false;
+    for (const item of reservation.jobs) {
+      if (!item.fresh) {
+        if (item.status === "pending" && item.providerJobId) continue;
+        if (item.status === "completed" && item.providerJobId) continue;
+        await config.database.update(appArtifactScanProviderJobs).set({
+          status: "manual_review", verdict: "error",
+          lastErrorCode: "ambiguous_prior_provider_submission", updatedAt: now
+        }).where(eq(appArtifactScanProviderJobs.id, item.jobId));
+        runSubmissionFailed = true;
         continue;
       }
       try {
-        const submission = await provider.submit({ bytes, fileName: record.fileName, sha256 });
+        const submission = await item.provider.submit({ bytes, fileName: record.fileName, sha256 });
         await config.database.transaction(async (tx) => {
           await tx.update(appArtifactScanProviderJobs).set({
             providerJobId: submission.jobId, status: "pending", submittedAt: now,
             nextPollAt: new Date(now.getTime() + 2 * 60_000), updatedAt: now
-          }).where(eq(appArtifactScanProviderJobs.id, job.id));
+          }).where(eq(appArtifactScanProviderJobs.id, item.jobId));
           const evidenceText = JSON.stringify({
-            provider: provider.capabilities.id, providerJobId: submission.jobId, sha256,
-            capability: provider.capabilities.capabilities, submittedAt: now.toISOString(), ...metadata
+            provider: item.provider.capabilities.id, providerJobId: submission.jobId, sha256,
+            capability: item.provider.capabilities.capabilities, submittedAt: now.toISOString(), ...item.metadata
           });
           await tx.insert(appArtifactScanProviderEvidence).values({
-            id: createUuidV7(now.getTime() + submitted + 2), providerJobId: job.id,
+            id: createUuidV7(now.getTime() + submitted + 2), providerJobId: item.jobId,
             evidenceType: "submission", providerApiVersion: "provider-api",
             evidenceSha256: await digestText(evidenceText),
             normalizedEvidence: JSON.parse(evidenceText) as Record<string, unknown>,
@@ -349,16 +404,16 @@ export async function dispatchQuarantinedApkEvents(config: ApkScanDispatchConfig
           await tx.update(appArtifactScanProviderHealth).set({
             circuitState: "closed", consecutiveFailures: 0, openedAt: null, openUntil: null,
             lastSuccessAt: now, lastErrorCode: null, updatedAt: now
-          }).where(eq(appArtifactScanProviderHealth.providerId, provider.capabilities.id));
+          }).where(eq(appArtifactScanProviderHealth.providerId, item.provider.capabilities.id));
         });
         submitted += 1;
       } catch {
         const errorEvidence = JSON.stringify({
-          provider: provider.capabilities.id, artifactSha256: sha256,
+          provider: item.provider.capabilities.id, artifactSha256: sha256,
           errorCode: "provider_submission_ambiguous", occurredAt: now.toISOString()
         });
         await config.database.insert(appArtifactScanProviderEvidence).values({
-          id: createUuidV7(now.getTime() + submitted + 3), providerJobId: job.id,
+          id: createUuidV7(now.getTime() + submitted + 3), providerJobId: item.jobId,
           evidenceType: "provider_error", providerApiVersion: "provider-api",
           evidenceSha256: await digestText(errorEvidence),
           normalizedEvidence: JSON.parse(errorEvidence) as Record<string, unknown>,
@@ -366,9 +421,9 @@ export async function dispatchQuarantinedApkEvents(config: ApkScanDispatchConfig
         }).onConflictDoNothing();
         await config.database.update(appArtifactScanProviderJobs).set({
           status: "manual_review", verdict: "error", lastErrorCode: "provider_submission_ambiguous", updatedAt: now
-        }).where(eq(appArtifactScanProviderJobs.id, job.id));
+        }).where(eq(appArtifactScanProviderJobs.id, item.jobId));
         const [health] = await config.database.select().from(appArtifactScanProviderHealth)
-          .where(eq(appArtifactScanProviderHealth.providerId, provider.capabilities.id)).limit(1);
+          .where(eq(appArtifactScanProviderHealth.providerId, item.provider.capabilities.id)).limit(1);
         if (health) {
           const failures = health.consecutiveFailures + 1;
           const open = failures >= 3;
@@ -377,7 +432,7 @@ export async function dispatchQuarantinedApkEvents(config: ApkScanDispatchConfig
             openedAt: open ? now : health.openedAt,
             openUntil: open ? new Date(now.getTime() + 5 * 60_000) : null,
             lastFailureAt: now, lastErrorCode: "provider_submission_ambiguous", updatedAt: now
-          }).where(eq(appArtifactScanProviderHealth.providerId, provider.capabilities.id));
+          }).where(eq(appArtifactScanProviderHealth.providerId, item.provider.capabilities.id));
         }
         runSubmissionFailed = true;
       }

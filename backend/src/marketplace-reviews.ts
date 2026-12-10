@@ -218,7 +218,8 @@ export async function listMarketplaceUserReviews(db: Database, input: {
     id: reviews.id, appId: reviews.appId, status: reviews.status,
     publisherAffiliation: reviews.publisherAffiliation,
     publishedRevisionId: reviews.publishedRevisionId, pendingRevisionId: reviews.pendingRevisionId,
-    createdAt: reviews.createdAt, updatedAt: reviews.updatedAt, publishedAt: reviews.publishedAt
+    createdAt: reviews.createdAt, updatedAt: reviews.updatedAt, publishedAt: reviews.publishedAt,
+    repostAllowedAt: reviews.repostAllowedAt
   }).from(reviews).where(eq(reviews.canonicalUserId, input.canonicalUserId))
     .orderBy(desc(reviews.updatedAt), desc(reviews.id)).limit(limit);
   const revisionIds = [...new Set(owned.flatMap((review) =>

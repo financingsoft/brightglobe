@@ -1410,6 +1410,27 @@
       ],
       "notes": "Separate release-approver evidence view; audited and gated by globe.play.release.approve, never by artifact.review.",
       "implementationStatus": "implemented-module"
+    },
+    {
+      "id": "public-latest-release-api",
+      "pattern": "/play-public/api/v1/play/apps/{slug}/latest-release",
+      "surface": "globe-play-public-worker",
+      "access": "public",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [
+        "slug"
+      ],
+      "invalidationTags": [
+        "app:{slug}:release"
+      ],
+      "methods": [
+        "GET"
+      ],
+      "notes": "Returns only the latest active public production release, falling back to an explicitly public beta track; internal tracks are never exposed.",
+      "implementationStatus": "implemented-module"
     }
   ]
 }

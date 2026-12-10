@@ -54,10 +54,22 @@ export function selectScanProviders(
   if (!Number.isSafeInteger(fileSizeBytes) || fileSizeBytes <= 0) return [];
   const eligible = providers.filter((provider) =>
     provider.enabled && provider.commercialUseApproved && provider.privateProcessingApproved &&
-    fileSizeBytes <= provider.maxFileBytes &&
-    policy.requiredCapabilities.every((capability) => provider.capabilities.includes(capability))
+    fileSizeBytes <= provider.maxFileBytes
   );
-  return eligible.slice(0, 3);
+  const selected: ProviderCapabilities[] = [];
+  const covered = new Set<ScanCapability>();
+  for (const provider of eligible) {
+    if (selected.length >= 3) break;
+    const addsCoverage = provider.capabilities.some((capability) =>
+      policy.requiredCapabilities.includes(capability) && !covered.has(capability)
+    );
+    if (!addsCoverage) continue;
+    selected.push(provider);
+    for (const capability of provider.capabilities) covered.add(capability);
+    if (policy.requiredCapabilities.every((capability) => covered.has(capability)) &&
+        selected.length >= policy.minimumIndependentProviders) break;
+  }
+  return selected;
 }
 
 export function evaluateScanCoverage(

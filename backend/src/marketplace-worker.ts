@@ -2,6 +2,7 @@ import { createAuth } from "./auth.js";
 import { parseEnvironment, type WorkerBindings } from "./config/env.js";
 import { parseOrigins } from "./config/origins.js";
 import { createDatabase } from "./db/client.js";
+import { dispatchQuarantinedApkEvents } from "./marketplace/apk-scan-dispatcher.js";
 import {
   acceptDeveloperInvitation, createDeveloperInvitation, createDeveloperOrganization,
   initiateDeveloperOwnerTransfer, listDeveloperOrganizations, getDeveloperWorkspace,
@@ -41,6 +42,13 @@ interface MarketplacePrivateBindings extends WorkerBindings {
   DEVELOPER_RATE_LIMITER?: DeveloperRateLimitBinding;
   ARTIFACT_QUARANTINE?: ArtifactQuarantineBucket;
   ARTIFACT_QUARANTINE_BUCKET_NAME?: string;
+  APK_SCAN_DATABASE_URL?: string;
+  APK_SCAN_ENABLED?: string;
+  OPSWAT_API_KEY?: string;
+  OPSWAT_COMMERCIAL_USE_APPROVED?: string;
+  OPSWAT_PRIVATE_PROCESSING_APPROVED?: string;
+  OPSWAT_MAX_FILE_BYTES?: string;
+  OPSWAT_ESTIMATED_COST_MICRO_USD?: string;
 }
 
 function readPrivateConfiguration(bindings: MarketplacePrivateBindings) {
@@ -70,6 +78,26 @@ function readPrivateConfiguration(bindings: MarketplacePrivateBindings) {
 }
 
 const worker = {
+  async scheduled(_controller: ScheduledController, bindings: MarketplacePrivateBindings): Promise<void> {
+    const databaseUrl = bindings.APK_SCAN_DATABASE_URL?.trim() ?? "";
+    const apiKey = bindings.OPSWAT_API_KEY?.trim() ?? "";
+    const enabled = bindings.APK_SCAN_ENABLED === "true";
+    const commercialUseApproved = bindings.OPSWAT_COMMERCIAL_USE_APPROVED === "true";
+    const privateProcessingApproved = bindings.OPSWAT_PRIVATE_PROCESSING_APPROVED === "true";
+    const bucket = bindings.ARTIFACT_QUARANTINE;
+    const bucketName = bindings.ARTIFACT_QUARANTINE_BUCKET_NAME?.trim() ?? "";
+    if (!enabled || !databaseUrl || !apiKey || !bucket || !bucketName || !commercialUseApproved || !privateProcessingApproved) return;
+    const maxFileBytes = Number(bindings.OPSWAT_MAX_FILE_BYTES ?? "0");
+    const estimatedCostMicrounits = bindings.OPSWAT_ESTIMATED_COST_MICRO_USD === undefined ? undefined : Number(bindings.OPSWAT_ESTIMATED_COST_MICRO_USD);
+    const { db, pool } = createDatabase(databaseUrl);
+    try {
+      await dispatchQuarantinedApkEvents({ database: db, quarantine: bucket, bucketName, opswatApiKey: apiKey, commercialUseApproved, privateProcessingApproved, maxFileBytes, ...(estimatedCostMicrounits !== undefined ? { estimatedCostMicrounits } : {}) });
+    } catch (error) {
+      console.error("[globe-play-private] APK scan dispatch failed", { errorType: error instanceof Error ? error.name : "unknown" });
+    } finally {
+      await pool.end().catch((error: unknown) => console.error("[globe-play-private] APK scan database cleanup failed", { errorType: error instanceof Error ? error.name : "unknown" }));
+    }
+  },
   async fetch(request: Request, bindings: MarketplacePrivateBindings): Promise<Response> {
     let configuration: ReturnType<typeof readPrivateConfiguration>;
     try {

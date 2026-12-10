@@ -82,13 +82,17 @@ export async function approveMarketplaceRelease(db: Database, input: {
     throw new MarketplaceReleaseError("INVALID_INPUT", "A valid artifact, release track, approval note and idempotency key are required.");
   }
   return db.transaction(async (tx) => {
+    const [existing] = await tx.select({
+      id: appReleases.id, status: appReleases.status, artifactId: appReleases.artifactId
+    }).from(appReleases).where(eq(appReleases.idempotencyKey, input.idempotencyKey)).limit(1);
+    if (existing) {
+      if (existing.artifactId !== input.artifactId) throw new MarketplaceReleaseError("IDEMPOTENCY_CONFLICT", "The idempotency key belongs to another artifact release.");
+      return { releaseId: existing.id, status: existing.status, replayed: true };
+    }
     const artifact = await requireReleaseEvidence(tx, input.artifactId);
     if (artifact.review.reviewerStaffPrincipalId === input.staffPrincipalId) {
       throw new MarketplaceReleaseError("FOUR_EYES_REQUIRED", "The artifact security reviewer cannot approve its release.");
     }
-    const [existing] = await tx.select({ id: appReleases.id, status: appReleases.status })
-      .from(appReleases).where(eq(appReleases.idempotencyKey, input.idempotencyKey)).limit(1);
-    if (existing) return { releaseId: existing.id, status: existing.status, replayed: true };
     const publicAccess = input.trackType === "production" ? true : input.trackType === "beta" ? input.publicAccess === true : false;
     const [track] = await tx.insert(appReleaseTracks).values({
       id: createUuidV7(now.getTime()), appId: artifact.app.id, trackType: input.trackType,

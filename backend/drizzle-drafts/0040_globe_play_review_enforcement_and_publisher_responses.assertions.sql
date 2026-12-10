@@ -28,6 +28,21 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='marketplace.publisher_responses'::regclass AND conname='publisher_responses_pending_revision_fk') THEN
     RAISE EXCEPTION 'Pending response revision pointer foreign key is missing';
   END IF;
-  RAISE NOTICE 'Review enforcement and publisher response schema assertions passed.';
+
+  IF NOT has_table_privilege('brightglobe_play_developer_app','marketplace.publisher_responses','SELECT')
+     OR NOT has_table_privilege('brightglobe_play_developer_app','marketplace.publisher_response_revisions','SELECT')
+     OR NOT has_column_privilege('brightglobe_play_developer_app','marketplace.publisher_responses','pending_revision_id','UPDATE')
+     OR NOT has_column_privilege('brightglobe_play_developer_app','marketplace.publisher_response_revisions','body','INSERT') THEN
+    RAISE EXCEPTION 'Developer Worker publisher response grants are incomplete';
+  END IF;
+  IF has_table_privilege('brightglobe_play_developer_app','marketplace.reviews','UPDATE') THEN
+    RAISE EXCEPTION 'Developer Worker must not mutate user review rows while authoring publisher responses';
+  END IF;
+  IF NOT has_table_privilege('brightglobe_play_staff_review_app','marketplace.publisher_responses','SELECT')
+     OR NOT has_column_privilege('brightglobe_play_staff_review_app','marketplace.publisher_responses','published_revision_id','UPDATE')
+     OR NOT has_column_privilege('brightglobe_play_staff_review_app','marketplace.publisher_response_revisions','moderation_status','UPDATE') THEN
+    RAISE EXCEPTION 'Staff Worker publisher response moderation grants are incomplete';
+  END IF;
+  RAISE NOTICE 'Review enforcement and publisher response schema/grant assertions passed.';
 END;
 $assertions$;

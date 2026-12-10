@@ -135,6 +135,7 @@ test("OPSWAT adapter requires commercial/private approval and normalizes async r
       if (String(input).includes("/apk-manifest")) return Response.json({ package: "com.example.app", versionName: "1.2.3", versionCode: 12, application: { debuggable: false, usesSdk: { minSdkVersion: 23, targetSdkVersion: 35 }, usesPermissions: ["android.permission.CAMERA"] } });
       return Response.json({ data_id: "data-12345678", process_info: { progress_percentage: 100 }, scan_results: {
         scan_all_result_i: 0, total_detected_avs: 0, total_avs: 12
+      }, file_info: { sha256: sha256 }
       } });
     }
   });
@@ -162,6 +163,7 @@ test("OPSWAT adapter requires commercial/private approval and normalizes async r
   const result = await adapter.getStatus(submitted.jobId);
   assert.equal(result.verdict, "clean");
   assert.equal(result.engineCount, 12);
+  assert.equal(result.fileSha256, sha256);
   const manifest = await adapter.getApkManifest?.(sha256);
   assert.equal(manifest?.packageIdentifier, "com.example.app");
   assert.equal(manifest?.versionName, "1.2.3");

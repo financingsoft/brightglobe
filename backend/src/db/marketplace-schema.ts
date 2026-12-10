@@ -1153,6 +1153,8 @@ export const marketplaceSchema = {
   appArtifactUploadParts,
   appArtifactScanRuns,
   appArtifactScanProviderJobs,
+  appArtifactScanProviderEvidence,
+  appArtifactScanProviderHealth,
   appArtifacts,
   distributionSources,
   reviews,

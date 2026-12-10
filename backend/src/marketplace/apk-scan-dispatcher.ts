@@ -236,7 +236,7 @@ export async function dispatchQuarantinedApkEvents(config: ApkScanDispatchConfig
       quarantineStorageObjectVersionId: record.storageObjectVersionId, objectEtag,
       scannerEngine: "globe-play-policy", scannerVersion: POLICY_VERSION,
       signatureDatabaseVersion: REGISTRY_VERSION, sha256,
-      verdict: plan.satisfied ? "pending" : "error",
+      verdict: plan.satisfied ? "pending" : "suspicious",
       findings: plan.satisfied ? [] : [
         "policy=" + policyName, "policy_selection_unsatisfied=" + plan.reason,
         "eligible_providers=" + eligibleProviders.map((provider) => provider.capabilities.id).join(",")

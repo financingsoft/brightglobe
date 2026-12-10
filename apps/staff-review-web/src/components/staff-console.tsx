@@ -329,12 +329,14 @@ export function StaffConsole() {
               <div className="panel-head"><h2>Queue</h2><span className="pill">{filteredItems.length} / {items.length} loaded</span></div>
               <div className="queue-filters">
                 <input aria-label="Search loaded cases" placeholder="Search ID, app or reason" value={searchText} onChange={(event) => setSearchText(event.target.value)} />
-                <select aria-label="Filter by assignment" value={assignmentFilter} onChange={(event) => setAssignmentFilter(event.target.value)}>
-                <option value="all">All assignments</option>
-                <option value="mine">Assigned to me</option>
-                <option value="assigned">Any assigned</option>
-                <option value="unassigned">Unassigned</option>
-              </select>
+                {queue !== "publisher-responses" ? (
+                  <select aria-label="Filter by assignment" value={assignmentFilter} onChange={(event) => setAssignmentFilter(event.target.value)}>
+                    <option value="all">All assignments</option>
+                    <option value="mine">Assigned to me</option>
+                    <option value="assigned">Any assigned</option>
+                    <option value="unassigned">Unassigned</option>
+                  </select>
+                ) : null}
               <select aria-label="Filter by status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
                   <option value="all">All statuses</option>
                   {statusOptions.map((status) => <option key={status} value={status}>{status.replaceAll("_", " ")}</option>)}

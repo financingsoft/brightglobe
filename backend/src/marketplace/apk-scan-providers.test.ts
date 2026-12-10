@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  createOpswatMetaDefenderAdapter, evaluateScanCoverage, SCAN_POLICIES, selectScanProviders,
+  createOpswatMetaDefenderAdapter, evaluateScanCoverage, SCAN_POLICIES, selectScanProviders, ScanProviderRegistry,
   type NormalizedScanEvidence, type ProviderCapabilities
 } from "./apk-scan-providers.js";
 
@@ -9,6 +9,17 @@ const privateProvider: ProviderCapabilities = {
   id: "opswat-metadefender", capabilities: ["multi_engine_malware"], maxFileBytes: 100_000,
   commercialUseApproved: true, privateProcessingApproved: true, enabled: true
 };
+
+test("provider registry rejects duplicate provider identities", () => {
+  const registry = new ScanProviderRegistry();
+  const adapter = createOpswatMetaDefenderAdapter({
+    apiKey: "test-key", maxFileBytes: 1024, commercialUseApproved: true, privateProcessingApproved: true
+  });
+  registry.register(adapter);
+  assert.equal(registry.get("opswat-metadefender"), adapter);
+  assert.equal(registry.list().length, 1);
+  assert.throws(() => registry.register(adapter), /already registered/);
+});
 
 test("provider selection excludes disabled, unapproved, non-private and oversized providers", () => {
   assert.deepEqual(selectScanProviders([

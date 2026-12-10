@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  createOpswatMetaDefenderAdapter, createVirusTotalPrivateScanningAdapter, evaluateScanCoverage, SCAN_POLICIES, selectScanProviders, ScanProviderRegistry,
+  createOpswatMetaDefenderAdapter, createOstorlabMobileScanAdapter, createVirusTotalPrivateScanningAdapter, evaluateScanCoverage, SCAN_POLICIES, selectScanProviders, ScanProviderRegistry,
   type NormalizedScanEvidence, type ProviderCapabilities
 } from "./apk-scan-providers.js";
 
@@ -41,6 +41,28 @@ test("VirusTotal Private adapter is contextual only and never counts as antiviru
   assert.equal(result.coverageClass, "contextual_analysis");
   assert.equal(calls.length, 2);
   assert.equal(evaluateScanCoverage(SCAN_POLICIES.standard, [result]).verdict, "manual_review");
+});
+test("Ostorlab adapter creates Android scans and remains contextual-only", async () => {
+  const calls: Array<{ url: string; init?: RequestInit }> = [];
+  const adapter = createOstorlabMobileScanAdapter({
+    apiKey: "ostorlab-test-key", maxFileBytes: 1024, scanProfile: "Fast Scan",
+    commercialUseApproved: true, privateProcessingApproved: true,
+    fetcher: async (url, init) => {
+      calls.push({ url: String(url), init });
+      if (init?.body instanceof FormData) return Response.json({ data: { createMobileScan: { scan: { id: 12345 } } } });
+      if (String(init?.body).includes("tickets")) return Response.json({ data: { tickets: { tickets: [{ id: 1, priority: "HIGH", status: "OPEN" }] } } });
+      return Response.json({ data: { scans: { scans: [{ id: 12345, title: "Globe Play APK security review", progress: 100 }] } } });
+    }
+  });
+  const fixture = new Uint8Array([0x50, 0x4b, 0x03, 0x04]);
+  const digest = await crypto.subtle.digest("SHA-256", fixture);
+  const sha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  const submitted = await adapter.submit({ bytes: fixture.buffer, fileName: "fixture.apk", sha256 });
+  const result = await adapter.getStatus(submitted.jobId);
+  assert.equal(result.verdict, "informational");
+  assert.equal(result.coverageClass, "contextual_analysis");
+  assert.equal(evaluateScanCoverage(SCAN_POLICIES.standard, [result]).verdict, "manual_review");
+  assert.equal(calls.length, 3);
 });
 test("provider selection excludes disabled, unapproved, non-private and oversized providers", () => {
   assert.deepEqual(selectScanProviders([

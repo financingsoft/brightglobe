@@ -4,6 +4,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
 import { getPublicApp, type PublicLocale } from "@/lib/public-api";
 import { ShareAppButton } from "@/components/share-app-button";
+import { DownloadReleaseButton } from "@/components/download-release-button";
 import { AccountNav, BookmarkAppButton, FollowPublisherButton, ReviewSubmissionForm } from "@/components/account-components";
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://play.globeapps.com";
@@ -86,7 +87,7 @@ export default async function AppDetailPage({ params }: { params: Promise<{ loca
             <ShareAppButton title={app.name} label={t("share")} copiedLabel={t("shareCopied")} unavailableLabel={t("shareUnavailable")} />
             <BookmarkAppButton appId={app.id} locale={locale} />
             <FollowPublisherButton developerSlug={app.publisher.slug} locale={locale} />
-            {app.latestVersions.flatMap((version) => version.distribution).filter((link) => link.type === "official_store_link" || link.type === "developer_download").slice(0,1).map((link) => <a className="primary-link" key={link.url} href={link.url} rel="nofollow noopener noreferrer" target="_blank">{link.label}</a>)}
+            {app.latestVersions.find((version) => version.platform === "android" && version.releaseId)?.releaseId ? <DownloadReleaseButton releaseId={app.latestVersions.find((version) => version.platform === "android" && version.releaseId)!.releaseId!} label={t("download")} unavailableLabel={t("downloadUnavailable")} /> : app.latestVersions.flatMap((version) => version.distribution).filter((link) => link.type === "official_store_link" || link.type === "developer_download").slice(0,1).map((link) => <a className="primary-link" key={link.url} href={link.url} rel="nofollow noopener noreferrer" target="_blank">{link.label}</a>)}
           </div>
         </section>
         {app.media.filter((item) => item.type === "screenshot" || item.type === "banner").length > 0 ? (
@@ -103,7 +104,7 @@ export default async function AppDetailPage({ params }: { params: Promise<{ loca
             </article>
             <article className="detail-panel">
               <div className="panel-heading"><h2>{t("versions")}</h2></div>
-              {app.latestVersions.length ? <ol className="version-list">{app.latestVersions.map((version) => <li key={version.platform + version.versionName}><div><strong>{version.versionName}</strong><span>{version.platform}</span></div><time dateTime={version.releasedAt || undefined}>{version.releasedAt ? new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(version.releasedAt)) : t("dateUnavailable")}</time>{version.releaseNotes ? <p>{version.releaseNotes}</p> : null}</li>)}</ol> : <p className="muted-copy">{t("noVersions")}</p>}
+              {app.latestVersions.length ? <ol className="version-list">{app.latestVersions.map((version) => <li key={version.platform + version.versionName}><div><strong>{version.versionName}</strong><span>{version.platform}</span></div><time dateTime={version.releasedAt || undefined}>{version.releasedAt ? new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(version.releasedAt)) : t("dateUnavailable")}</time>{version.releaseNotes ? <p>{version.releaseNotes}</p> : null}{version.releaseId ? <DownloadReleaseButton releaseId={version.releaseId} label={t("download")} unavailableLabel={t("downloadUnavailable")} /> : null}</li>)}</ol> : <p className="muted-copy">{t("noVersions")}</p>}
             </article>
             <article className="detail-panel">
               <div className="panel-heading"><h2>{t("reviews")}</h2><Link href={`/apps/${app.slug}/reviews`}>{t("viewAll")}</Link></div>

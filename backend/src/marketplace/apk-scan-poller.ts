@@ -66,10 +66,12 @@ async function aggregateRun(input: {
   const hasMalicious = evidence.some((item) => item.verdict === "malicious");
   const allFailed = jobs.every((job) => job.status === "failed" || job.status === "expired" ||
     (job.status === "manual_review" && (job.verdict === "error" || job.verdict === "unsupported")));
-  const verdict = hasMalicious ? "malicious" : evaluation.verdict === "clean" ? "clean" : allFailed ? "error" : "suspicious";
+  const signerVerified = /^[a-f0-9]{64}$/.test(run.signerFingerprint ?? "");
+  const verdict = hasMalicious ? "malicious" : evaluation.verdict === "clean" && signerVerified ? "clean" : allFailed ? "error" : "suspicious";
   const findings = [
     "policy=" + policyName,
     "policy_reason=" + evaluation.reason,
+    ...(!signerVerified ? ["signer_fingerprint_not_verified"] : []),
     ...evaluation.missingCapabilities.map((capability) => "missing_capability=" + capability),
     ...jobs.filter((job) => job.status !== "completed").map((job) => "provider_manual_review=" + job.providerId + ":" + (job.lastErrorCode ?? job.status))
   ];

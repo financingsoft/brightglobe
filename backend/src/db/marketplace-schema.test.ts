@@ -105,3 +105,12 @@ test("APK provider evidence is append-only and has a matching draft migration", 
   assert.doesNotMatch(migration, /GRANT[^;]+\\bUPDATE\\b[^;]+app_artifact_scan_provider_evidence/i);
   assert.doesNotMatch(migration, /GRANT[^;]+\\bDELETE\\b[^;]+app_artifact_scan_provider_evidence/i);
 });
+
+test("APK scan provider cost accounting uses integer micro-units", () => {
+  const migration = readFileSync(new URL("../../drizzle-drafts/0033_marketplace_artifact_scan_cost_accounting.sql", import.meta.url), "utf8");
+  assert.match(migration, /estimated_cost_microunits bigint/i);
+  assert.match(migration, /actual_cost_microunits bigint/i);
+  assert.match(migration, /cost_currency varchar\\(3\\)/i);
+  assert.match(migration, /estimated_cost_microunits >= 0/i);
+  assert.match(migration, /actual_cost_microunits >= 0/i);
+});

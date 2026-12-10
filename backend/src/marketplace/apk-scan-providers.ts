@@ -62,6 +62,17 @@ export function createVirusTotalPrivateScanningAdapter(input: {
       if (actual !== file.sha256) throw new Error("APK SHA-256 does not match the immutable upload evidence.");
       const magic = new Uint8Array(bytes.slice(0, 4));
       if (magic[0] !== 0x50 || magic[1] !== 0x4b || magic[2] !== 0x03 || magic[3] !== 0x04) throw new Error("APK ZIP magic bytes are invalid.");
+      const accountResponse = await fetcher(baseUrl + "/apikey/", {
+        method: "GET", headers, redirect: "error", signal: AbortSignal.timeout(10_000)
+      });
+      if (!accountResponse.ok) throw new Error("OPSWAT API key preflight failed with HTTP " + accountResponse.status + ".");
+      const accountPayload: unknown = await accountResponse.json();
+      if (!accountPayload || typeof accountPayload !== "object") throw new Error("OPSWAT API key metadata is malformed.");
+      const account = accountPayload as { enforce_private_scan?: unknown; max_upload_file_size?: unknown; organization?: { enforce_private_scan?: unknown; max_upload_file_size?: unknown } };
+      const privateScanEnforced = account.enforce_private_scan === true || account.organization?.enforce_private_scan === true;
+      if (!privateScanEnforced) throw new Error("OPSWAT account does not enforce private processing; confidential APK submission is blocked.");
+      const maxUploadMb = Number(account.max_upload_file_size ?? account.organization?.max_upload_file_size);
+      if (!Number.isFinite(maxUploadMb) || maxUploadMb <= 0 || blob.size > maxUploadMb * 1024 * 1024) throw new Error("OPSWAT account upload entitlement does not cover this APK size.");
       const form = new FormData();
       form.set("file", blob, file.fileName);
       form.set("enable_internet", "false");

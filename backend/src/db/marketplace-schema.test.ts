@@ -164,3 +164,13 @@ test("Globe-hosted artifact publication requires approval, clean scan and verifi
   assert.match(assertions, /distribution_sources_artifact_security_gate/i);
   assert.match(assertions, /app_artifact_scan_runs_security_reconciliation/i);
 });
+
+
+test("APK scanner artifact grants are limited to intake and scan-status updates", () => {
+  const migration = readFileSync(new URL("../../drizzle-drafts/0050_marketplace_apk_scanner_artifact_grants.sql", import.meta.url), "utf8");
+  assert.match(migration, /GRANT SELECT \(id, package_identifier\)\s+ON marketplace\.app_versions TO brightglobe_play_scanner/i);
+  assert.match(migration, /GRANT INSERT ON marketplace\.app_artifacts TO brightglobe_play_scanner/i);
+  assert.match(migration, /GRANT SELECT \(storage_object_version_id, sha256\),\s+UPDATE \(scan_status\)\s+ON marketplace\.app_artifacts TO brightglobe_play_scanner/i);
+  assert.doesNotMatch(migration, /GRANT[^;]+\bDELETE\b/i);
+  assert.doesNotMatch(migration, /GRANT UPDATE[^;]+\bapproval_status\b/i);
+});

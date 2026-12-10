@@ -58,11 +58,9 @@ export async function dispatchQuarantinedApkEvents(config: ApkScanDispatchConfig
   if (!Number.isSafeInteger(config.estimatedCostMicrounits) || !Number.isSafeInteger(config.costCeilingMicrounits) || (config.estimatedCostMicrounits ?? -1) < 0 || (config.costCeilingMicrounits ?? -1) < 0 || (config.estimatedCostMicrounits ?? Number.MAX_SAFE_INTEGER) > (config.costCeilingMicrounits ?? -1)) return { claimed: 0, submitted: 0, manualReview: 0, skipped: "scan_cost_not_within_configured_ceiling" as const };
   const [providerHealth] = await config.database.select().from(appArtifactScanProviderHealth).where(eq(appArtifactScanProviderHealth.providerId, "opswat-metadefender")).limit(1);
   if (!providerHealth?.enabled) return { claimed: 0, submitted: 0, manualReview: 0, skipped: "provider_kill_switch_disabled" as const };
-  if (providerHealth.circuitState === "half_open") return { claimed: 0, submitted: 0, manualReview: 0, skipped: "provider_circuit_probe_in_progress" as const };
   if (providerHealth.circuitState === "open" && providerHealth.openUntil && providerHealth.openUntil.getTime() > now.getTime()) return { claimed: 0, submitted: 0, manualReview: 0, skipped: "provider_circuit_open" as const };
   if (providerHealth.circuitState === "open") {
-    const [probe] = await config.database.update(appArtifactScanProviderHealth).set({ circuitState: "half_open", openUntil: null, updatedAt: now }).where(and(eq(appArtifactScanProviderHealth.providerId, "opswat-metadefender"), eq(appArtifactScanProviderHealth.circuitState, "open"), lte(appArtifactScanProviderHealth.openUntil, now))).returning({ providerId: appArtifactScanProviderHealth.providerId });
-    if (!probe) return { claimed: 0, submitted: 0, manualReview: 0, skipped: "provider_circuit_probe_in_progress" as const };
+    await config.database.update(appArtifactScanProviderHealth).set({ circuitState: "closed", openUntil: null, updatedAt: now }).where(and(eq(appArtifactScanProviderHealth.providerId, "opswat-metadefender"), eq(appArtifactScanProviderHealth.circuitState, "open"), lte(appArtifactScanProviderHealth.openUntil, now)));
   }
   const maxFileBytes = Math.min(config.maxFileBytes, WORKER_SAFE_MAX_BYTES);
   if (!Number.isSafeInteger(maxFileBytes) || maxFileBytes < 1) {

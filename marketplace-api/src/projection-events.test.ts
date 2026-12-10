@@ -106,3 +106,66 @@ test("accepts app deletion with historical relationship invalidation tags", () =
   });
   assert.equal(parsed.success, true);
 });
+
+
+const reviewProjection = {
+  id: "018f47b2-5c20-7a00-8000-000000000021",
+  title: "A useful review",
+  body: "The app works well for the workflow I needed.",
+  rating: 5,
+  author: { displayName: "Reader", publisherAffiliation: "none" },
+  appVersion: null,
+  createdAt: "2026-11-10T12:00:00.000Z",
+  helpfulCount: 0
+};
+
+test("accepts a sanitized first-party review projection with required cache scope", () => {
+  const parsed = projectionOutboxEventSchema.safeParse({
+    eventId: "018f47b2-5c20-7a00-8000-000000000022",
+    schemaVersion: 1,
+    aggregateVersion: 2,
+    occurredAt: "2026-11-10T12:00:00.000Z",
+    eventType: "review.projection.upsert.v1",
+    aggregate: { type: "review", id: reviewProjection.id, appSlug: "sample-app" },
+    locale: "en",
+    invalidationTags: ["app:sample-app", "app:sample-app:reviews", "app:sample-app:rating", "locale:en"],
+    projection: reviewProjection
+  });
+  assert.equal(parsed.success, true);
+});
+
+test("rejects canonical identity, email, moderation and private evidence in review projections", () => {
+  for (const privateField of [
+    { canonicalUserId: "018f47b2-5c20-7a00-8000-000000000099" },
+    { email: "reader@example.test" },
+    { moderationEvidence: { source: "private" } },
+    { staffPrincipalId: "018f47b2-5c20-7a00-8000-000000000098" }
+  ]) {
+    const parsed = projectionOutboxEventSchema.safeParse({
+      eventId: "018f47b2-5c20-7a00-8000-000000000023",
+      schemaVersion: 1,
+      aggregateVersion: 2,
+      occurredAt: "2026-11-10T12:00:00.000Z",
+      eventType: "review.projection.upsert.v1",
+      aggregate: { type: "review", id: reviewProjection.id, appSlug: "sample-app" },
+      locale: "en",
+      invalidationTags: ["app:sample-app", "app:sample-app:reviews", "app:sample-app:rating", "locale:en"],
+      projection: { ...reviewProjection, ...privateField }
+    });
+    assert.equal(parsed.success, false);
+  }
+});
+
+test("accepts review tombstones without a public content payload", () => {
+  const parsed = projectionOutboxEventSchema.safeParse({
+    eventId: "018f47b2-5c20-7a00-8000-000000000024",
+    schemaVersion: 1,
+    aggregateVersion: 3,
+    occurredAt: "2026-11-10T13:00:00.000Z",
+    eventType: "review.projection.delete.v1",
+    aggregate: { type: "review", id: reviewProjection.id, appSlug: "sample-app" },
+    locale: "en",
+    invalidationTags: ["app:sample-app", "app:sample-app:reviews", "app:sample-app:rating", "locale:en"]
+  });
+  assert.equal(parsed.success, true);
+});

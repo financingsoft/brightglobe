@@ -1,4 +1,4 @@
-import { and, desc, eq, ne } from "drizzle-orm";
+import { and, desc, eq, lt, ne } from "drizzle-orm";
 import type { Database } from "./db/client.js";
 import { supportCases, supportCaseEvents, supportCaseMessages } from "./db/marketplace-schema.js";
 import { createUuidV7 } from "./identity/ids.js";
@@ -25,10 +25,10 @@ export async function listStaffSupportCases(db: Database, input: {
     ...(!input.canReadRestricted ? [ne(supportCases.privacyClassification, "restricted")] : [])
   ];
   const rows = await db.select().from(supportCases)
-    .where(and(...filters))
+    .where(and(...filters, ...(input.before ? [lt(supportCases.createdAt, input.before)] : [])))
     .orderBy(desc(supportCases.createdAt), desc(supportCases.id))
     .limit(limit);
-  return rows.filter((row) => !input.before || row.createdAt < input.before);
+  return rows;
 }
 
 export async function getStaffSupportCase(db: Database, caseId: string, canReadRestricted = false) {
@@ -49,7 +49,7 @@ export async function getStaffSupportCase(db: Database, caseId: string, canReadR
 
 export async function appendStaffSupportMessage(db: Database, input: {
   caseId: string; staffPrincipalId: string; body: string; visibility: "requester" | "internal";
-  idempotencyKey: string; requestId?: string;
+  idempotencyKey: string; requestId?: string; canReadRestricted?: boolean;
 }) {
   const body = input.body.trim();
   if (!validIdempotencyKey(input.idempotencyKey) || body.length < 1 || body.length > 8000) {
@@ -70,6 +70,7 @@ export async function appendStaffSupportMessage(db: Database, input: {
     }
     const [record] = await tx.select().from(supportCases).where(eq(supportCases.id, input.caseId)).limit(1);
     if (!record) throw new SupportCaseServiceError("NOT_FOUND", "The support case does not exist.");
+    if (record.privacyClassification === "restricted" && !input.canReadRestricted) throw new SupportCaseServiceError("FORBIDDEN", "Restricted support case access requires evidence permission.");
     if (record.status === "closed") throw new SupportCaseServiceError("CONFLICT", "Closed support cases cannot receive messages.");
     const now = new Date();
     const messageId = createUuidV7();
@@ -92,7 +93,7 @@ export async function appendStaffSupportMessage(db: Database, input: {
 
 export async function transitionStaffSupportCase(db: Database, input: {
   caseId: string; staffPrincipalId: string; action: SupportCaseAction; expectedVersion: number;
-  permissions: ReadonlySet<string>; reasonCode: string; idempotencyKey: string; requestId?: string;
+  permissions: ReadonlySet<string>; reasonCode: string; idempotencyKey: string; requestId?: string; canReadRestricted?: boolean;
 }) {
   if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1 ||
       !validIdempotencyKey(input.idempotencyKey) || !/^[a-z][a-z0-9_.-]{1,47}$/.test(input.reasonCode)) {
@@ -111,6 +112,7 @@ export async function transitionStaffSupportCase(db: Database, input: {
     }
     const [record] = await tx.select().from(supportCases).where(eq(supportCases.id, input.caseId)).limit(1);
     if (!record) throw new SupportCaseServiceError("NOT_FOUND", "The support case does not exist.");
+    if (record.privacyClassification === "restricted" && !input.canReadRestricted) throw new SupportCaseServiceError("FORBIDDEN", "Restricted support case access requires evidence permission.");
     if (record.aggregateVersion !== input.expectedVersion) throw new SupportCaseServiceError("CONFLICT", "The support case changed; reload before retrying.");
     const nextStatus = transitionSupportCase(record.status as SupportCaseStatus, input.action, input.permissions);
     if (!nextStatus) throw new SupportCaseServiceError("FORBIDDEN", "The staff role cannot perform this transition.");

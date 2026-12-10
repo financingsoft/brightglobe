@@ -176,7 +176,7 @@ export function createOpswatMetaDefenderAdapter(input: {
       }
       form.set("file", blob, file.fileName);
       const response = await fetcher(`${baseUrl}/file`, {
-        method: "POST", headers, body: form, redirect: "error"
+        method: "POST", headers, body: form, redirect: "error", signal: AbortSignal.timeout(20_000)
       });
       if (!response.ok) throw new Error(`OPSWAT submission failed with HTTP ${response.status}.`);
       const payload: unknown = await response.json();
@@ -190,7 +190,7 @@ export function createOpswatMetaDefenderAdapter(input: {
     async getStatus(jobId) {
       if (!/^[A-Za-z0-9_-]{8,200}$/.test(jobId)) throw new Error("Invalid OPSWAT job identifier.");
       const response = await fetcher(`${baseUrl}/file/${encodeURIComponent(jobId)}`, {
-        method: "GET", headers, redirect: "error"
+        method: "GET", headers, redirect: "error", signal: AbortSignal.timeout(12_000)
       });
       if (!response.ok) throw new Error(`OPSWAT status lookup failed with HTTP ${response.status}.`);
       return parseOpswatResult(await response.json(), jobId);

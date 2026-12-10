@@ -19,7 +19,7 @@ import {
 } from "./services/marketplace-listing-media.js";
 import { createResendDeveloperInvitationDelivery } from "./marketplace/developer-invitation-email.js";
 import { bookmarkMarketplaceApp, followMarketplaceDeveloper, followMarketplaceDeveloperBySlug, getMarketplaceAppBookmarkStatus, getMarketplaceDeveloperFollowStatusBySlug, listMarketplaceUserLibrary, removeMarketplaceAppBookmark, unfollowMarketplaceDeveloper, unfollowMarketplaceDeveloperBySlug } from "./marketplace-user-interactions.js";
-import { editMarketplaceReview, getMarketplaceReviewVoteStatuses, listMarketplaceUserReviews, submitMarketplaceReview, voteOnMarketplaceReview } from "./marketplace-reviews.js";
+import { editMarketplaceReview, getMarketplaceReviewVoteStatuses, listMarketplaceUserReviews, submitMarketplaceReview, voteOnMarketplaceReview, withdrawMarketplaceReview } from "./marketplace-reviews.js";
 import { createDeveloperPrivateApp, type DeveloperRateLimitBinding } from "./marketplace/developer-private-app.js";
 import type { ArtifactQuarantineBucket } from "./marketplace/developer-artifact-routes.js";
 import {
@@ -144,6 +144,7 @@ const worker = {
           reviews: {
             submit: (input) => submitMarketplaceReview(db, input),
             edit: (input) => editMarketplaceReview(db, input),
+            withdraw: (input) => withdrawMarketplaceReview(db, input),
             vote: (input) => voteOnMarketplaceReview(db, input),
             voteStatuses: (input) => getMarketplaceReviewVoteStatuses(db, input),
             listMine: (input) => listMarketplaceUserReviews(db, input)

@@ -372,3 +372,54 @@ In `backend/src/marketplace/apk-scan-providers.ts`:
 ### Execution boundary
 
 The durable dispatcher and poller currently process only `opswat-metadefender`; VirusTotal Private and Ostorlab are registered/tested adapters but are not wired into durable scheduled submission/polling. Implementing multi-provider scheduling must wait until the policy evaluator and selection defect above are fixed and contract tests prove that unqualified/disabled providers receive no artifact bytes. No real APKs, live billable scans, credentials or production changes are permitted during this correction.
+
+
+## 12.11 Multi-provider Worker, signer verification and second-provider qualification — 2026-12-10
+
+### Multi-provider orchestration implementation
+
+The scheduled private Worker now uses one capability-aware provider plan and the existing durable scan-run/provider-job/evidence/cost tables for OPSWAT MetaDefender, VirusTotal Private and Ostorlab. The Worker does not enable any provider by configuration alone:
+
+- Every provider requires a configured key, explicit commercial-use approval, explicit private-processing approval, a durable provider-health row with `enabled=true`, a non-open circuit breaker, a per-provider maximum file size and an integer estimated cost.
+- The scan policy requires an explicit non-negative aggregate cost ceiling. Providers without a cost estimate are ineligible when a ceiling is enforced.
+- The dispatcher calculates the complete provider set before submitting any artifact bytes. If the policy cannot be satisfied within the provider cap, health switches, file-size limits and cost ceiling, it records a suspicious/manual-review scan run and submits no provider job.
+- Each selected provider receives the same immutable, SHA-256-verified APK bytes. Each provider submission has a distinct idempotency key and durable job record; provider evidence is append-only and hash-addressed.
+- Scheduled polling is provider-generic, bounded, lease-protected and retry-limited. It verifies provider identity, declared capability class and artifact SHA-256 before accepting evidence. Provider failures open the provider circuit after repeated failures.
+- VirusTotal Private remains `private_reputation` only; Ostorlab remains `mobile_static_analysis` only. Neither can increment the independent multi-engine malware count.
+- Initial provider-health rows are seeded disabled. Worker vars explicitly set `APK_SCAN_ENABLED=false` in default and staging environments. Real provider activation remains an operator-controlled change after signed approvals and secret provisioning.
+
+This implementation is an integration capability, not permission to send APKs. With the currently qualified adapter portfolio, Standard remains unsatisfied because only OPSWAT is an independent multi-engine malware provider. Enhanced and Maximum are also unavailable. The dispatcher must not submit partial jobs to simulate a passing policy.
+
+### Second multi-engine provider market review
+
+The following alternatives were reviewed as of 2026-12-10:
+
+1. **QINGJIAN File Security Gateway — discovery candidate only.** Its public product and API pages describe a private/on-premises gateway, unified task API, async orchestration, evidence and manual review. Its public capability page says the current implementation includes Microsoft Defender and Huorong Enterprise adapters; other products are described as adaptable, not already delivered. It does not publicly provide a complete API schema, signed commercial engine licences, engine-level evidence schema, SLA, DPA, retention schedule or APK/DEX coverage. It may be worth a direct enterprise qualification because it could orchestrate independent AV products, but it is not yet an independently qualified provider and cannot count toward Standard.
+2. **ReversingLabs Spectra Analyze / File Inspection Engine — not a multi-engine replacement.** Official documentation describes a private/on-premises static-analysis engine and REST API; optional third-party integrations are sandbox/dynamic-analysis services. This is a possible private static-analysis or threat-intelligence capability, not evidence of two independent licensed antivirus engines in one provider.
+3. **VirScan.org — not approved for confidential APKs.** Its public site claims 48 engines, but public materials reviewed did not establish a confidential enterprise API, private sample retention/deletion terms, commercial use rights, DPA or per-engine commercial licensing for Globe Play.
+4. **Cloudmersive Virus Scan API — not a multi-engine substitute.** Its public API describes a single service endpoint and large signature coverage, not independently attributable multi-engine verdicts.
+5. **AttachmentScanner — remains discovery-only under §12.9.** Its unresolved User Content licence, metadata transfers/retention and unclear licensed engine roster remain disqualifying.
+
+No second vendor currently satisfies the complete combination of signed commercial authorization, private-processing guarantees, independently attributable multi-engine verdicts, APK coverage and acceptable data-processing terms. Do not invent a second provider or count a contextual-analysis service as one. QINGJIAN is the next direct due-diligence contact, subject to receiving a formal API pack, engine licence schedule, DPA, data-flow/retention schedule and SLA.
+
+### APK signer continuity and release gate
+
+- Android's official `apksig` project supports JAR/v1 and APK Signature Schemes v2/v3, but it is a pure Java library/CLI and is not directly executable inside the current Cloudflare Worker JavaScript runtime.
+- The reviewed `apk-info-parser` project advertises v1/v2/v3 certificate extraction, but its public repository has no stars, only eight commits, no published release evidence and describes extraction rather than cryptographic verification of the APK signature block. `node-apk` is older and its public documentation does not establish v2/v3 verification. Neither is accepted as a production trust anchor.
+- Do not implement a home-grown APK Signing Block parser or trust a certificate extracted without verifying the APK's signed-data digests, signature algorithm, signer public-key match and v3 proof-of-rotation lineage.
+- Until a reviewed verifier is integrated and its v1/v2/v3/v3.1/v4 fixture matrix passes, missing signer fingerprint remains a manual-review condition. The aggregate poller cannot set a run to clean without a verified 64-character signer fingerprint.
+- The new release-gate draft requires a manually approved artifact, clean scan run for the exact object version and SHA-256, and matching verified signer fingerprint before a Globe-hosted distribution source can become active. Security regression automatically withdraws an active distribution source. Suspicious scan runs and provider jobs have dedicated manual-review indexes.
+- The release-gate SQL remains in `backend/drizzle-drafts`. It is not applied to shared Neon. Disposable-database rehearsal and separately approved migration execution are still required.
+
+First-party references:
+- QINGJIAN API overview: https://qingjiansec.com/file-scan-api/
+- QINGJIAN current engine capability: https://qingjiansec.com/en/
+- ReversingLabs private processing: https://docs.reversinglabs.com/General/SecurityAndAccessControl/Privacy/
+- ReversingLabs Submissions API: https://docs.reversinglabs.com/SpectraAnalyze/api-documentation/submissions/
+- VirScan engine claim: https://www.virscan.org/intruduce
+- Cloudmersive API: https://api.cloudmersive.com/docs/virus.asp
+- Android apksig: https://android.googlesource.com/platform/tools/apksig
+- Android APK Signature Scheme v2: https://source.android.com/docs/security/features/apksigning/v2
+- Android APK Signature Scheme v3: https://source.android.com/docs/security/features/apksigning/v3
+- apk-info-parser source: https://github.com/xiaoliang943/apk-info-parser
+- node-apk source: https://github.com/xdevl/node-apk

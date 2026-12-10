@@ -24,7 +24,7 @@ test("provider registry rejects duplicate provider identities", () => {
 test("VirusTotal Private adapter is contextual only and never counts as antivirus coverage", async () => {
   const calls: string[] = [];
   const adapter = createVirusTotalPrivateScanningAdapter({
-    apiKey: "private-test-key", maxFileBytes: 1024, storageRegion: "US",
+    apiKey: "private-test-key", maxFileBytes: 1024,
     commercialUseApproved: true, privateProcessingApproved: true,
     fetcher: async (url) => {
       calls.push(String(url));

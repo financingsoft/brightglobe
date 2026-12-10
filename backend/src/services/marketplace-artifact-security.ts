@@ -31,6 +31,7 @@ export async function listArtifactSecurityReviews(
     throw new ArtifactSecurityReviewError("INVALID_INPUT", "A valid page limit and staff principal are required.");
   }
   const rows = await db.select({
+    id: appArtifacts.id,
     reviewId: appArtifactSecurityReviews.id,
     artifactId: appArtifacts.id,
     reviewStatus: appArtifactSecurityReviews.status,
@@ -192,7 +193,7 @@ export async function decideArtifactSecurityReview(db: Database, input: {
       !["security_cleared", "rejected"].includes(input.decision) ||
       !/^[a-z0-9][a-z0-9._-]{2,79}$/.test(input.reasonCode) || !validNote(input.note) ||
       !validKey(input.idempotencyKey) || JSON.stringify(evidence).length > 16_000 ||
-      (input.decision === "security_cleared" && !/^[a-f0-9]{64}$/.test(input.signerFingerprint ?? ""))) {
+      (input.decision === "security_cleared" && (!/^[a-f0-9]{64}$/.test(input.signerFingerprint ?? "") || typeof evidence.signerCertificateEvidenceHash !== "string" || !/^[a-f0-9]{64}$/.test(evidence.signerCertificateEvidenceHash)))) {
     throw new ArtifactSecurityReviewError("INVALID_INPUT", "A valid security decision and signer fingerprint are required.");
   }
   return db.transaction(async (tx) => {

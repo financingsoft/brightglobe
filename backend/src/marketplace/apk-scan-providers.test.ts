@@ -59,7 +59,7 @@ test("Ostorlab adapter creates Android scans and remains contextual-only", async
   const sha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
   const submitted = await adapter.submit({ bytes: fixture.buffer, fileName: "fixture.apk", sha256 });
   const result = await adapter.getStatus(submitted.jobId);
-  assert.equal(result.verdict, "informational");
+  assert.equal(result.verdict, "suspicious");
   assert.equal(result.coverageClass, "contextual_analysis");
   assert.equal(evaluateScanCoverage(SCAN_POLICIES.standard, [result]).verdict, "manual_review");
   assert.equal(calls.length, 3);

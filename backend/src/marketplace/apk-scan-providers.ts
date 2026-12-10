@@ -170,7 +170,9 @@ export function createOstorlabMobileScanAdapter(input: {
       const tickets = ticketsPayload && typeof ticketsPayload === "object" ? (ticketsPayload as { data?: { tickets?: { tickets?: Array<{ id?: unknown; priority?: unknown; status?: unknown }> } } }).data?.tickets?.tickets : undefined;
       if (!Array.isArray(tickets)) throw new Error("Ostorlab ticket response is incomplete.");
       const findingCount = tickets.length;
-      return { provider: "ostorlab-mobile", providerJobId: jobId, verdict: findingCount > 0 ? "suspicious" : "informational", coverageClass: "contextual_analysis", completedAt: new Date().toISOString(), findings: ["Mobile static analysis completed; " + findingCount + " finding tickets returned. Any ticket requires security review; this provider does not replace multi-engine malware scanning."] };
+      const ticketFindings = tickets.slice(0, 100).map((ticket) => "ticket=" + String(ticket.id ?? "unknown") + ";priority=" + String(ticket.priority ?? "unknown") + ";status=" + String(ticket.status ?? "unknown"));
+      if (findingCount > 100) ticketFindings.push("ticket_evidence_truncated=" + String(findingCount - 100));
+      return { provider: "ostorlab-mobile", providerJobId: jobId, verdict: findingCount > 0 ? "suspicious" : "informational", coverageClass: "contextual_analysis", completedAt: new Date().toISOString(), findings: ["Mobile static analysis completed; " + findingCount + " finding tickets returned. Any ticket requires security review; this provider does not replace multi-engine malware scanning.", ...ticketFindings] };
     }
   };
 }

@@ -28,10 +28,21 @@ export interface NormalizedScanEvidence {
   readonly findings: readonly string[];
 }
 
+export interface ApkManifestMetadata {
+  packageIdentifier: string;
+  versionName: string;
+  versionCode: string;
+  debuggable: boolean | null;
+  minSdkVersion: number | null;
+  targetSdkVersion: number | null;
+  permissions: string[];
+}
+
 export interface ScanProvider {
   readonly capabilities: ProviderCapabilities;
   submit(input: { bytes: ArrayBuffer | Blob; fileName: string; sha256: string }): Promise<{ jobId: string }>;
   getStatus(jobId: string): Promise<NormalizedScanEvidence>;
+  getApkManifest?(sha256: string): Promise<ApkManifestMetadata | null>;
 }
 
 export function createVirusTotalPrivateScanningAdapter(input: {
@@ -380,6 +391,25 @@ export function createOpswatMetaDefenderAdapter(input: {
       const dataId = (payload as Record<string, unknown>).data_id;
       if (typeof dataId !== "string") throw new Error("OPSWAT data_id is invalid.");
       return { jobId: dataId };
+    },
+    async getApkManifest(sha256) {
+      if (!/^[a-f0-9]{64}$/.test(sha256)) throw new Error("Invalid APK SHA-256.");
+      const response = await fetcher(baseUrl + "/hash/" + sha256 + "/apk-manifest", { method: "GET", headers, redirect: "error", signal: AbortSignal.timeout(12_000) });
+      if (response.status === 404) return null;
+      if (!response.ok) throw new Error("OPSWAT APK manifest lookup failed with HTTP " + response.status + ".");
+      const payload: unknown = await response.json();
+      if (!payload || typeof payload !== "object") throw new Error("OPSWAT APK manifest response is malformed.");
+      const root = payload as { application?: { debuggable?: unknown; usesSdk?: { minSdkVersion?: unknown; targetSdkVersion?: unknown }; usesPermissions?: unknown; permissions?: unknown }; package?: unknown; versionName?: unknown; versionCode?: unknown };
+      const packageIdentifier = root.package;
+      const versionName = root.versionName;
+      const versionCode = root.versionCode;
+      if (typeof packageIdentifier !== "string" || !/^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+$/.test(packageIdentifier) || typeof versionName !== "string" || versionName.length > 80 || (typeof versionCode !== "number" && typeof versionCode !== "string") || !/^\d{1,20}$/.test(String(versionCode))) throw new Error("OPSWAT APK manifest lacks valid package/version metadata.");
+      const application = root.application ?? {};
+      const permissionsRaw = Array.isArray(application.usesPermissions) ? application.usesPermissions : Array.isArray(application.permissions) ? application.permissions : [];
+      const permissions = permissionsRaw.filter((value): value is string => typeof value === "string").slice(0, 256);
+      const minSdkVersion = Number(application.usesSdk?.minSdkVersion);
+      const targetSdkVersion = Number(application.usesSdk?.targetSdkVersion);
+      return { packageIdentifier, versionName, versionCode: String(versionCode), debuggable: typeof application.debuggable === "boolean" ? application.debuggable : null, minSdkVersion: Number.isSafeInteger(minSdkVersion) && minSdkVersion > 0 ? minSdkVersion : null, targetSdkVersion: Number.isSafeInteger(targetSdkVersion) && targetSdkVersion > 0 ? targetSdkVersion : null, permissions };
     },
     async getStatus(jobId) {
       if (!/^[A-Za-z0-9_-]{8,200}$/.test(jobId)) throw new Error("Invalid OPSWAT job identifier.");

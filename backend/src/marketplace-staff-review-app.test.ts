@@ -77,6 +77,23 @@ test("appeal queue is mounted on the dedicated staff permission surface and requ
   assert.equal(response.headers.get("Cache-Control"), "private, no-store, max-age=0");
 });
 
+test("first-party review moderation queue is mounted on the dedicated staff permission surface", async () => {
+  const response = await createApp().request("/api/v1/staff/play/reviews", {
+    headers: { Origin: "https://staff.example.invalid", "CF-Connecting-IP": "192.0.2.10" }
+  });
+  assert.equal(response.status, 401);
+  assert.equal(response.headers.get("Cache-Control"), "private, no-store, max-age=0");
+});
+
+test("first-party review claim route fails closed without a staff session", async () => {
+  const response = await createApp().request("/api/v1/staff/play/reviews/018f0000-0000-7000-8000-000000000001/claim", {
+    method: "POST",
+    headers: { Origin: "https://staff.example.invalid", "CF-Connecting-IP": "192.0.2.10", "Content-Type": "application/json", "Idempotency-Key": "review-claim-test-0001" },
+    body: JSON.stringify({ reason: "Assigned for independent review." })
+  });
+  assert.equal(response.status, 401);
+  assert.equal(response.headers.get("Cache-Control"), "private, no-store, max-age=0");
+});
 test("staff review API fails closed when edge rate limiting is unavailable", async () => {
   const response = await createApp(false).request("/api/v1/staff/play/submissions", {
     headers: { Origin: "https://staff.example.invalid", "CF-Connecting-IP": "192.0.2.10" }

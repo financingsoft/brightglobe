@@ -394,6 +394,11 @@ export function createOpswatMetaDefenderAdapter(input: {
     },
     async getApkManifest(sha256) {
       if (!/^[a-f0-9]{64}$/.test(sha256)) throw new Error("Invalid APK SHA-256.");
+      const limitsResponse = await fetcher(baseUrl + "/apikey/limits/status", { method: "GET", headers, redirect: "error", signal: AbortSignal.timeout(10_000) });
+      if (!limitsResponse.ok) throw new Error("OPSWAT manifest quota preflight failed with HTTP " + limitsResponse.status + ".");
+      const limitsPayload: unknown = await limitsResponse.json();
+      const limits = limitsPayload && typeof limitsPayload === "object" ? limitsPayload as { reputation_api?: unknown; throttling_limit?: unknown } : {};
+      if (!Number.isFinite(Number(limits.reputation_api)) || Number(limits.reputation_api) <= 0 || !Number.isFinite(Number(limits.throttling_limit)) || Number(limits.throttling_limit) <= 0) throw new Error("OPSWAT manifest lookup quota is exhausted.");
       const response = await fetcher(baseUrl + "/hash/" + sha256 + "/apk-manifest", { method: "GET", headers, redirect: "error", signal: AbortSignal.timeout(12_000) });
       if (response.status === 404) return null;
       if (!response.ok) throw new Error("OPSWAT APK manifest lookup failed with HTTP " + response.status + ".");

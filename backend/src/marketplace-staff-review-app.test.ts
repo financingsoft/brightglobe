@@ -160,6 +160,7 @@ test("support case staff endpoints fail closed without a staff session", async (
     ["/api/v1/staff/play/support-cases", "GET"],
     ["/api/v1/staff/play/support-cases/018f0000-0000-7000-8000-000000000001", "GET"],
     ["/api/v1/staff/play/support-cases/018f0000-0000-7000-8000-000000000001/messages", "POST"],
+    ["/api/v1/staff/play/support-cases/018f0000-0000-7000-8000-000000000001/assignment", "POST"],
     ["/api/v1/staff/play/support-cases/018f0000-0000-7000-8000-000000000001/transitions", "POST"]
   ];
   for (const [url, method] of requests) {

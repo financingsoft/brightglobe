@@ -4,13 +4,15 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { authClient } from "@/lib/auth-client";
 import { newIdempotencyKey, staffAction, staffApi, StaffApiError } from "@/lib/staff-api";
 
-type QueueName = "listings" | "artifact-security" | "appeals" | "publisher-responses" | "reports" | "copyright" | "takedowns";
+type QueueName = "listings" | "artifact-security" | "release-approvals" | "releases" | "appeals" | "publisher-responses" | "reports" | "copyright" | "takedowns";
 type JsonRecord = Record<string, unknown>;
 type QueueItem = JsonRecord & { id: string; status?: string; createdAt?: string; submittedAt?: string };
 
 const queueConfig: Record<QueueName, { label: string; path: string; singular: string }> = {
   listings: { label: "Listing review", path: "/api/v1/staff/play/submissions?limit=100", singular: "submission" },
   "artifact-security": { label: "APK security", path: "/api/v1/staff/play/artifacts/security-reviews?limit=100", singular: "artifact" },
+  "release-approvals": { label: "Release approvals", path: "/api/v1/staff/play/artifacts/release-approvals?limit=100", singular: "artifact" },
+  releases: { label: "Release operations", path: "/api/v1/staff/play/releases?limit=100", singular: "release" },
   appeals: { label: "Appeals", path: "/api/v1/staff/play/appeals?limit=100", singular: "appeal" },
   "publisher-responses": { label: "Publisher responses", path: "/api/v1/staff/play/publisher-responses?limit=100", singular: "publisher response" },
   reports: { label: "User reports", path: "/api/v1/staff/play-reports/?queue=reports&limit=100", singular: "report" },
@@ -42,7 +44,8 @@ function dateLabel(value: unknown) {
 
 function titleFor(item: QueueItem, queue: QueueName) {
   if (queue === "listings") return value(item.appSlug, value(item.appId, "Listing submission"));
-  if (queue === "artifact-security") return value(item.appSlug, "APK") + " · " + value(item.versionName, "Version") + " · " + value(item.id).slice(0, 8);
+  if (queue === "artifact-security" || queue === "release-approvals") return value(item.appSlug, "APK") + " · " + value(item.versionName, "Version") + " · " + value(item.id).slice(0, 8);
+  if (queue === "releases") return value(item.appSlug, "Release") + " · " + value(item.trackType, "track") + " · " + value(item.versionName, "version");
   if (queue === "appeals") return "Appeal · " + value(item.submissionId, item.id).slice(0, 18);
   if (queue === "publisher-responses") return "Publisher response · " + value(item.reviewId, item.id).slice(0, 18);
   if (queue === "takedowns") return "Takedown · " + value(item.appId, item.id).slice(0, 18);
@@ -128,6 +131,9 @@ export function StaffConsole() {
   const [claimReason, setClaimReason] = useState("Claimed for review from the Staff Review Console.");
   const [signerFingerprint, setSignerFingerprint] = useState("");
   const [signerEvidenceHash, setSignerEvidenceHash] = useState("");
+  const [releaseTrackType, setReleaseTrackType] = useState<"internal" | "beta" | "production">("beta");
+  const [releasePublicAccess, setReleasePublicAccess] = useState(false);
+  const [releaseRolloutPercent, setReleaseRolloutPercent] = useState("10");
   const [reasonCode, setReasonCode] = useState("policy.review");
   const [note, setNote] = useState("");
   const [totpCode, setTotpCode] = useState("");
@@ -172,11 +178,13 @@ export function StaffConsole() {
       }
       const path = name === "listings"
         ? "/api/v1/staff/play/submissions/" + encodeURIComponent(item.id)
-        : name === "artifact-security"
+        : name === "artifact-security" || name === "release-approvals"
           ? "/api/v1/staff/play/artifacts/" + encodeURIComponent(item.id) + "/security-review"
-          : name === "appeals"
-            ? "/api/v1/staff/play/appeals/" + encodeURIComponent(item.id)
-            : "/api/v1/staff/play-reports/" + encodeURIComponent(item.id);
+          : name === "releases"
+            ? "/api/v1/staff/play/releases/" + encodeURIComponent(item.id)
+            : name === "appeals"
+              ? "/api/v1/staff/play/appeals/" + encodeURIComponent(item.id)
+              : "/api/v1/staff/play-reports/" + encodeURIComponent(item.id);
       if (name === "listings") {
         const [data, history] = await Promise.all([
           staffApi<JsonRecord>(path),
@@ -311,8 +319,8 @@ export function StaffConsole() {
       <div className="shell">
         <aside className="sidebar" aria-label="Review queues">
           <div className="sidebar-label">Work queues</div>
-          {(["listings", "artifact-security", "appeals", "publisher-responses", "reports", "copyright", "takedowns"] as QueueName[]).map((name) => (
-            <button key={name} type="button" className={"nav-button" + (queue === name ? " active" : "")} onClick={() => { setQueue(name); setSelected(null); setDetail(null); setSearchText(""); setStatusFilter("all"); setAssignmentFilter("all"); setNote(""); setTotpCode(""); setClaimReason("Claimed for review from the Staff Review Console."); setReasonCode(name === "publisher-responses" ? "other_policy_violation" : name === "artifact-security" ? "apk.security_review" : "policy.review"); setSignerFingerprint(""); setSignerEvidenceHash(""); setError(""); setNotice(""); }}>
+          {(["listings", "artifact-security", "release-approvals", "releases", "appeals", "publisher-responses", "reports", "copyright", "takedowns"] as QueueName[]).map((name) => (
+            <button key={name} type="button" className={"nav-button" + (queue === name ? " active" : "")} onClick={() => { setQueue(name); setSelected(null); setDetail(null); setSearchText(""); setStatusFilter("all"); setAssignmentFilter("all"); setNote(""); setTotpCode(""); setClaimReason("Claimed for review from the Staff Review Console."); setReasonCode(name === "publisher-responses" ? "other_policy_violation" : name === "artifact-security" ? "apk.security_review" : "policy.review"); setSignerFingerprint(""); setSignerEvidenceHash(""); setReleaseTrackType("beta"); setReleasePublicAccess(false); setReleaseRolloutPercent("10"); setError(""); setNotice(""); }}>
               <span>{queueConfig[name].label}</span>
               {queue === name ? <span className="nav-count">{items.length}</span> : null}
             </button>
@@ -393,6 +401,54 @@ export function StaffConsole() {
                         <p className="detail-value">Approval publishes only this response revision. Rejection of an edit preserves the previously approved response. The response never changes the user's review, rating or votes.</p>
                       </div>
                     </div>
+                  ) : null}
+
+                  {queue === "release-approvals" ? (
+                    <>
+                      <div className="detail-section">
+                        <h3>Independent security clearance</h3>
+                        <div className="detail-value">Application: {value(detail.appSlug)} · {value(detail.appName)}</div>
+                        <div className="detail-value">Package: {value(detail.packageIdentifier)} · Version: {value(detail.versionName)} ({value(detail.versionCode)})</div>
+                        <div className="detail-value">SHA-256: {value(detail.sha256)}</div>
+                        <div className="detail-value">Security reviewer: {value(detail.reviewerStaffPrincipalId)} · Signer: {value(detail.signerFingerprint)}</div>
+                        <div className="detail-value">Artifact state: {value(detail.approvalStatus)} · Security state: {value(detail.reviewStatus)}</div>
+                        <pre className="json">{pretty(detail.provenance)}</pre>
+                      </div>
+                      <div className="detail-section">
+                        <h3>Release approval · separate staff principal + TOTP</h3>
+                        <div className="field"><label htmlFor="release-track-type">Release track</label><select id="release-track-type" value={releaseTrackType} onChange={(event) => setReleaseTrackType(event.target.value as "internal" | "beta" | "production")}><option value="internal">Internal</option><option value="beta">Beta</option><option value="production">Production</option></select></div>
+                        {releaseTrackType === "beta" ? <label className="detail-value"><input type="checkbox" checked={releasePublicAccess} onChange={(event) => setReleasePublicAccess(event.target.checked)} /> Public beta downloads</label> : null}
+                        <div className="field"><label htmlFor="release-approval-note">Approval note</label><textarea id="release-approval-note" value={note} onChange={(event) => setNote(event.target.value)} placeholder="Explain the independent release approval." /></div>
+                        <div className="field"><label htmlFor="release-approval-totp">Authenticator code</label><input id="release-approval-totp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={totpCode} onChange={(event) => setTotpCode(event.target.value.replace(/\D/g, "").slice(0, 6))} /></div>
+                        <button className="btn success" type="button" disabled={actionBusy || !note.trim() || !/^\d{6}$/.test(totpCode)} onClick={() => void runAction("release-approve", "/api/v1/staff/play/artifacts/" + selected.id + "/releases/approve", { trackType: releaseTrackType, publicAccess: releasePublicAccess, note }, "globe.play.release.approve")}>Promote and approve release</button>
+                      </div>
+                    </>
+                  ) : null}
+
+                  {queue === "releases" ? (
+                    <>
+                      <div className="detail-section">
+                        <h3>Release status</h3>
+                        <div className="detail-value">{value(detail.appSlug)} · {value(detail.trackType)} · {value(detail.versionName)} ({value(detail.versionCode)})</div>
+                        <div className="detail-value">Status: {value(detail.status)} · Rollout: {value(detail.rolloutPercent)}% · Public access: {detail.publicAccess === true ? "enabled" : "disabled"}</div>
+                        <div className="detail-value">Signer: {value(detail.signerFingerprint)} · SHA-256: {value(detail.sha256)}</div>
+                        <h4>Immutable release history</h4>
+                        {selectedEvents.map((event, index) => <div className="event" key={value(event.id, String(index))}><div className="event-title">{value(event.eventType)}</div><div className="event-meta">{dateLabel(event.createdAt)} · {value(event.reasonCode)}</div><div className="detail-value">{value(event.note)}</div></div>)}
+                      </div>
+                      <div className="detail-section">
+                        <h3>Release operations · TOTP required</h3>
+                        <div className="field"><label htmlFor="release-rollout-percent">Rollout percentage (1–100)</label><input id="release-rollout-percent" inputMode="numeric" value={releaseRolloutPercent} onChange={(event) => setReleaseRolloutPercent(event.target.value.replace(/\D/g, "").slice(0, 3))} /></div>
+                        <div className="field"><label htmlFor="release-operation-note">Operation note</label><textarea id="release-operation-note" value={note} onChange={(event) => setNote(event.target.value)} /></div>
+                        <div className="field"><label htmlFor="release-operation-totp">Authenticator code</label><input id="release-operation-totp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={totpCode} onChange={(event) => setTotpCode(event.target.value.replace(/\D/g, "").slice(0, 6))} /></div>
+                        <div className="btn-row">
+                          <button className="btn success" disabled={actionBusy || !note.trim() || !/^\d{6}$/.test(totpCode) || !["approved", "paused"].includes(value(detail.status))} onClick={() => void runAction("release-activate", "/api/v1/staff/play/releases/" + selected.id + "/activate", { rolloutPercent: Number(releaseRolloutPercent), note }, "globe.play.release.approve")}>Activate / resume</button>
+                          <button className="btn secondary" disabled={actionBusy || !note.trim() || !/^\d{6}$/.test(totpCode) || detail.status !== "active"} onClick={() => void runAction("release-rollout", "/api/v1/staff/play/releases/" + selected.id + "/rollout", { rolloutPercent: Number(releaseRolloutPercent), note }, "globe.play.release.approve")}>Update rollout</button>
+                          <button className="btn danger" disabled={actionBusy || !note.trim() || !/^\d{6}$/.test(totpCode) || !["active", "approved"].includes(value(detail.status))} onClick={() => void runAction("release-pause", "/api/v1/staff/play/releases/" + selected.id + "/pause", { note }, "globe.play.distribution.revoke")}>Pause</button>
+                          <button className="btn danger" disabled={actionBusy || !note.trim() || !/^\d{6}$/.test(totpCode) || ["withdrawn", "rolled_back"].includes(value(detail.status))} onClick={() => void runAction("release-withdraw", "/api/v1/staff/play/releases/" + selected.id + "/withdraw", { note }, "globe.play.distribution.revoke")}>Withdraw</button>
+                          {detail.rollbackTargetReleaseId ? <button className="btn danger" disabled={actionBusy || !note.trim() || !/^\d{6}$/.test(totpCode) || detail.status !== "active"} onClick={() => void runAction("release-rollback", "/api/v1/staff/play/releases/" + selected.id + "/rollback", { targetReleaseId: detail.rollbackTargetReleaseId, note }, "globe.play.distribution.revoke")}>Rollback to previous release</button> : null}
+                        </div>
+                      </div>
+                    </>
                   ) : null}
 
                   {queue === "artifact-security" ? (

@@ -44,7 +44,10 @@ export async function pollPendingOpswatJobs(input: {
       const result = await adapter.getStatus(job.providerJobId as string);
       let normalizedResult = result;
       let apkManifest = null as Awaited<ReturnType<NonNullable<typeof adapter.getApkManifest>>> | null;
-      if (result.verdict === "clean") {
+      if (result.verdict !== "pending" && result.fileSha256 !== job.sha256) {
+        normalizedResult = { ...result, verdict: "suspicious", findings: [...result.findings, "provider_report_sha256_mismatch"] };
+      }
+      if (normalizedResult.verdict === "clean") {
         apkManifest = await adapter.getApkManifest?.(job.sha256) ?? null;
         const findings = [...result.findings];
         if (!apkManifest) findings.push("apk_manifest_unavailable");
@@ -56,7 +59,7 @@ export async function pollPendingOpswatJobs(input: {
         normalizedResult = { ...result, verdict: "suspicious", findings };
       }
       const evidence = JSON.stringify({
-        provider: normalizedResult.provider, providerJobId: normalizedResult.providerJobId, providerVerdict: result.verdict, policyVerdict: normalizedResult.verdict, coverageClass: normalizedResult.coverageClass,
+        provider: normalizedResult.provider, providerJobId: normalizedResult.providerJobId, providerVerdict: result.verdict, policyVerdict: normalizedResult.verdict, coverageClass: normalizedResult.coverageClass, fileSha256: normalizedResult.fileSha256 ?? null,
         detectionCount: normalizedResult.detectionCount ?? null, engineCount: normalizedResult.engineCount ?? null,
         apkManifest, completedAt: normalizedResult.completedAt ?? null, findings: normalizedResult.findings
       });

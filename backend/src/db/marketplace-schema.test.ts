@@ -131,3 +131,9 @@ test("APK provider health has a durable disabled-by-default kill switch", () => 
   assert.match(migration, /GRANT SELECT ON marketplace\.app_artifact_scan_provider_health TO brightglobe_play_scanner/i);
   assert.doesNotMatch(migration, /GRANT[^;]+\bUPDATE\b/i);
 });
+
+test("APK scanner can update circuit state but not provider enablement", () => {
+  const migration = readFileSync(new URL("../../drizzle-drafts/0047_marketplace_apk_scan_provider_health_worker_grants.sql", import.meta.url), "utf8");
+  assert.match(migration, /GRANT UPDATE \(\s*circuit_state, consecutive_failures, opened_at, open_until,/i);
+  assert.doesNotMatch(migration, /\benabled\b/i);
+});

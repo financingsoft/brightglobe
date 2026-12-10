@@ -94,7 +94,11 @@ Rules:
       "author": { "displayName": "Alex", "publisherAffiliation": "none" },
       "appVersion": "1.2.0",
       "createdAt": "2026-11-03T12:00:00Z",
-      "helpfulCount": 8
+      "helpfulCount": 8,
+      "publisherResponse": {
+        "body": "Thank you for the feedback. We have fixed the reported issue.",
+        "publishedAt": "2026-11-04T09:30:00Z"
+      }
     }],
     "pageInfo": { "nextCursor": null, "hasNextPage": false }
   },
@@ -106,6 +110,7 @@ Rules:
 - Only published reviews are returned. Hidden, pending, rejected and removed content is excluded.
 - Author display names follow the public profile consent policy; no email or canonical user ID is exposed.
 - Affiliation disclosure is always explicit.
+- `publisherResponse` is omitted or null when no response has been approved. When present, it contains only the approved response body and its public publication timestamp; pending revisions, rejected edits, canonical identities, staff identities and moderation notes are excluded.
 - Reviews are ordered deterministically by `createdAt DESC, id DESC`.
 - Limit is clamped to 20. Cursor is opaque and tamper-resistant.
 - Rating aggregate is precomputed; never execute COUNT/AVG over the transactional review table per request.

@@ -25,9 +25,16 @@ export interface DeveloperAppTransactionService {
   }): Promise<unknown>;
 }
 
+export interface DeveloperPublisherResponseService {
+  get(input: { developerId: string; appId: string; reviewId: string; canonicalUserId: string }): Promise<unknown>;
+  create(input: { developerId: string; appId: string; reviewId: string; canonicalUserId: string; body: string }): Promise<unknown>;
+  edit(input: { developerId: string; appId: string; reviewId: string; canonicalUserId: string; body: string }): Promise<unknown>;
+}
+
 export interface DeveloperAppRouteDependencies {
   resolveIdentity(request: Request): Promise<{ canonicalUserId: string } | null>;
   apps: DeveloperAppTransactionService;
+  publisherResponses?: DeveloperPublisherResponseService;
   rateLimit?(keys: string[]): Promise<boolean>;
 }
 
@@ -295,6 +302,57 @@ export function createDeveloperAppRoutes(dependencies: DeveloperAppRouteDependen
       return respond(context, { error: { code: "INTERNAL_SERVER_ERROR", message: "The app draft could not be updated." } }, 500);
     }
   });
+
+  if (dependencies.publisherResponses) {
+    const responsePath = "/developers/:developerId/apps/:appId/reviews/:reviewId/response";
+    const responseParams = (context: Context) => ({
+      developerId: context.req.param("developerId"),
+      appId: context.req.param("appId"),
+      reviewId: context.req.param("reviewId")
+    });
+    const validResponseParams = (params: ReturnType<typeof responseParams>) =>
+      [params.developerId, params.appId, params.reviewId].every((value) => uuid.safeParse(value).success);
+
+    routes.get(responsePath, async (context) => {
+      const params = responseParams(context);
+      if (!validResponseParams(params)) return respond(context, { error: { code: "NOT_FOUND", message: "Publisher response was not found." } }, 404);
+      const actor = await identity(context, dependencies);
+      if (!actor) return respond(context, { error: { code: "UNAUTHORIZED", message: "A valid BrightGlobe session is required." } }, 401);
+      const rate = await limited(context, dependencies, actor.canonicalUserId, params.developerId, "read");
+      if (rate) return rate;
+      try {
+        return respond(context, { data: await dependencies.publisherResponses!.get({ ...params, canonicalUserId: actor.canonicalUserId }) });
+      } catch (error) {
+        const mapped = mapError(error);
+        if (mapped) return respond(context, { error: { code: mapped.code, message: mapped.message } }, mapped.status);
+        return respond(context, { error: { code: "INTERNAL_SERVER_ERROR", message: "The publisher response could not be loaded." } }, 500);
+      }
+    });
+
+    const mutateResponse = (method: "create" | "edit") => async (context: Context) => {
+      const params = responseParams(context);
+      if (!validResponseParams(params)) return respond(context, { error: { code: "NOT_FOUND", message: "Review was not found." } }, 404);
+      const actor = await identity(context, dependencies);
+      if (!actor) return respond(context, { error: { code: "UNAUTHORIZED", message: "A valid BrightGlobe session is required." } }, 401);
+      const rate = await limited(context, dependencies, actor.canonicalUserId, params.developerId, "write");
+      if (rate) return rate;
+      const parsed = z.object({ body: z.string().trim().min(1).max(5000) }).strict()
+        .safeParse(await context.req.json().catch(() => null));
+      if (!parsed.success) return respond(context, { error: { code: "INVALID_INPUT", message: "A plain-text publisher response of 1–5,000 characters is required." } }, 400);
+      try {
+        const data = await dependencies.publisherResponses![method]({
+          ...params, canonicalUserId: actor.canonicalUserId, body: parsed.data.body
+        });
+        return respond(context, { data }, method === "create" ? 201 : 202);
+      } catch (error) {
+        const mapped = mapError(error);
+        if (mapped) return respond(context, { error: { code: mapped.code, message: mapped.message } }, mapped.status);
+        return respond(context, { error: { code: "INTERNAL_SERVER_ERROR", message: "The publisher response could not be saved." } }, 500);
+      }
+    };
+    routes.post(responsePath, mutateResponse("create"));
+    routes.patch(responsePath, mutateResponse("edit"));
+  }
 
   return routes;
 }

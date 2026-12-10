@@ -1,6 +1,7 @@
 import { and, desc, eq, lt, ne } from "drizzle-orm";
 import type { Database } from "./db/client.js";
 import { supportCases, supportCaseEvents, supportCaseMessages } from "./db/marketplace-schema.js";
+import { staffPrincipals } from "./db/schema.js";
 import { createUuidV7 } from "./identity/ids.js";
 import { transitionSupportCase, type SupportCaseAction, type SupportCaseStatus } from "./marketplace/support-case-policy.js";
 
@@ -129,6 +130,54 @@ export async function transitionStaffSupportCase(db: Database, input: {
       eventType: input.action, reasonCode: input.reasonCode, requestId: input.requestId ?? null,
       idempotencyKey: input.idempotencyKey, fromVersion: record.aggregateVersion,
       toVersion: updated.aggregateVersion, metadata: { fromStatus: record.status, toStatus: nextStatus }, createdAt: now
+    });
+    return { case: updated, replayed: false };
+  });
+}
+
+
+export async function assignStaffSupportCase(db: Database, input: {
+  caseId: string; staffPrincipalId: string; assigneeStaffPrincipalId: string;
+  expectedVersion: number; idempotencyKey: string; requestId?: string; canReadRestricted?: boolean;
+}) {
+  if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1 ||
+      !validIdempotencyKey(input.idempotencyKey)) {
+    throw new SupportCaseServiceError("INVALID_INPUT", "A valid expected version and idempotency key are required.");
+  }
+  return db.transaction(async (tx) => {
+    const [existing] = await tx.select().from(supportCaseEvents)
+      .where(and(eq(supportCaseEvents.caseId, input.caseId), eq(supportCaseEvents.idempotencyKey, input.idempotencyKey))).limit(1);
+    if (existing) {
+      if (existing.eventType !== "assigned" || existing.actorStaffPrincipalId !== input.staffPrincipalId ||
+          existing.metadata.assigneeStaffPrincipalId !== input.assigneeStaffPrincipalId) {
+        throw new SupportCaseServiceError("IDEMPOTENCY_CONFLICT", "The idempotency key was already used for a different assignment.");
+      }
+      const [record] = await tx.select().from(supportCases).where(eq(supportCases.id, input.caseId)).limit(1);
+      if (!record) throw new SupportCaseServiceError("NOT_FOUND", "The support case does not exist.");
+      return { case: record, replayed: true };
+    }
+    const [record] = await tx.select().from(supportCases).where(eq(supportCases.id, input.caseId)).limit(1);
+    if (!record) throw new SupportCaseServiceError("NOT_FOUND", "The support case does not exist.");
+    if (record.privacyClassification === "restricted" && !input.canReadRestricted) throw new SupportCaseServiceError("FORBIDDEN", "Restricted support case access requires evidence permission.");
+    if (record.status === "closed") throw new SupportCaseServiceError("CONFLICT", "Closed support cases cannot be assigned.");
+    if (record.aggregateVersion !== input.expectedVersion) throw new SupportCaseServiceError("CONFLICT", "The support case changed; reload before retrying.");
+    const [assignee] = await tx.select({ id: staffPrincipals.id }).from(staffPrincipals)
+      .where(and(eq(staffPrincipals.id, input.assigneeStaffPrincipalId), eq(staffPrincipals.status, "active"))).limit(1);
+    if (!assignee) throw new SupportCaseServiceError("INVALID_INPUT", "The assignee must be an active staff principal.");
+    const now = new Date();
+    const [updated] = await tx.update(supportCases).set({
+      assignedStaffPrincipalId: input.assigneeStaffPrincipalId,
+      aggregateVersion: record.aggregateVersion + 1, updatedAt: now
+    }).where(and(eq(supportCases.id, input.caseId), eq(supportCases.aggregateVersion, input.expectedVersion))).returning();
+    if (!updated) throw new SupportCaseServiceError("CONFLICT", "The support case changed; reload before retrying.");
+    await tx.insert(supportCaseEvents).values({
+      id: createUuidV7(), caseId: input.caseId, actorKind: "staff",
+      actorCanonicalUserId: null, actorStaffPrincipalId: input.staffPrincipalId,
+      eventType: "assigned", reasonCode: "staff_assignment", requestId: input.requestId ?? null,
+      idempotencyKey: input.idempotencyKey, fromVersion: record.aggregateVersion,
+      toVersion: updated.aggregateVersion,
+      metadata: { previousAssigneeStaffPrincipalId: record.assignedStaffPrincipalId, assigneeStaffPrincipalId: input.assigneeStaffPrincipalId },
+      createdAt: now
     });
     return { case: updated, replayed: false };
   });

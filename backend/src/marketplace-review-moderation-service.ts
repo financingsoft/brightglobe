@@ -133,7 +133,7 @@ const REVIEW_POLICY_REASONS = new Set(["spam_or_advertising", "off_topic_or_not_
 
 type RatingAggregateTx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
-async function emitReviewProjectionEvent(tx: RatingAggregateTx, input: {
+export async function emitReviewProjectionEvent(tx: RatingAggregateTx, input: {
   reviewId: string;
   appId: string;
   canonicalUserId: string;
@@ -198,7 +198,7 @@ async function emitReviewProjectionEvent(tx: RatingAggregateTx, input: {
   });
 }
 
-async function applyReviewRatingTransition(tx: RatingAggregateTx, input: {
+export async function applyReviewRatingTransition(tx: RatingAggregateTx, input: {
   appId: string;
   oldRating: number | null;
   newRating: number | null;

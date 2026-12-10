@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, isNull, lte, or } from "drizzle-orm";
+import { and, asc, eq, gte, isNull, lte, or, sql } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import {
   appArtifactScanProviderEvidence, appArtifactScanProviderHealth, appArtifactScanProviderJobs, appArtifactScanRuns,
@@ -40,6 +40,7 @@ export interface ApkScanDispatchConfiguration {
   policyName?: ScanPolicyName;
   maxFileBytes?: number;
   costCeilingMicrounits?: number;
+  monthlyCostCeilingMicrounits?: number;
   now?: Date;
 }
 
@@ -99,8 +100,20 @@ export async function dispatchQuarantinedApkEvents(config: ApkScanDispatchConfig
   const policyName = config.policyName ?? "standard";
   const policy = SCAN_POLICIES[policyName];
   const costCeiling = config.costCeilingMicrounits;
+  const monthlyCostCeiling = config.monthlyCostCeilingMicrounits;
   if (!Number.isSafeInteger(costCeiling) || (costCeiling ?? -1) < 0) {
     return { claimed: 0, submitted: 0, polled: 0, manualReview: 0, skipped: "scan_cost_ceiling_missing_or_invalid" as const };
+  }
+  if (!Number.isSafeInteger(monthlyCostCeiling) || (monthlyCostCeiling ?? 0) <= 0) {
+    return { claimed: 0, submitted: 0, polled: 0, manualReview: 0, skipped: "scan_monthly_budget_missing_or_invalid" as const };
+  }
+  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const [spendRow] = await config.database.select({
+    estimatedSpend: sql<number>`COALESCE(SUM(estimated_cost_microunits), 0)`
+  }).from(appArtifactScanProviderJobs).where(gte(appArtifactScanProviderJobs.createdAt, monthStart));
+  let monthlyEstimatedSpend = Number(spendRow?.estimatedSpend ?? 0);
+  if (!Number.isSafeInteger(monthlyEstimatedSpend) || monthlyEstimatedSpend < 0) {
+    return { claimed: 0, submitted: 0, polled: 0, manualReview: 0, skipped: "scan_monthly_spend_unavailable" as const };
   }
   const maxFileBytes = Math.min(config.maxFileBytes ?? WORKER_SAFE_MAX_BYTES, WORKER_SAFE_MAX_BYTES);
   if (!Number.isSafeInteger(maxFileBytes) || maxFileBytes < 1) {
@@ -229,9 +242,18 @@ export async function dispatchQuarantinedApkEvents(config: ApkScanDispatchConfig
       continue;
     }
 
-    const plan = planScanProviders(
+    const selectedPlan = planScanProviders(
       eligibleProviders.map((provider) => provider.capabilities), policy, head.size, costCeiling
     );
+    const monthlyBudgetExceeded = selectedPlan.satisfied &&
+      (selectedPlan.estimatedCostMicrounits === null ||
+        monthlyEstimatedSpend + selectedPlan.estimatedCostMicrounits > monthlyCostCeiling);
+    const plan = monthlyBudgetExceeded
+      ? { ...selectedPlan, satisfied: false, selected: [], reason: "cost_ceiling_exceeded" as const }
+      : selectedPlan;
+    if (plan.satisfied && plan.estimatedCostMicrounits !== null) {
+      monthlyEstimatedSpend += plan.estimatedCostMicrounits;
+    }
     const artifactId = createUuidV7(now.getTime());
     await config.database.insert(appArtifacts).values({
       id: artifactId, appVersionId: record.appVersionId, artifactFormat: "apk",

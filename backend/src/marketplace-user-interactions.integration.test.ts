@@ -230,7 +230,11 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
     assert.equal(pendingWithdrawalReplay.replayed, true);
     const [withdrawnPendingReview] = await db.select().from(reviews).where(eq(reviews.id, claimRaceReview.reviewId)).limit(1);
     assert.equal(withdrawnPendingReview?.status, "withdrawn");
-    assert.equal(withdrawnPendingReview?.pendingRevisionId, null);
+    assert.equal(withdrawnPendingReview?.pendingRevisionId, claimRaceReview.revisionId);
+    const withdrawnHistory = await listMarketplaceUserReviews(db, { canonicalUserId: claimRaceAuthorId, limit: 10 });
+    assert.equal(withdrawnHistory.length, 1);
+    assert.equal(withdrawnHistory[0]?.pendingRevision, null);
+    assert.equal(withdrawnHistory[0]?.withdrawnRevision?.id, claimRaceReview.revisionId);
     const [cancelledClaim] = await db.select().from(reviewModerationAssignments)
       .where(eq(reviewModerationAssignments.reviewId, claimRaceReview.reviewId)).limit(1);
     assert.equal(cancelledClaim?.status, "cancelled");

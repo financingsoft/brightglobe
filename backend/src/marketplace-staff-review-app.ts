@@ -9,6 +9,7 @@ import { createStaffStepUpRoutes } from "./routes/staff-step-up.js";
 import { reviewModerationAssignments, reviewRevisions, reviews, apps as marketplaceApps, publisherResponses, publisherResponseRevisions } from "./db/marketplace-schema.js";
 import { claimReviewModeration, ReviewModerationAssignmentError, recordReviewModerationFinding, decideReviewModeration, ReviewModerationDecisionError, claimReviewAppeal, recordReviewAppealFinding, decideReviewAppeal, ReviewAppealError, requestReviewEnforcement, decideReviewEnforcement, ReviewEnforcementError, decidePublisherResponse } from "./marketplace-review-moderation-service.js";
 import { staffAuditEvents } from "./db/schema.js";
+import { ArtifactSecurityReviewError, claimArtifactSecurityReview, decideArtifactSecurityReview, getArtifactSecurityReview, listArtifactSecurityReviews, recordArtifactSecurityFinding } from "./services/marketplace-artifact-security.js";
 import { createUuidV7, isUuidV7 } from "./identity/ids.js";
 import { claimListingReview, ListingReviewAssignmentError, recordListingReviewFinding, ListingReviewFindingError, requestListingChanges, ListingReviewChangesRequestedError, decideListingReview, ListingReviewDecisionError } from "./marketplace-listing-review-service.js";
 import { claimMarketplaceListingAppeal, decideMarketplaceListingAppeal, MarketplaceAppealError, recordMarketplaceListingAppealFinding } from "./services/marketplace-appeals.js";
@@ -931,9 +932,114 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     catch (error) { if (error instanceof ReviewEnforcementError) return privateJson({ error: { code: error.code, message: error.message } }, error.code === "NOT_FOUND" ? 404 : error.code === "INVALID_INPUT" ? 400 : 422); throw error; }
   });
 
+  const artifactRoutes = new Hono<{ Variables: StaffAuthVariables }>();
+  artifactRoutes.use("*", createRequireStaffPermission(options.db, options.auth, "globe.play.artifact.review"));
+
+  artifactRoutes.get("/artifacts/security-reviews", async (context) => {
+    const rawLimit = context.req.query("limit");
+    const limit = rawLimit === undefined ? 50 : Number(rawLimit);
+    const assignment = context.req.query("assignment") ?? "all";
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100 || !["all", "mine", "unassigned"].includes(assignment)) {
+      return privateJson({ error: { code: "INVALID_INPUT", message: "The artifact review queue filters are invalid." } }, 400);
+    }
+    const data = await listArtifactSecurityReviews(options.db, {
+      limit, assignment: assignment as "all" | "mine" | "unassigned",
+      staffPrincipalId: context.get("staffAuth").staffPrincipalId
+    });
+    return privateJson({ data });
+  });
+
+  artifactRoutes.get("/artifacts/:artifactId/security-review", async (context) => {
+    try {
+      const data = await getArtifactSecurityReview(options.db, context.req.param("artifactId"));
+      await options.db.insert(staffAuditEvents).values({
+        id: createUuidV7(), actorStaffId: context.get("staffAuth").staffPrincipalId,
+        action: "globe.play.artifact.review.read",
+        reason: "Read an APK artifact security review and its sanitized evidence metadata.",
+        metadata: { artifactId: context.req.param("artifactId") },
+        requestId: context.req.header("X-Request-ID") ?? null,
+        createdAt: new Date()
+      });
+      return privateJson({ data });
+    } catch (error) {
+      if (error instanceof ArtifactSecurityReviewError) return privateJson({ error: { code: error.code, message: error.message } }, error.code === "NOT_FOUND" ? 404 : 400);
+      throw error;
+    }
+  });
+
+  artifactRoutes.post("/artifacts/:artifactId/security-review/claim", async (context) => {
+    const body = await context.req.json().catch(() => null) as { reason?: unknown } | null;
+    if (!body || typeof body.reason !== "string") return privateJson({ error: { code: "INVALID_INPUT", message: "A claim reason is required." } }, 400);
+    try {
+      const data = await claimArtifactSecurityReview(options.db, {
+        artifactId: context.req.param("artifactId"),
+        staffPrincipalId: context.get("staffAuth").staffPrincipalId,
+        reason: body.reason,
+        idempotencyKey: context.req.header("Idempotency-Key") ?? ""
+      });
+      return privateJson({ data }, data.replayed ? 200 : 201);
+    } catch (error) {
+      if (error instanceof ArtifactSecurityReviewError) return privateJson({ error: { code: error.code, message: error.message } }, error.code === "NOT_FOUND" ? 404 : error.code === "INVALID_INPUT" ? 400 : 409);
+      throw error;
+    }
+  });
+
+  artifactRoutes.post("/artifacts/:artifactId/security-review/findings", async (context) => {
+    const body = await context.req.json().catch(() => null) as { reasonCode?: unknown; note?: unknown; evidence?: unknown } | null;
+    if (!body || typeof body.reasonCode !== "string" || typeof body.note !== "string" ||
+        (body.evidence !== undefined && (typeof body.evidence !== "object" || body.evidence === null || Array.isArray(body.evidence)))) {
+      return privateJson({ error: { code: "INVALID_INPUT", message: "A finding reason, note and object evidence are required." } }, 400);
+    }
+    try {
+      const data = await recordArtifactSecurityFinding(options.db, {
+        artifactId: context.req.param("artifactId"),
+        staffPrincipalId: context.get("staffAuth").staffPrincipalId,
+        reasonCode: body.reasonCode, note: body.note,
+        evidence: body.evidence as Record<string, unknown> | undefined,
+        idempotencyKey: context.req.header("Idempotency-Key") ?? ""
+      });
+      return privateJson({ data }, data.replayed ? 200 : 201);
+    } catch (error) {
+      if (error instanceof ArtifactSecurityReviewError) return privateJson({ error: { code: error.code, message: error.message } }, error.code === "NOT_FOUND" ? 404 : error.code === "INVALID_INPUT" ? 400 : 409);
+      throw error;
+    }
+  });
+
+  artifactRoutes.post("/artifacts/:artifactId/security-review/decision", async (context) => {
+    const body = await context.req.json().catch(() => null) as {
+      decision?: unknown; reasonCode?: unknown; note?: unknown;
+      signerFingerprint?: unknown; evidence?: unknown;
+    } | null;
+    if (!body || !["security_cleared", "rejected"].includes(String(body.decision)) ||
+        typeof body.reasonCode !== "string" || typeof body.note !== "string" ||
+        (body.signerFingerprint !== undefined && typeof body.signerFingerprint !== "string") ||
+        (body.evidence !== undefined && (typeof body.evidence !== "object" || body.evidence === null || Array.isArray(body.evidence)))) {
+      return privateJson({ error: { code: "INVALID_INPUT", message: "A security decision, reason, note and valid evidence are required." } }, 400);
+    }
+    try {
+      const data = await decideArtifactSecurityReview(options.db, {
+        artifactId: context.req.param("artifactId"),
+        staffPrincipalId: context.get("staffAuth").staffPrincipalId,
+        decision: body.decision as "security_cleared" | "rejected",
+        reasonCode: body.reasonCode, note: body.note,
+        signerFingerprint: body.signerFingerprint as string | undefined,
+        evidence: body.evidence as Record<string, unknown> | undefined,
+        idempotencyKey: context.req.header("Idempotency-Key") ?? ""
+      });
+      return privateJson({ data });
+    } catch (error) {
+      if (error instanceof ArtifactSecurityReviewError) {
+        const status = error.code === "NOT_FOUND" ? 404 : error.code === "INVALID_INPUT" ? 400 : error.code === "NOT_ASSIGNED" ? 403 : 409;
+        return privateJson({ error: { code: error.code, message: error.message } }, status);
+      }
+      throw error;
+    }
+  });
+
   app.route("/api/v1/staff/play", listingRoutes);
   app.route("/api/v1/staff/play", appealRoutes);
   app.route("/api/v1/staff/play", reviewRoutes);
+  app.route("/api/v1/staff/play", artifactRoutes);
   app.route("/api/v1/staff/play-reports", reportRoutes);
   app.route("/api/v1/staff/step-up", createStaffStepUpRoutes(options.db, options.auth));
   app.notFound(() => privateJson({ error: { code: "NOT_FOUND", message: "The requested endpoint does not exist." } }, 404));

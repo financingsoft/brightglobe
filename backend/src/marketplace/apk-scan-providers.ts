@@ -60,10 +60,13 @@ export function selectScanProviders(
   const covered = new Set<ScanCapability>();
   for (const provider of eligible) {
     if (selected.length >= 3) break;
+    const contributes = provider.capabilities.some((capability) =>
+      policy.requiredCapabilities.includes(capability)
+    );
     const addsCoverage = provider.capabilities.some((capability) =>
       policy.requiredCapabilities.includes(capability) && !covered.has(capability)
     );
-    if (!addsCoverage) continue;
+    if (!contributes || (!addsCoverage && selected.length >= policy.minimumIndependentProviders)) continue;
     selected.push(provider);
     for (const capability of provider.capabilities) covered.add(capability);
     if (policy.requiredCapabilities.every((capability) => covered.has(capability)) &&

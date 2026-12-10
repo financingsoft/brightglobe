@@ -252,7 +252,7 @@ test("OPSWAT adapter requires commercial/private approval and normalizes async r
   const uploadHeaders = new Headers(calls.find((call) => call.url.endsWith("/file"))?.init?.headers);
   assert.equal(uploadHeaders.get("samplesharing"), "0");
   assert.equal(uploadHeaders.get("privateProcessing"), "1");
-  const result = await adapter.getStatus(submitted.jobId);
+  const result = firstEvidence(await adapter.getStatus(submitted.jobId));
   assert.equal(result.verdict, "clean");
   assert.equal(result.engineCount, 12);
   assert.equal(result.fileSha256, sha256);

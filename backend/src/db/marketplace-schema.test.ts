@@ -74,7 +74,7 @@ test("review revision ratings are required and constrained to the 1-5 range", ()
 
 test("APK scan run Drizzle declaration has a matching draft SQL table", () => {
   const migration = readFileSync(new URL("../../drizzle-drafts/0041_marketplace_artifact_scan_runs.sql", import.meta.url), "utf8");
-  assert.match(migration, /CREATE TABLE marketplace\\.app_artifact_scan_runs/i);
+  assert.match(migration, /CREATE TABLE marketplace\.app_artifact_scan_runs/i);
   for (const column of [
     "upload_session_id", "app_version_id", "quarantine_storage_object_version_id",
     "object_etag", "scanner_engine", "scanner_version", "signature_database_version",
@@ -87,20 +87,20 @@ test("APK scan run Drizzle declaration has a matching draft SQL table", () => {
 
 test("APK provider job schema has a matching durable draft migration", () => {
   const migration = readFileSync(new URL("../../drizzle-drafts/0042_marketplace_artifact_scan_provider_jobs.sql", import.meta.url), "utf8");
-  assert.match(migration, /CREATE TABLE marketplace\\.app_artifact_scan_provider_jobs/i);
+  assert.match(migration, /CREATE TABLE marketplace\.app_artifact_scan_provider_jobs/i);
   for (const column of [
     "scan_run_id", "provider_id", "provider_job_id", "idempotency_key", "status",
     "verdict", "attempt_count", "next_poll_at", "evidence"
   ]) {
     assert.match(migration, new RegExp("\\b" + column + "\\b", "i"), `missing SQL column: ${column}`);
   }
-  assert.match(migration, /UNIQUE \\(idempotency_key\\)/i);
+  assert.match(migration, /UNIQUE \(idempotency_key\)/i);
   assert.match(migration, /GRANT SELECT, INSERT, UPDATE ON marketplace\\.app_artifact_scan_provider_jobs TO brightglobe_play_scanner/i);
 });
 
 test("APK provider evidence is append-only and has a matching draft migration", () => {
   const migration = readFileSync(new URL("../../drizzle-drafts/0043_marketplace_artifact_scan_provider_evidence.sql", import.meta.url), "utf8");
-  assert.match(migration, /CREATE TABLE marketplace\\.app_artifact_scan_provider_evidence/i);
+  assert.match(migration, /CREATE TABLE marketplace\.app_artifact_scan_provider_evidence/i);
   assert.match(migration, /GRANT SELECT, INSERT ON marketplace\\.app_artifact_scan_provider_evidence TO brightglobe_play_scanner/i);
   assert.doesNotMatch(migration, /GRANT[^;]+\\bUPDATE\\b[^;]+app_artifact_scan_provider_evidence/i);
   assert.doesNotMatch(migration, /GRANT[^;]+\\bDELETE\\b[^;]+app_artifact_scan_provider_evidence/i);
@@ -110,14 +110,14 @@ test("APK scan provider cost accounting uses integer micro-units", () => {
   const migration = readFileSync(new URL("../../drizzle-drafts/0044_marketplace_artifact_scan_cost_accounting.sql", import.meta.url), "utf8");
   assert.match(migration, /estimated_cost_microunits bigint/i);
   assert.match(migration, /actual_cost_microunits bigint/i);
-  assert.match(migration, /cost_currency varchar\\(3\\)/i);
+  assert.match(migration, /cost_currency varchar\(3\)/i);
   assert.match(migration, /estimated_cost_microunits >= 0/i);
   assert.match(migration, /actual_cost_microunits >= 0/i);
 });
 
 test("APK scanner worker grants are scoped to quarantine dispatch tables", () => {
   const migration = readFileSync(new URL("../../drizzle-drafts/0045_marketplace_apk_scanner_worker_grants.sql", import.meta.url), "utf8");
-  assert.match(migration, /GRANT SELECT, UPDATE \\(lease_owner, lease_expires_at, attempt_count, available_at, last_error_code, dispatched_at\\)\\s+ON marketplace\\.domain_outbox TO brightglobe_play_scanner/i);
-  assert.match(migration, /GRANT SELECT ON marketplace\\.app_artifact_upload_sessions,\\s+marketplace\\.storage_object_versions TO brightglobe_play_scanner/i);
+  assert.match(migration, /GRANT SELECT, UPDATE \(lease_owner, lease_expires_at, attempt_count, available_at, last_error_code, dispatched_at\)\s+ON marketplace\.domain_outbox TO brightglobe_play_scanner/i);
+  assert.match(migration, /GRANT SELECT ON marketplace\.app_artifact_upload_sessions,\s+marketplace\.storage_object_versions TO brightglobe_play_scanner/i);
   assert.doesNotMatch(migration, /GRANT[^;]+\\bDELETE\\b/i);
 });

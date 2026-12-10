@@ -147,8 +147,10 @@ async function emitReviewProjectionEvent(tx: RatingAggregateTx, input: {
   if (!app) throw new Error("Review projection cannot be emitted without its app identity.");
   const [profile] = await tx.select({ displayName: canonicalUserProfiles.displayName, locale: canonicalUserProfiles.locale })
     .from(canonicalUserProfiles).where(eq(canonicalUserProfiles.canonicalUserId, input.canonicalUserId)).limit(1);
-  const locale = (profile?.locale ?? "en").replace("_", "-");
-  if (!/^[a-z]{2}(?:-[A-Z]{2})?$/.test(locale)) throw new Error("Review author locale is not supported by the public projection contract.");
+  const requestedLocale = (profile?.locale ?? "en").replace("_", "-");
+  const locale = /^[a-z]{2}(?:-[A-Z]{2})?$/.test(requestedLocale)
+    ? requestedLocale
+    : (/^[a-z]{2}/.test(requestedLocale) ? requestedLocale.slice(0, 2).toLowerCase() : "en");
   const eventId = createUuidV7(input.now.getTime());
   const nextVersion = input.aggregateVersion + 1;
   const invalidationTags = [

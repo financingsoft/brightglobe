@@ -187,10 +187,17 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
     assert.equal(claimRaceResults.filter((result) => result.status === "fulfilled").length, 1);
     const winningIndex = claimRaceResults.findIndex((result) => result.status === "fulfilled");
     const winningAttempt = competingClaims[winningIndex];
+    const winningResult = claimRaceResults[winningIndex];
     const losingResult = claimRaceResults[1 - winningIndex];
-    assert.ok(winningAttempt);
-    assert.ok(losingResult?.status === "rejected");
-    assert.ok(losingResult.reason instanceof ReviewModerationAssignmentError);
+    if (!winningAttempt || !winningResult || winningResult.status !== "fulfilled") {
+      throw new Error("Exactly one concurrent review claim must succeed.");
+    }
+    if (!losingResult || losingResult.status !== "rejected") {
+      throw new Error("The competing review claim must be rejected.");
+    }
+    if (!(losingResult.reason instanceof ReviewModerationAssignmentError)) {
+      throw new Error("The losing claim must return a review assignment error.");
+    }
     assert.equal(losingResult.reason.code, "ALREADY_ASSIGNED");
     const persistedClaims = await pool.query(
       "SELECT reviewer_staff_principal_id FROM marketplace.review_moderation_assignments WHERE review_id = $1 AND revision_id = $2 AND status = 'active'",
@@ -206,7 +213,7 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
       now
     });
     assert.equal(claimReplay.replayed, true);
-    assert.equal(claimReplay.assignmentId, claimRaceResults[winningIndex].status === "fulfilled" ? claimRaceResults[winningIndex].value.assignmentId : null);
+    assert.equal(claimReplay.assignmentId, winningResult.value.assignmentId);
 
     const moderationReview = await submitMarketplaceReview(db, {
       appId: app.id, canonicalUserId: moderationAuthorId, rating: 4,

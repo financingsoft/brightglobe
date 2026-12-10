@@ -156,6 +156,9 @@ test("OPSWAT adapter requires commercial/private approval and normalizes async r
   assert.equal(calls.length, 0);
   const submitted = await adapter.submit({ bytes: fixture.buffer, fileName: "fixture.apk", sha256 });
   assert.equal(submitted.jobId, "data-12345678");
+  const uploadHeaders = new Headers(calls.find((call) => call.url.endsWith("/file"))?.init?.headers);
+  assert.equal(uploadHeaders.get("samplesharing"), "0");
+  assert.equal(uploadHeaders.get("privateProcessing"), "1");
   const result = await adapter.getStatus(submitted.jobId);
   assert.equal(result.verdict, "clean");
   assert.equal(result.engineCount, 12);

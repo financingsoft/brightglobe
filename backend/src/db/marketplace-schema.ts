@@ -454,7 +454,7 @@ export const appArtifactScanRuns = marketplace.table("app_artifact_scan_runs", {
   uniqueIndex("app_artifact_scan_runs_idempotency_uidx").on(t.uploadSessionId, t.objectEtag, t.scannerEngine, t.scannerVersion, t.signatureDatabaseVersion),
   index("app_artifact_scan_runs_verdict_idx").on(t.verdict, t.completedAt),
   check("app_artifact_scan_runs_sha_check", sql.raw("length(sha256) = 64 AND sha256 !~ '[^a-f0-9]'")),
-  check("app_artifact_scan_runs_verdict_check", sql.raw("verdict IN ('clean','suspicious','malicious','error')")),
+  check("app_artifact_scan_runs_verdict_check", sql.raw("verdict IN ('pending','clean','suspicious','malicious','error')")),
   check("app_artifact_scan_runs_duration_check", sql.raw("scan_duration_ms >= 0"))
 ]);
 

@@ -79,9 +79,10 @@ export function createVirusTotalPrivateScanningAdapter(input: {
       if (!accountResponse.ok) throw new Error("OPSWAT API key preflight failed with HTTP " + accountResponse.status + ".");
       const accountPayload: unknown = await accountResponse.json();
       if (!accountPayload || typeof accountPayload !== "object") throw new Error("OPSWAT API key metadata is malformed.");
-      const account = accountPayload as { enforce_private_scan?: unknown; max_upload_file_size?: unknown; organization?: { enforce_private_scan?: unknown; max_upload_file_size?: unknown }; paid_user?: unknown };
+      const account = accountPayload as { enforce_private_scan?: unknown; max_upload_file_size?: unknown; organization?: { enforce_private_scan?: unknown; max_upload_file_size?: unknown; expiration_date?: unknown }; paid_user?: unknown; expiration_date?: unknown };
       const privateScanEnforced = account.enforce_private_scan === true || account.organization?.enforce_private_scan === true;
-      if (!privateScanEnforced || account.paid_user !== 1) throw new Error("OPSWAT account is not a paid private-scan account; confidential APK submission is blocked.");
+      const expiration = Date.parse(String(account.expiration_date ?? account.organization?.expiration_date ?? ""));
+      if (!privateScanEnforced || account.paid_user !== 1 || !Number.isFinite(expiration) || expiration <= Date.now()) throw new Error("OPSWAT account is not a current paid private-scan account; confidential APK submission is blocked.");
       const maxUploadMb = Number(account.max_upload_file_size ?? account.organization?.max_upload_file_size);
       if (!Number.isFinite(maxUploadMb) || maxUploadMb <= 0 || blob.size > maxUploadMb * 1_000_000) throw new Error("OPSWAT account upload entitlement does not cover this APK size.");
       const limitsResponse = await fetcher(baseUrl + "/apikey/limits/status", {

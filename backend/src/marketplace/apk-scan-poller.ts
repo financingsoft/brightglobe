@@ -1,6 +1,6 @@
 import { and, asc, eq, isNotNull, lte } from "drizzle-orm";
 import type { Database } from "../db/client.js";
-import { appArtifactScanProviderEvidence, appArtifactScanProviderHealth, appArtifactScanProviderJobs, appArtifactScanRuns } from "../db/marketplace-schema.js";
+import { appArtifactScanProviderEvidence, appArtifactScanProviderHealth, appArtifactScanProviderJobs, appArtifactScanRuns, appVersions } from "../db/marketplace-schema.js";
 import { createUuidV7 } from "../identity/ids.js";
 import { createOpswatMetaDefenderAdapter } from "./apk-scan-providers.js";
 
@@ -26,9 +26,11 @@ export async function pollPendingOpswatJobs(input: {
   const jobs = await input.database.select({
     id: appArtifactScanProviderJobs.id, providerJobId: appArtifactScanProviderJobs.providerJobId,
     attempts: appArtifactScanProviderJobs.attemptCount, runId: appArtifactScanRuns.id,
-    startedAt: appArtifactScanRuns.startedAt
+    startedAt: appArtifactScanRuns.startedAt, sha256: appArtifactScanRuns.sha256,
+    expectedPackageIdentifier: appVersions.packageIdentifier
   }).from(appArtifactScanProviderJobs)
     .innerJoin(appArtifactScanRuns, eq(appArtifactScanProviderJobs.scanRunId, appArtifactScanRuns.id))
+    .innerJoin(appVersions, eq(appArtifactScanRuns.appVersionId, appVersions.id))
     .where(and(
       eq(appArtifactScanProviderJobs.providerId, "opswat-metadefender"),
       eq(appArtifactScanProviderJobs.status, "pending"),

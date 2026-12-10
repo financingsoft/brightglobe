@@ -205,6 +205,14 @@ export async function decideReviewEnforcement(db:Database,input:{requestId:strin
   const now=input.now??new Date(),key=input.idempotencyKey.trim(),note=input.note.trim();
   if(!isUuidV7(input.requestId)||!isUuidV7(input.staffPrincipalId)||key.length<16||key.length>128||!/^[A-Za-z0-9._:-]+$/.test(key)||!["approved","rejected"].includes(input.decision)||note.length<8||note.length>10000||Number.isNaN(now.getTime()))throw new ReviewEnforcementError("INVALID_INPUT","A valid enforcement decision and note are required.");
   return db.transaction(async tx=>{
+    const decisionAction = "globe.play.review.enforcement." + input.decision;
+    const decisionMetadata = { requestId: input.requestId, idempotencyKey: key, decision: input.decision, note };
+    const [priorDecision] = await tx.select({ id: staffAuditEvents.id }).from(staffAuditEvents).where(and(
+      eq(staffAuditEvents.actorStaffId, input.staffPrincipalId),
+      eq(staffAuditEvents.action, decisionAction),
+      eq(staffAuditEvents.metadata, decisionMetadata)
+    )).limit(1);
+    if (priorDecision) return { requestId: input.requestId, status: input.decision, replayed: true };
     const [request]=await tx.select().from(reviewEnforcementRequests).where(eq(reviewEnforcementRequests.id,input.requestId)).limit(1).for("update");
     if(!request)throw new ReviewEnforcementError("NOT_FOUND","The enforcement request was not found.");
     const [review]=await tx.select().from(reviews).where(eq(reviews.id,request.reviewId)).limit(1).for("update");
@@ -218,7 +226,7 @@ export async function decideReviewEnforcement(db:Database,input:{requestId:strin
       const revisionId=review.publishedRevisionId;
       if(revisionId)await tx.insert(reviewModerationEvents).values({id:createUuidV7(now.getTime()),reviewId:review.id,revisionId,actorStaffPrincipalId:input.staffPrincipalId,eventType:request.actionType==="hide"?"hidden":request.actionType==="remove"?"removed":"restored",reasonCode:request.reasonCode,note:request.note,evidence:{requestId:request.id,requestedByStaffPrincipalId:request.requestedByStaffPrincipalId},idempotencyKey:key,createdAt:now});
     }
-    await tx.insert(staffAuditEvents).values({id:createUuidV7(now.getTime()+1),actorStaffId:input.staffPrincipalId,subjectStaffId:request.requestedByStaffPrincipalId,action:"globe.play.review.enforcement."+input.decision,reason:note.slice(0,1000),metadata:{requestId:request.id,reviewId:review.id,action:request.actionType},createdAt:now});
+    await tx.insert(staffAuditEvents).values({id:createUuidV7(now.getTime()+1),actorStaffId:input.staffPrincipalId,subjectStaffId:request.requestedByStaffPrincipalId,action:decisionAction,reason:note.slice(0,1000),metadata:{...decisionMetadata,reviewId:review.id,action:request.actionType},createdAt:now});
     return {requestId:request.id,status:input.decision,replayed:false};
   });
 }
@@ -226,13 +234,21 @@ export async function decidePublisherResponse(db:Database,input:{responseId:stri
   const now=input.now??new Date(),key=input.idempotencyKey.trim(),reasonCode=input.reasonCode.trim(),note=input.note.trim();
   if(!validModerationInput(input.responseId,input.staffPrincipalId,key,reasonCode,note,now)||!REVIEW_POLICY_REASONS.has(reasonCode)||!["approved","rejected"].includes(input.decision))throw new ReviewEnforcementError("INVALID_INPUT","A valid publisher response decision, policy reason and note are required.");
   return db.transaction(async tx=>{
+    const responseAction = "globe.play.review.publisher_response." + input.decision;
+    const responseMetadata = { responseId: input.responseId, idempotencyKey: key, decision: input.decision, reasonCode, note };
+    const [priorDecision] = await tx.select({ id: staffAuditEvents.id }).from(staffAuditEvents).where(and(
+      eq(staffAuditEvents.actorStaffId, input.staffPrincipalId),
+      eq(staffAuditEvents.action, responseAction),
+      eq(staffAuditEvents.metadata, responseMetadata)
+    )).limit(1);
+    if (priorDecision) return { responseId: input.responseId, status: input.decision, replayed: true };
     const [response]=await tx.select().from(publisherResponses).where(eq(publisherResponses.id,input.responseId)).limit(1).for("update");
     if(!response||!response.pendingRevisionId)throw new ReviewEnforcementError("NOT_FOUND","A pending publisher response was not found.");
     const [revision]=await tx.select().from(publisherResponseRevisions).where(eq(publisherResponseRevisions.id,response.pendingRevisionId)).limit(1).for("update");
     if(!revision||revision.moderationStatus!=="pending")throw new ReviewEnforcementError("INVALID_STATE","The response revision is no longer pending.");
     await tx.update(publisherResponseRevisions).set({moderationStatus:input.decision,reviewedByStaffPrincipalId:input.staffPrincipalId,decisionCode:reasonCode,reviewedAt:now}).where(eq(publisherResponseRevisions.id,revision.id));
     await tx.update(publisherResponses).set({status:input.decision==="approved"?"published":(response.publishedRevisionId?"published":"rejected"),publishedRevisionId:input.decision==="approved"?revision.id:response.publishedRevisionId,pendingRevisionId:null,updatedAt:now}).where(eq(publisherResponses.id,response.id));
-    await tx.insert(staffAuditEvents).values({id:createUuidV7(now.getTime()),actorStaffId:input.staffPrincipalId,subjectStaffId:null,action:"globe.play.review.publisher_response."+input.decision,reason:note.slice(0,1000),metadata:{responseId:response.id,reviewId:response.reviewId,revisionId:revision.id,reasonCode},createdAt:now});
+    await tx.insert(staffAuditEvents).values({id:createUuidV7(now.getTime()),actorStaffId:input.staffPrincipalId,subjectStaffId:null,action:responseAction,reason:note.slice(0,1000),metadata:{...responseMetadata,reviewId:response.reviewId,revisionId:revision.id},createdAt:now});
     return {responseId:response.id,revisionId:revision.id,status:input.decision,replayed:false};
   });
 }

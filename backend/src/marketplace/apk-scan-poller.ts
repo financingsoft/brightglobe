@@ -42,10 +42,23 @@ export async function pollPendingOpswatJobs(input: {
     const attemptCount = job.attempts + 1;
     try {
       const result = await adapter.getStatus(job.providerJobId as string);
+      let normalizedResult = result;
+      let apkManifest = null as Awaited<ReturnType<NonNullable<typeof adapter.getApkManifest>>> | null;
+      if (result.verdict === "clean") {
+        apkManifest = await adapter.getApkManifest?.(job.sha256) ?? null;
+        const findings = [...result.findings];
+        if (!apkManifest) findings.push("apk_manifest_unavailable");
+        else {
+          if (!job.expectedPackageIdentifier || apkManifest.packageIdentifier !== job.expectedPackageIdentifier) findings.push("package_identifier_mismatch");
+          if (apkManifest.debuggable === true) findings.push("debuggable_apk_build");
+          findings.push("signer_fingerprint_not_verified");
+        }
+        normalizedResult = { ...result, verdict: "suspicious", findings };
+      }
       const evidence = JSON.stringify({
-        provider: result.provider, providerJobId: result.providerJobId, verdict: result.verdict, coverageClass: result.coverageClass,
-        detectionCount: result.detectionCount ?? null, engineCount: result.engineCount ?? null,
-        completedAt: result.completedAt ?? null, findings: result.findings
+        provider: normalizedResult.provider, providerJobId: normalizedResult.providerJobId, verdict: normalizedResult.verdict, coverageClass: normalizedResult.coverageClass,
+        detectionCount: normalizedResult.detectionCount ?? null, engineCount: normalizedResult.engineCount ?? null,
+        apkManifest, completedAt: normalizedResult.completedAt ?? null, findings: normalizedResult.findings
       });
       await input.database.transaction(async (tx) => {
         await tx.insert(appArtifactScanProviderEvidence).values({
@@ -54,7 +67,7 @@ export async function pollPendingOpswatJobs(input: {
           evidenceSha256: await digest(evidence), normalizedEvidence: JSON.parse(evidence) as Record<string, unknown>,
           callbackVerified: false, createdAt: now
         }).onConflictDoNothing();
-        if (result.verdict === "pending") {
+        if (normalizedResult.verdict === "pending") {
           const exhausted = attemptCount >= 12;
           await tx.update(appArtifactScanProviderJobs).set({
             attemptCount, status: exhausted ? "manual_review" : "pending",
@@ -66,15 +79,18 @@ export async function pollPendingOpswatJobs(input: {
             verdict: "error", completedAt: now, scanDurationMs: Math.max(0, now.getTime() - job.startedAt.getTime())
           }).where(eq(appArtifactScanRuns.id, job.runId));
         } else {
-          const manual = result.verdict === "suspicious" || result.verdict === "unsupported" || result.verdict === "error";
+          const manual = normalizedResult.verdict === "suspicious" || normalizedResult.verdict === "unsupported" || normalizedResult.verdict === "error";
           await tx.update(appArtifactScanProviderJobs).set({
-            attemptCount, status: manual ? "manual_review" : "completed", verdict: result.verdict,
+            attemptCount, status: manual ? "manual_review" : "completed", verdict: normalizedResult.verdict,
             nextPollAt: null, completedAt: now, updatedAt: now
           }).where(eq(appArtifactScanProviderJobs.id, job.id));
           await tx.update(appArtifactScanRuns).set({
-            verdict: result.verdict === "unsupported" || result.verdict === "error" ? "error" : result.verdict,
+            verdict: normalizedResult.verdict === "unsupported" || normalizedResult.verdict === "error" ? "error" : normalizedResult.verdict,
             completedAt: now, scanDurationMs: Math.max(0, now.getTime() - job.startedAt.getTime()),
-            findings: [...result.findings]
+            packageIdentifier: apkManifest?.packageIdentifier ?? null,
+            versionName: apkManifest?.versionName ?? null,
+            versionCode: apkManifest?.versionCode ?? null,
+            findings: [...normalizedResult.findings]
           }).where(eq(appArtifactScanRuns.id, job.runId));
         }
       });

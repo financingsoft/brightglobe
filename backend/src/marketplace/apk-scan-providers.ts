@@ -69,7 +69,7 @@ export function createVirusTotalPrivateScanningAdapter(input: {
       const blob = file.bytes instanceof Blob ? file.bytes : new Blob([file.bytes], { type: "application/vnd.android.package-archive" });
       if (blob.size <= 0 || blob.size > capabilities.maxFileBytes) throw new Error("APK exceeds VirusTotal Private Scanning upload limit.");
       if (!/^[a-f0-9]{64}$/.test(file.sha256)) throw new Error("A verified SHA-256 is required.");
-      const bytes = await blob.arrayBuffer();
+      const bytes = file.bytes instanceof Blob ? await blob.arrayBuffer() : file.bytes;
       const digest = await crypto.subtle.digest("SHA-256", bytes);
       const actual = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
       if (actual !== file.sha256) throw new Error("APK SHA-256 does not match the immutable upload evidence.");
@@ -135,7 +135,7 @@ export function createOstorlabMobileScanAdapter(input: {
       const blob = file.bytes instanceof Blob ? file.bytes : new Blob([file.bytes], { type: "application/vnd.android.package-archive" });
       if (blob.size <= 0 || blob.size > capabilities.maxFileBytes) throw new Error("APK exceeds Ostorlab upload limit.");
       if (!/^[a-f0-9]{64}$/.test(file.sha256)) throw new Error("A verified SHA-256 is required.");
-      const bytes = await blob.arrayBuffer();
+      const bytes = file.bytes instanceof Blob ? await blob.arrayBuffer() : file.bytes;
       const digest = await crypto.subtle.digest("SHA-256", bytes);
       const actual = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
       if (actual !== file.sha256) throw new Error("APK SHA-256 does not match the immutable upload evidence.");
@@ -437,7 +437,7 @@ export function createOpswatMetaDefenderAdapter(input: {
         throw new Error("APK exceeds the configured Worker-safe OPSWAT upload limit.");
       }
       if (!/^[a-f0-9]{64}$/.test(file.sha256)) throw new Error("A verified SHA-256 is required.");
-      const bytes = await blob.arrayBuffer();
+      const bytes = file.bytes instanceof Blob ? await blob.arrayBuffer() : file.bytes;
       const digest = await crypto.subtle.digest("SHA-256", bytes);
       const actualSha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
       if (actualSha256 !== file.sha256) throw new Error("APK SHA-256 does not match the immutable upload evidence.");

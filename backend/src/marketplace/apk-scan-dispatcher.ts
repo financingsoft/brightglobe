@@ -231,7 +231,7 @@ export async function dispatchQuarantinedApkEvents(config: ApkScanDispatchConfig
         await tx.insert(appArtifactScanProviderEvidence).values({
           id: createUuidV7(now.getTime() + 2), providerJobId: prepared.jobId, evidenceType: "submission",
           providerApiVersion: "v4", evidenceSha256: await sha256Hex(await new Blob([evidence]).arrayBuffer()),
-          normalizedEvidence: { jobId: submission.jobId, sha256, submittedAt: now.toISOString() },
+          normalizedEvidence: { jobId: submission.jobId, sha256, submittedAt: now.toISOString(), coverageClass: "multi_engine_malware" },
           callbackVerified: false, createdAt: now
         }).onConflictDoNothing();
         await tx.update(domainOutbox).set({

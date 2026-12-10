@@ -156,7 +156,7 @@ async function handleRequest(request: Request, bindings: MarketplacePublicBindin
   }
   const { db, pool } = createDatabase(bindings.DATABASE_URL);
   try {
-    const latestMatch = routePath.match(/^\\/api\\/v1\\/play\\/apps\\/([a-z0-9][a-z0-9-]{1,78}[a-z0-9])\\/latest-release$/i);
+    const latestMatch = routePath.match(/^\/api\/v1\/play\/apps\/([a-z0-9][a-z0-9-]{1,78}[a-z0-9])\/latest-release$/i);
     if (latestMatch) {
       const latest = await getLatestPublicRelease(db, latestMatch[1]!, bindings.APPROVED_ARTIFACT_BUCKET_NAME);
       if (!latest) return jsonError("RELEASE_NOT_AVAILABLE", "No public release is currently available.", 404);

@@ -1,0 +1,155 @@
+/**
+ * Provider-neutral APK scanning primitives and the OPSWAT MetaDefender Cloud
+ * adapter. The adapter is intentionally opt-in: callers must supply a secret
+ * and an approved private-processing plan. No sample is submitted by tests.
+ */
+export type ScanVerdict = "clean" | "malicious" | "suspicious" | "unsupported" | "error" | "pending";
+export type ScanCapability = "multi_engine_malware" | "private_reputation" | "mobile_static_analysis";
+
+export interface ProviderCapabilities {
+  readonly id: string;
+  readonly capabilities: readonly ScanCapability[];
+  readonly maxFileBytes: number;
+  readonly commercialUseApproved: boolean;
+  readonly privateProcessingApproved: boolean;
+  readonly enabled: boolean;
+}
+
+export interface NormalizedScanEvidence {
+  readonly provider: string;
+  readonly providerJobId: string;
+  readonly verdict: ScanVerdict;
+  readonly detectionCount?: number;
+  readonly engineCount?: number;
+  readonly completedAt?: string;
+  readonly reportReference?: string;
+  readonly findings: readonly string[];
+}
+
+export interface ScanProvider {
+  readonly capabilities: ProviderCapabilities;
+  submit(input: { bytes: ReadableStream<Uint8Array> | ArrayBuffer; fileName: string; sha256: string }): Promise<{ jobId: string }>;
+  getStatus(jobId: string): Promise<NormalizedScanEvidence>;
+}
+
+export type ScanPolicyName = "standard" | "enhanced" | "maximum";
+
+export interface ScanPolicy {
+  readonly name: ScanPolicyName;
+  readonly requiredCapabilities: readonly ScanCapability[];
+  readonly minimumIndependentProviders: number;
+}
+
+export const SCAN_POLICIES: Readonly<Record<ScanPolicyName, ScanPolicy>> = Object.freeze({
+  standard: { name: "standard", requiredCapabilities: ["multi_engine_malware"], minimumIndependentProviders: 1 },
+  enhanced: { name: "enhanced", requiredCapabilities: ["multi_engine_malware", "mobile_static_analysis"], minimumIndependentProviders: 2 },
+  maximum: { name: "maximum", requiredCapabilities: ["multi_engine_malware", "mobile_static_analysis"], minimumIndependentProviders: 2 }
+});
+
+export function selectScanProviders(
+  providers: readonly ProviderCapabilities[],
+  policy: ScanPolicy,
+  fileSizeBytes: number
+): ProviderCapabilities[] {
+  if (!Number.isSafeInteger(fileSizeBytes) || fileSizeBytes <= 0) return [];
+  const eligible = providers.filter((provider) =>
+    provider.enabled && provider.commercialUseApproved && provider.privateProcessingApproved &&
+    fileSizeBytes <= provider.maxFileBytes &&
+    policy.requiredCapabilities.every((capability) => provider.capabilities.includes(capability))
+  );
+  return eligible.slice(0, 3);
+}
+
+export function evaluateScanCoverage(
+  policy: ScanPolicy,
+  evidence: readonly NormalizedScanEvidence[]
+): { verdict: "clean" | "manual_review" | "rejected"; successfulProviders: number; reason: string } {
+  const malicious = evidence.some((item) => item.verdict === "malicious");
+  if (malicious) return { verdict: "rejected", successfulProviders: evidence.filter((item) => item.verdict !== "pending" && item.verdict !== "error" && item.verdict !== "unsupported").length, reason: "malicious_detection" };
+  const cleanProviders = new Set(evidence.filter((item) => item.verdict === "clean").map((item) => item.provider));
+  if (cleanProviders.size < policy.minimumIndependentProviders) {
+    return { verdict: "manual_review", successfulProviders: cleanProviders.size, reason: "insufficient_independent_coverage" };
+  }
+  if (evidence.some((item) => item.verdict === "suspicious" || item.verdict === "error" || item.verdict === "unsupported" || item.verdict === "pending")) {
+    return { verdict: "manual_review", successfulProviders: cleanProviders.size, reason: "incomplete_or_conflicting_evidence" };
+  }
+  return { verdict: "clean", successfulProviders: cleanProviders.size, reason: "policy_coverage_satisfied" };
+}
+
+function parseOpswatResult(payload: unknown, jobId: string): NormalizedScanEvidence {
+  if (!payload || typeof payload !== "object") throw new Error("Malformed OPSWAT response.");
+  const root = payload as Record<string, unknown>;
+  const results = (root.scan_results && typeof root.scan_results === "object")
+    ? root.scan_results as Record<string, unknown> : {};
+  const progress = Number(results.progress_percentage ?? root.progress_percentage ?? 0);
+  const rawVerdict = String(results.scan_all_result_i ?? root.scan_all_result_i ?? "").toLowerCase();
+  const completed = progress >= 100;
+  let verdict: ScanVerdict = "pending";
+  if (completed) {
+    if (rawVerdict === "0" || rawVerdict.includes("no threat") || rawVerdict.includes("clean")) verdict = "clean";
+    else if (rawVerdict === "1" || rawVerdict.includes("infected") || rawVerdict.includes("malicious")) verdict = "malicious";
+    else verdict = "suspicious";
+  }
+  const detections = Number(results.total_detected_avs ?? root.total_detected_avs);
+  const engines = Number(results.total_avs ?? root.total_avs);
+  return {
+    provider: "opswat-metadefender",
+    providerJobId: jobId,
+    verdict,
+    ...(Number.isFinite(detections) ? { detectionCount: detections } : {}),
+    ...(Number.isFinite(engines) ? { engineCount: engines } : {}),
+    ...(completed ? { completedAt: new Date().toISOString() } : {}),
+    ...(typeof root.data_id === "string" ? { reportReference: root.data_id } : {}),
+    findings: []
+  };
+}
+
+export function createOpswatMetaDefenderAdapter(input: {
+  apiKey: string;
+  baseUrl?: string;
+  maxFileBytes: number;
+  fetcher?: typeof fetch;
+  privateProcessingApproved: boolean;
+  commercialUseApproved: boolean;
+}): ScanProvider {
+  const baseUrl = (input.baseUrl ?? "https://api.metadefender.com/v4").replace(/\/$/, "");
+  const fetcher = input.fetcher ?? fetch;
+  if (!input.apiKey.trim()) throw new Error("OPSWAT API key is required.");
+  const capabilities: ProviderCapabilities = {
+    id: "opswat-metadefender",
+    capabilities: ["multi_engine_malware"],
+    maxFileBytes: input.maxFileBytes,
+    commercialUseApproved: input.commercialUseApproved,
+    privateProcessingApproved: input.privateProcessingApproved,
+    enabled: input.commercialUseApproved && input.privateProcessingApproved
+  };
+  const headers = { apikey: input.apiKey };
+  return {
+    capabilities,
+    async submit(file) {
+      const form = new FormData();
+      const blob = file.bytes instanceof ArrayBuffer
+        ? new Blob([file.bytes], { type: "application/vnd.android.package-archive" })
+        : await new Response(file.bytes).blob();
+      if (blob.size <= 0 || blob.size > input.maxFileBytes) throw new Error("APK exceeds the configured OPSWAT file-size limit.");
+      form.set("file", blob, file.fileName);
+      const response = await fetcher(`${baseUrl}/file`, {
+        method: "POST", headers, body: form, redirect: "error"
+      });
+      if (!response.ok) throw new Error(`OPSWAT submission failed with HTTP ${response.status}.`);
+      const payload: unknown = await response.json();
+      if (!payload || typeof payload !== "object" || typeof (payload as Record<string, unknown>).data_id !== "string") {
+        throw new Error("OPSWAT submission response did not contain a data_id.");
+      }
+      return { jobId: (payload as Record<string, string>).data_id };
+    },
+    async getStatus(jobId) {
+      if (!/^[A-Za-z0-9_-]{8,200}$/.test(jobId)) throw new Error("Invalid OPSWAT job identifier.");
+      const response = await fetcher(`${baseUrl}/file/${encodeURIComponent(jobId)}`, {
+        method: "GET", headers, redirect: "error"
+      });
+      if (!response.ok) throw new Error(`OPSWAT status lookup failed with HTTP ${response.status}.`);
+      return parseOpswatResult(await response.json(), jobId);
+    }
+  };
+}

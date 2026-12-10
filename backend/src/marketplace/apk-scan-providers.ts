@@ -88,6 +88,7 @@ export function createVirusTotalPrivateScanningAdapter(input: {
       const sha256 = root.meta?.file_info?.sha256;
       const completed = status === "completed";
       if (!completed && status !== "queued" && status !== "in-progress") throw new Error("Unknown VirusTotal private analysis status.");
+      if (completed && (typeof sha256 !== "string" || !/^[a-f0-9]{64}$/i.test(sha256))) throw new Error("VirusTotal private analysis omitted its verified SHA-256.");
       return {
         provider: "virustotal-private", providerJobId: jobId,
         verdict: completed ? "informational" : "pending", coverageClass: "contextual_analysis",

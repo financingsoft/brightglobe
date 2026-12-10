@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Pool } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import type { Database } from "./db/client.js";
 import { schema } from "./db/schema.js";
 import {
@@ -186,7 +186,7 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
     assert.equal(ratingAggregate?.ratingSum, 4);
     assert.equal(ratingAggregate?.rating4Count, 1);
     assert.equal(ratingAggregate?.rating5Count, 0);
-    const projectionEvents = await db.select().from(domainOutbox).where(eq(domainOutbox.aggregateId, moderationReview.reviewId));
+    const projectionEvents = await db.select().from(domainOutbox).where(eq(domainOutbox.aggregateId, moderationReview.reviewId)).orderBy(asc(domainOutbox.aggregateVersion));
     assert.equal(projectionEvents.length, 1);
     assert.equal(projectionEvents[0]?.eventType, "review.projection.upsert.v1");
     assert.equal(projectionEvents[0]?.aggregateVersion, 2);

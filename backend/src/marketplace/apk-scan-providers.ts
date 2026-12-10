@@ -25,6 +25,7 @@ export interface NormalizedScanEvidence {
   readonly engineCount?: number;
   readonly completedAt?: string;
   readonly reportReference?: string;
+  readonly fileSha256?: string;
   readonly findings: readonly string[];
 }
 
@@ -290,9 +291,13 @@ function parseOpswatResult(payload: unknown, jobId: string): NormalizedScanEvide
     ? root.scan_results as Record<string, unknown> : {};
   const processInfo = (root.process_info && typeof root.process_info === "object")
     ? root.process_info as Record<string, unknown> : {};
+  const fileInfo = (root.file_info && typeof root.file_info === "object")
+    ? root.file_info as Record<string, unknown> : {};
   const progress = Number(results.progress_percentage ?? processInfo.progress_percentage ?? root.progress_percentage ?? 0);
   const rawVerdict = String(results.scan_all_result_i ?? root.scan_all_result_i ?? "").toLowerCase();
   const completed = progress >= 100;
+  const fileSha256 = typeof fileInfo.sha256 === "string" ? fileInfo.sha256.toLowerCase() : undefined;
+  if (completed && (!fileSha256 || !/^[a-f0-9]{64}$/.test(fileSha256))) throw new Error("OPSWAT completed report omitted a valid file SHA-256.");
   let verdict: ScanVerdict = "pending";
   if (completed) {
     const detected = Number(results.total_detected_avs ?? root.total_detected_avs);
@@ -313,6 +318,7 @@ function parseOpswatResult(payload: unknown, jobId: string): NormalizedScanEvide
     ...(Number.isFinite(engines) ? { engineCount: engines } : {}),
     ...(completed ? { completedAt: new Date().toISOString() } : {}),
     ...(typeof root.data_id === "string" ? { reportReference: root.data_id } : {}),
+    ...(fileSha256 ? { fileSha256 } : {}),
     findings: []
   };
 }

@@ -285,3 +285,76 @@ export async function listMarketplaceReleases(db: Database, input: { appId: stri
     .where(eq(appReleaseTracks.appId, input.appId))
     .orderBy(desc(appReleases.createdAt)).limit(limit);
 }
+
+export async function listPendingArtifactReleaseApprovals(db: Database, limit = 50) {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new MarketplaceReleaseError("INVALID_INPUT", "The release approval limit is invalid.");
+  return db.select({
+    id: appArtifacts.id, artifactId: appArtifacts.id,
+    appId: apps.id, appSlug: apps.slug, appName: apps.displayName,
+    appVersionId: appVersions.id, versionName: appVersions.versionName,
+    versionCode: appVersions.versionCode, packageIdentifier: appVersions.packageIdentifier,
+    sha256: appArtifacts.sha256, sizeBytes: appArtifacts.sizeBytes,
+    scanStatus: appArtifacts.scanStatus, approvalStatus: appArtifacts.approvalStatus,
+    signerFingerprint: appArtifacts.signerFingerprint,
+    securityReviewerStaffPrincipalId: appArtifactSecurityReviews.reviewerStaffPrincipalId,
+    securityReviewedAt: appArtifactSecurityReviews.completedAt,
+    storageStatus: storageObjectVersions.status
+  }).from(appArtifacts)
+    .innerJoin(appArtifactSecurityReviews, eq(appArtifactSecurityReviews.artifactId, appArtifacts.id))
+    .innerJoin(appVersions, eq(appArtifacts.appVersionId, appVersions.id))
+    .innerJoin(apps, eq(appVersions.appId, apps.id))
+    .innerJoin(storageObjectVersions, eq(appArtifacts.storageObjectVersionId, storageObjectVersions.id))
+    .where(and(
+      eq(appArtifactSecurityReviews.status, "security_cleared"),
+      eq(appArtifacts.approvalStatus, "pending"),
+      inArray(storageObjectVersions.status, ["quarantined", "approved"])
+    )).orderBy(desc(appArtifactSecurityReviews.completedAt)).limit(limit);
+}
+
+export async function listMarketplaceReleaseQueue(db: Database, limit = 100) {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new MarketplaceReleaseError("INVALID_INPUT", "The release queue limit is invalid.");
+  return db.select({
+    id: appReleases.id, appId: apps.id, appSlug: apps.slug, appName: apps.displayName,
+    appVersionId: appVersions.id, versionName: appVersions.versionName, versionCode: appVersions.versionCode,
+    packageIdentifier: appVersions.packageIdentifier, artifactId: appArtifacts.id,
+    sha256: appArtifacts.sha256, status: appReleases.status,
+    rolloutPercent: appReleases.rolloutPercent, trackType: appReleaseTracks.trackType,
+    trackStatus: appReleaseTracks.status, publicAccess: appReleaseTracks.publicAccess,
+    approvedAt: appReleases.approvedAt, activatedAt: appReleases.activatedAt,
+    withdrawnAt: appReleases.withdrawnAt
+  }).from(appReleases)
+    .innerJoin(appReleaseTracks, eq(appReleases.trackId, appReleaseTracks.id))
+    .innerJoin(appArtifacts, eq(appReleases.artifactId, appArtifacts.id))
+    .innerJoin(appVersions, eq(appReleases.appVersionId, appVersions.id))
+    .innerJoin(apps, eq(appVersions.appId, apps.id))
+    .orderBy(desc(appReleases.updatedAt)).limit(limit);
+}
+
+export async function getMarketplaceRelease(db: Database, releaseId: string) {
+  if (!isUuidV7(releaseId)) throw new MarketplaceReleaseError("NOT_FOUND", "The release was not found.");
+  const [release] = await db.select({
+    id: appReleases.id, status: appReleases.status, rolloutPercent: appReleases.rolloutPercent,
+    idempotencyKey: appReleases.idempotencyKey, approvedByStaffPrincipalId: appReleases.approvedByStaffPrincipalId,
+    approvedAt: appReleases.approvedAt, activatedAt: appReleases.activatedAt,
+    pausedAt: appReleases.pausedAt, withdrawnAt: appReleases.withdrawnAt,
+    rollbackTargetReleaseId: appReleases.rollbackTargetReleaseId,
+    trackId: appReleaseTracks.id, trackType: appReleaseTracks.trackType,
+    trackStatus: appReleaseTracks.status, publicAccess: appReleaseTracks.publicAccess,
+    appId: apps.id, appSlug: apps.slug, appName: apps.displayName,
+    appVersionId: appVersions.id, versionName: appVersions.versionName,
+    versionCode: appVersions.versionCode, packageIdentifier: appVersions.packageIdentifier,
+    artifactId: appArtifacts.id, sha256: appArtifacts.sha256,
+    signerFingerprint: appArtifacts.signerFingerprint,
+    approvalStatus: appArtifacts.approvalStatus
+  }).from(appReleases)
+    .innerJoin(appReleaseTracks, eq(appReleases.trackId, appReleaseTracks.id))
+    .innerJoin(appArtifacts, eq(appReleases.artifactId, appArtifacts.id))
+    .innerJoin(appVersions, eq(appReleases.appVersionId, appVersions.id))
+    .innerJoin(apps, eq(appVersions.appId, apps.id))
+    .where(eq(appReleases.id, releaseId)).limit(1);
+  if (!release) throw new MarketplaceReleaseError("NOT_FOUND", "The release was not found.");
+  const events = await db.select().from(appReleaseEvents)
+    .where(eq(appReleaseEvents.releaseId, releaseId))
+    .orderBy(desc(appReleaseEvents.createdAt)).limit(100);
+  return { ...release, events };
+}

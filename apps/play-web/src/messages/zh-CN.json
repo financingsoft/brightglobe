@@ -110,7 +110,9 @@
     "following": "正在关注…",
     "followed": "已关注",
     "unfollowPublisher": "取消关注开发者",
-    "unfollowing": "正在取消关注…"
+    "unfollowing": "正在取消关注…",
+    "download": "下载 APK",
+    "downloadUnavailable": "下载暂时不可用。"
   },
   "appReviews": {
     "breadcrumbs": "面包屑导航",

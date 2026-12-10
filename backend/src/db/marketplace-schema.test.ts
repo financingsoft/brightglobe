@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import { getTableConfig } from "drizzle-orm/pg-core";
 import { marketplaceSchema } from "./marketplace-schema.js";
 
@@ -67,4 +68,17 @@ test("review revision ratings are required and constrained to the 1-5 range", ()
   const ratingCheck = getTableConfig(marketplaceSchema.reviewRevisions).checks
     .find((entry) => entry.name === "review_revisions_rating_check");
   assert.ok(ratingCheck, "review revision rating range constraint must exist");
+});
+
+test("APK scan run Drizzle declaration has a matching draft SQL table", () => {
+  const migration = readFileSync(new URL("../../drizzle-drafts/0030_marketplace_artifact_scan_runs.sql", import.meta.url), "utf8");
+  assert.match(migration, /CREATE TABLE marketplace\\.app_artifact_scan_runs/i);
+  for (const column of [
+    "upload_session_id", "app_version_id", "quarantine_storage_object_version_id",
+    "object_etag", "scanner_engine", "scanner_version", "signature_database_version",
+    "sha256", "verdict", "findings", "scan_duration_ms", "started_at", "completed_at"
+  ]) {
+    assert.match(migration, new RegExp("\\b" + column + "\\b", "i"), `missing SQL column: ${column}`);
+  }
+  assert.match(migration, /GRANT SELECT, INSERT ON marketplace\\.app_artifact_scan_runs TO brightglobe_play_scanner/i);
 });

@@ -15,7 +15,7 @@ import { createMarketplaceApp } from "./services/marketplace-apps.js";
 import {
   editMarketplaceReview, getMarketplaceReviewVoteStatuses, listMarketplaceUserReviews, MarketplaceReviewError, submitMarketplaceReview, voteOnMarketplaceReview
 } from "./marketplace-reviews.js";
-import { claimReviewModeration, decideReviewModeration, recordReviewModerationFinding, requestReviewEnforcement, decideReviewEnforcement } from "./marketplace-review-moderation-service.js";
+import { claimReviewModeration, ReviewModerationAssignmentError, decideReviewModeration, recordReviewModerationFinding, requestReviewEnforcement, decideReviewEnforcement } from "./marketplace-review-moderation-service.js";
 import {
   bookmarkMarketplaceApp, followMarketplaceDeveloper, followMarketplaceDeveloperBySlug, getMarketplaceAppBookmarkStatus, getMarketplaceDeveloperFollowStatusBySlug, listMarketplaceUserLibrary,
   removeMarketplaceAppBookmark, unfollowMarketplaceDeveloper, unfollowMarketplaceDeveloperBySlug
@@ -33,11 +33,12 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
   const voterId = createUuidV7(now.getTime());
   const racingUserId = createUuidV7(now.getTime());
   const moderationAuthorId = createUuidV7(now.getTime());
+  const claimRaceAuthorId = createUuidV7(now.getTime());
 
   try {
     await pool.query("SELECT 1 FROM marketplace.review_votes LIMIT 0");
     await pool.query("SELECT 1 FROM marketplace.app_bookmarks LIMIT 0");
-    await pool.query("INSERT INTO public.canonical_users(id) VALUES ($1), ($2), ($3), ($4)", [ownerId, voterId, racingUserId, moderationAuthorId]);
+    await pool.query("INSERT INTO public.canonical_users(id) VALUES ($1), ($2), ($3), ($4), ($5)", [ownerId, voterId, racingUserId, moderationAuthorId, claimRaceAuthorId]);
 
     const organization = await createDeveloperOrganization(db, {
       actorCanonicalUserId: ownerId,
@@ -82,6 +83,16 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
     await pool.query(
       "INSERT INTO public.staff_principals (id, auth_user_id, status, display_label) VALUES ($1, $2, 'active', 'Round 8 Test Approver')",
       [approverId, approverAuthUserId]
+    );
+    const competingReviewerId = createUuidV7(now.getTime());
+    const competingReviewerAuthUserId = "round8-competing-reviewer-" + competingReviewerId;
+    await pool.query(
+      'INSERT INTO public."user" (id, name, email, email_verified, two_factor_enabled) VALUES ($1, $2, $3, true, true)',
+      [competingReviewerAuthUserId, "Round 8 Competing Reviewer", competingReviewerAuthUserId + "@example.invalid"]
+    );
+    await pool.query(
+      "INSERT INTO public.staff_principals (id, auth_user_id, status, display_label) VALUES ($1, $2, 'active', 'Round 8 Competing Reviewer')",
+      [competingReviewerId, competingReviewerAuthUserId]
     );
     const categoryId = createUuidV7(now.getTime());
     await pool.query(
@@ -158,6 +169,45 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
     assert.equal(afterEdit?.pendingRevisionId, edited.revisionId);
     const revisions = await db.select().from(reviewRevisions).where(eq(reviewRevisions.reviewId, submitted.reviewId));
     assert.deepEqual(revisions.map((revision) => revision.revisionNumber).sort(), [1, 2]);
+    const claimRaceReview = await submitMarketplaceReview(db, {
+      appId: app.id, canonicalUserId: claimRaceAuthorId, rating: 5,
+      title: "Claim race review", body: "A first-hand review used to verify concurrent staff claims.", now
+    });
+    const competingClaims = [
+      { staffPrincipalId: reviewerId, idempotencyKey: "round8-review-race-claim-a-0001" },
+      { staffPrincipalId: competingReviewerId, idempotencyKey: "round8-review-race-claim-b-0001" }
+    ];
+    const claimRaceResults = await Promise.allSettled(competingClaims.map((attempt) => claimReviewModeration(db, {
+      reviewId: claimRaceReview.reviewId,
+      staffPrincipalId: attempt.staffPrincipalId,
+      idempotencyKey: attempt.idempotencyKey,
+      reason: "Competing reviewers are attempting to claim the same pending revision.",
+      now
+    })));
+    assert.equal(claimRaceResults.filter((result) => result.status === "fulfilled").length, 1);
+    const winningIndex = claimRaceResults.findIndex((result) => result.status === "fulfilled");
+    const winningAttempt = competingClaims[winningIndex];
+    const losingResult = claimRaceResults[1 - winningIndex];
+    assert.ok(winningAttempt);
+    assert.ok(losingResult?.status === "rejected");
+    assert.ok(losingResult.reason instanceof ReviewModerationAssignmentError);
+    assert.equal(losingResult.reason.code, "ALREADY_ASSIGNED");
+    const persistedClaims = await pool.query(
+      "SELECT reviewer_staff_principal_id FROM marketplace.review_moderation_assignments WHERE review_id = $1 AND revision_id = $2 AND status = 'active'",
+      [claimRaceReview.reviewId, claimRaceReview.revisionId]
+    );
+    assert.equal(persistedClaims.rowCount, 1);
+    assert.equal(persistedClaims.rows[0]?.reviewer_staff_principal_id, winningAttempt.staffPrincipalId);
+    const claimReplay = await claimReviewModeration(db, {
+      reviewId: claimRaceReview.reviewId,
+      staffPrincipalId: winningAttempt.staffPrincipalId,
+      idempotencyKey: winningAttempt.idempotencyKey,
+      reason: "Competing reviewers are attempting to claim the same pending revision.",
+      now
+    });
+    assert.equal(claimReplay.replayed, true);
+    assert.equal(claimReplay.assignmentId, claimRaceResults[winningIndex].status === "fulfilled" ? claimRaceResults[winningIndex].value.assignmentId : null);
+
     const moderationReview = await submitMarketplaceReview(db, {
       appId: app.id, canonicalUserId: moderationAuthorId, rating: 4,
       title: "Independent review", body: "A first-hand review from a non-publisher account.", now

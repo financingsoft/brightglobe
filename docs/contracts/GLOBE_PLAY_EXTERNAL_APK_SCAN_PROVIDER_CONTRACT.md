@@ -227,3 +227,14 @@ Official API qualification update: Ostorlab documents an authenticated GraphQL A
 - Provider submission state and provider job ID are persisted before the outbox event is acknowledged as dispatched.
 - A failed/expired scan dispatch cannot transition the artifact to clean, approved or distributable.
 - The cron handler respects a bounded execution budget and leaves remaining events for a later invocation.
+## Implementation status — Round 9 code
+
+The repository now contains provider-neutral capability selection and a registry, plus these API adapters:
+
+- **OPSWAT MetaDefender Cloud v4** — primary multi-engine malware adapter. The existing private Worker scheduled path submits only bounded APKs (maximum 32 MiB) after exact R2 ETag/size checks, SHA-256 verification and ZIP magic validation. The adapter uses the documented file submission and report endpoints.
+- **VirusTotal Private Scanning v3** — supplementary contextual-analysis adapter only. It uses the private upload and private-analysis endpoints, requests a one-day retention period and disables sandbox internet access. Its result is explicitly informational and contextual_analysis; it must never count as partner antivirus coverage. VirusTotal documents that private analyses omit partner antivirus verdicts and that private scanning requires a paid license: https://docs.virustotal.com/docs/private-scanning and https://docs.virustotal.com/reference/private-files-api.
+- **Ostorlab GraphQL mobile scan** — supplementary Android static/mobile-security adapter. It uses the documented createMobileScan multipart upload and scan progress/ticket queries. Its result is also informational and contextual_analysis, not a malware-clean verdict. Official API reference: https://docs.ostorlab.co/api/.
+
+The scheduled dispatch/poll path currently activates only the OPSWAT adapter. VirusTotal Private and Ostorlab adapters and capability composition are implemented and fixture-tested, but their scheduled job submission/polling integration remains incomplete. No provider is enabled by default: the operator-controlled provider-health row defaults to disabled, and separate commercial/private-processing approval, credentials, file-size limit, estimate and cost ceiling are required. Do not mark the multi-provider rollout complete until all configured adapters are wired through durable job submission/polling and the policy evaluator.
+
+The current Worker upload path deliberately holds APKs above its 32 MiB bounded-memory limit for manual review; it does not buffer large R2 objects into Worker memory or fall back to a new server.

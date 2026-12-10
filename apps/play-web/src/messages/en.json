@@ -110,7 +110,9 @@
     "following": "Following…",
     "followed": "Following",
     "unfollowPublisher": "Unfollow publisher",
-    "unfollowing": "Unfollowing…"
+    "unfollowing": "Unfollowing…",
+    "download": "Download APK",
+    "downloadUnavailable": "Download is temporarily unavailable."
   },
   "appReviews": {
     "breadcrumbs": "Breadcrumbs",

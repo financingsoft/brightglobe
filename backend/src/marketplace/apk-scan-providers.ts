@@ -72,7 +72,7 @@ export function createVirusTotalPrivateScanningAdapter(input: {
       const privateScanEnforced = account.enforce_private_scan === true || account.organization?.enforce_private_scan === true;
       if (!privateScanEnforced) throw new Error("OPSWAT account does not enforce private processing; confidential APK submission is blocked.");
       const maxUploadMb = Number(account.max_upload_file_size ?? account.organization?.max_upload_file_size);
-      if (!Number.isFinite(maxUploadMb) || maxUploadMb <= 0 || blob.size > maxUploadMb * 1024 * 1024) throw new Error("OPSWAT account upload entitlement does not cover this APK size.");
+      if (!Number.isFinite(maxUploadMb) || maxUploadMb <= 0 || blob.size > maxUploadMb * 1_000_000) throw new Error("OPSWAT account upload entitlement does not cover this APK size.");
       const form = new FormData();
       form.set("file", blob, file.fileName);
       form.set("enable_internet", "false");

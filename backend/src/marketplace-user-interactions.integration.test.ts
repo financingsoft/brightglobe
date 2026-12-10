@@ -6,14 +6,14 @@ import { asc, eq } from "drizzle-orm";
 import type { Database } from "./db/client.js";
 import { schema } from "./db/schema.js";
 import {
-  appBookmarks, appListingRevisions, apps, appRatingAggregates, domainOutbox, developerFollows, developers, marketplaceSchema,
-  reviewRevisions, reviewVotes, reviews
+  appBookmarks, appListingRevisions, apps, appRatingAggregates, auditEvents, domainOutbox, developerFollows, developers, marketplaceSchema, moderationCases,
+  reviewModerationAssignments, reviewRevisions, reviewVotes, reviews
 } from "./db/marketplace-schema.js";
 import { createUuidV7 } from "./identity/ids.js";
 import { createDeveloperOrganization } from "./services/marketplace-developers.js";
 import { createMarketplaceApp } from "./services/marketplace-apps.js";
 import {
-  editMarketplaceReview, getMarketplaceReviewVoteStatuses, listMarketplaceUserReviews, MarketplaceReviewError, submitMarketplaceReview, voteOnMarketplaceReview
+  editMarketplaceReview, getMarketplaceReviewVoteStatuses, listMarketplaceUserReviews, MarketplaceReviewError, submitMarketplaceReview, voteOnMarketplaceReview, withdrawMarketplaceReview
 } from "./marketplace-reviews.js";
 import { claimReviewModeration, ReviewModerationAssignmentError, decideReviewModeration, recordReviewModerationFinding, requestReviewEnforcement, decideReviewEnforcement } from "./marketplace-review-moderation-service.js";
 import {
@@ -34,11 +34,12 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
   const racingUserId = createUuidV7(now.getTime());
   const moderationAuthorId = createUuidV7(now.getTime());
   const claimRaceAuthorId = createUuidV7(now.getTime());
+  const withdrawAuthorId = createUuidV7(now.getTime());
 
   try {
     await pool.query("SELECT 1 FROM marketplace.review_votes LIMIT 0");
     await pool.query("SELECT 1 FROM marketplace.app_bookmarks LIMIT 0");
-    await pool.query("INSERT INTO public.canonical_users(id) VALUES ($1), ($2), ($3), ($4), ($5)", [ownerId, voterId, racingUserId, moderationAuthorId, claimRaceAuthorId]);
+    await pool.query("INSERT INTO public.canonical_users(id) VALUES ($1), ($2), ($3), ($4), ($5), ($6)", [ownerId, voterId, racingUserId, moderationAuthorId, claimRaceAuthorId, withdrawAuthorId]);
 
     const organization = await createDeveloperOrganization(db, {
       actorCanonicalUserId: ownerId,
@@ -215,6 +216,42 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
     assert.equal(claimReplay.replayed, true);
     assert.equal(claimReplay.assignmentId, winningResult.value.assignmentId);
 
+    const pendingWithdrawal = await withdrawMarketplaceReview(db, {
+      reviewId: claimRaceReview.reviewId, canonicalUserId: claimRaceAuthorId,
+      now: new Date(now.getTime() + 2500)
+    });
+    assert.equal(pendingWithdrawal.status, "withdrawn");
+    assert.equal(pendingWithdrawal.replayed, false);
+    assert.equal(pendingWithdrawal.repostAllowedAt?.getTime(), now.getTime() + 2500 + 30 * 24 * 60 * 60 * 1000);
+    const pendingWithdrawalReplay = await withdrawMarketplaceReview(db, {
+      reviewId: claimRaceReview.reviewId, canonicalUserId: claimRaceAuthorId,
+      now: new Date(now.getTime() + 2600)
+    });
+    assert.equal(pendingWithdrawalReplay.replayed, true);
+    const [withdrawnPendingReview] = await db.select().from(reviews).where(eq(reviews.id, claimRaceReview.reviewId)).limit(1);
+    assert.equal(withdrawnPendingReview?.status, "withdrawn");
+    assert.equal(withdrawnPendingReview?.pendingRevisionId, claimRaceReview.revisionId);
+    const withdrawnHistory = await listMarketplaceUserReviews(db, { canonicalUserId: claimRaceAuthorId, limit: 10 });
+    assert.equal(withdrawnHistory.length, 1);
+    assert.equal(withdrawnHistory[0]?.pendingRevision, null);
+    assert.equal(withdrawnHistory[0]?.withdrawnRevision?.id, claimRaceReview.revisionId);
+    const [cancelledClaim] = await db.select().from(reviewModerationAssignments)
+      .where(eq(reviewModerationAssignments.reviewId, claimRaceReview.reviewId)).limit(1);
+    assert.equal(cancelledClaim?.status, "cancelled");
+    assert.ok(cancelledClaim?.completedAt);
+    const [closedModerationCase] = await db.select().from(moderationCases)
+      .where(eq(moderationCases.targetId, claimRaceReview.reviewId)).limit(1);
+    assert.equal(closedModerationCase?.status, "closed");
+    assert.equal(closedModerationCase?.resolutionCode, "author_withdrawn");
+    assert.ok(closedModerationCase?.resolvedAt);
+    const withdrawalAudit = await db.select().from(auditEvents)
+      .where(eq(auditEvents.targetId, claimRaceReview.reviewId));
+    assert.equal(withdrawalAudit.length, 1);
+    assert.equal(withdrawalAudit[0]?.actorCanonicalUserId, claimRaceAuthorId);
+    assert.equal(withdrawalAudit[0]?.action, "marketplace.review.withdrawn");
+    assert.equal(withdrawalAudit[0]?.reasonCode, null);
+    assert.equal((await db.select().from(domainOutbox).where(eq(domainOutbox.aggregateId, claimRaceReview.reviewId))).length, 0);
+
     const moderationReview = await submitMarketplaceReview(db, {
       appId: app.id, canonicalUserId: moderationAuthorId, rating: 4,
       title: "Independent review", body: "A first-hand review from a non-publisher account.", now
@@ -317,10 +354,71 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
     const [hiddenRatingAggregate] = await db.select().from(appRatingAggregates).where(eq(appRatingAggregates.appId, app.id));
     assert.equal(hiddenRatingAggregate?.ratingCount, 0);
     assert.equal(hiddenRatingAggregate?.ratingSum, 0);
+    await assert.rejects(
+      () => withdrawMarketplaceReview(db, {
+        reviewId: moderationReview.reviewId, canonicalUserId: moderationAuthorId,
+        now: new Date(now.getTime() + 4500)
+      }),
+      (error: unknown) => error instanceof MarketplaceReviewError && error.code === "INVALID_STATE"
+    );
     const finalProjectionEvents = await db.select().from(domainOutbox).where(eq(domainOutbox.aggregateId, moderationReview.reviewId));
     assert.equal(finalProjectionEvents.length, 3);
     assert.equal(finalProjectionEvents[2]?.eventType, "review.projection.delete.v1");
     assert.equal(finalProjectionEvents[2]?.aggregateVersion, 4);
+
+    const withdrawReview = await submitMarketplaceReview(db, {
+      appId: app.id, canonicalUserId: withdrawAuthorId, rating: 5,
+      title: "Author withdrawal", body: "A published review that its author may later withdraw.", now
+    });
+    await db.update(reviewRevisions).set({
+      moderationStatus: "approved", reviewedByStaffPrincipalId: reviewerId,
+      reviewedByCanonicalUserId: null, decisionCode: "approved", reviewedAt: now
+    }).where(eq(reviewRevisions.id, withdrawReview.revisionId));
+    await db.update(reviews).set({
+      status: "published", publishedRevisionId: withdrawReview.revisionId,
+      pendingRevisionId: null, publishedAt: now
+    }).where(eq(reviews.id, withdrawReview.reviewId));
+    await db.update(appRatingAggregates).set({
+      ratingCount: 1, ratingSum: 5,
+      rating1Count: 0, rating2Count: 0, rating3Count: 0, rating4Count: 0, rating5Count: 1,
+      updatedAt: now
+    }).where(eq(appRatingAggregates.appId, app.id));
+    await assert.rejects(
+      () => withdrawMarketplaceReview(db, {
+        reviewId: withdrawReview.reviewId, canonicalUserId: voterId, now: new Date(now.getTime() + 5000)
+      }),
+      (error: unknown) => error instanceof MarketplaceReviewError && error.code === "NOT_FOUND"
+    );
+    const concurrentWithdrawals = await Promise.all([
+      withdrawMarketplaceReview(db, {
+        reviewId: withdrawReview.reviewId, canonicalUserId: withdrawAuthorId, now: new Date(now.getTime() + 5000)
+      }),
+      withdrawMarketplaceReview(db, {
+        reviewId: withdrawReview.reviewId, canonicalUserId: withdrawAuthorId, now: new Date(now.getTime() + 5000)
+      })
+    ]);
+    assert.equal(concurrentWithdrawals.filter((result) => !result.replayed).length, 1);
+    assert.equal(concurrentWithdrawals.filter((result) => result.replayed).length, 1);
+    const [withdrawnAggregate] = await db.select().from(appRatingAggregates).where(eq(appRatingAggregates.appId, app.id));
+    assert.equal(withdrawnAggregate?.ratingCount, 0);
+    assert.equal(withdrawnAggregate?.ratingSum, 0);
+    assert.equal(withdrawnAggregate?.rating5Count, 0);
+    const [withdrawnPublishedReview] = await db.select().from(reviews).where(eq(reviews.id, withdrawReview.reviewId)).limit(1);
+    assert.equal(withdrawnPublishedReview?.status, "withdrawn");
+    assert.equal(withdrawnPublishedReview?.pendingRevisionId, null);
+    assert.equal(withdrawnPublishedReview?.publishedRevisionId, withdrawReview.revisionId);
+    assert.equal(withdrawnPublishedReview?.repostAllowedAt?.getTime(), now.getTime() + 5000 + 30 * 24 * 60 * 60 * 1000);
+    const withdrawalEvents = await db.select().from(domainOutbox)
+      .where(eq(domainOutbox.aggregateId, withdrawReview.reviewId)).orderBy(asc(domainOutbox.aggregateVersion));
+    assert.equal(withdrawalEvents.length, 1);
+    assert.equal(withdrawalEvents[0]?.eventType, "review.projection.delete.v1");
+    assert.equal(withdrawalEvents[0]?.aggregateVersion, 2);
+    assert.equal("projection" in (withdrawalEvents[0]?.payload ?? {}), false);
+    const withdrawalReplay = await withdrawMarketplaceReview(db, {
+      reviewId: withdrawReview.reviewId, canonicalUserId: withdrawAuthorId, now: new Date(now.getTime() + 6000)
+    });
+    assert.equal(withdrawalReplay.replayed, true);
+    assert.equal((await db.select().from(domainOutbox).where(eq(domainOutbox.aggregateId, withdrawReview.reviewId))).length, 1);
 
 
     await assert.rejects(

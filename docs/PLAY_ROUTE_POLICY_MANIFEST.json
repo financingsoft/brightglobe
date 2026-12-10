@@ -1042,9 +1042,10 @@
       "cacheKey": [],
       "invalidationTags": [],
       "methods": [
-        "PATCH"
+        "PATCH",
+        "DELETE"
       ],
-      "notes": "Owner-only review revision submission; new revisions remain pending moderation.",
+      "notes": "Owner-only review revision submission (PATCH) and author withdrawal (DELETE). Withdrawal is limited to pending/published reviews, cancels active moderation assignment, removes public projection eligibility, subtracts an eligible rating once and starts the 30-day repost eligibility window; open appeals and hidden/removed/rejected reviews cannot use withdrawal to bypass moderation.",
       "implementationStatus": "implemented-module"
     },
     {

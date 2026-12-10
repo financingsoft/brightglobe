@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
 import type { Database } from "./db/client.js";
-import { apps, developerMemberships, moderationCases, reviewAppeals, reviewRevisions, reviews, reviewVotes } from "./db/marketplace-schema.js";
+import { apps, auditEvents, developerMemberships, moderationCases, reviewAppeals, reviewModerationAssignments, reviewRevisions, reviews, reviewVotes } from "./db/marketplace-schema.js";
+import { applyReviewRatingTransition, emitReviewProjectionEvent } from "./marketplace-review-moderation-service.js";
 import { createUuidV7, isUuidV7 } from "./identity/ids.js";
 
 export type MarketplaceReviewErrorCode = "INVALID_INPUT" | "NOT_FOUND" | "CONFLICT" | "INVALID_STATE";
@@ -125,6 +126,102 @@ export async function editMarketplaceReview(db: Database, input: {
 }
 
 
+export async function withdrawMarketplaceReview(db: Database, input: {
+  reviewId: string; canonicalUserId: string; now?: Date;
+}) {
+  if (!isUuidV7(input.reviewId) || !isUuidV7(input.canonicalUserId)) {
+    throw new MarketplaceReviewError("INVALID_INPUT", "A valid review and canonical user are required.");
+  }
+  const now = input.now ?? new Date();
+  if (Number.isNaN(now.getTime())) throw new MarketplaceReviewError("INVALID_INPUT", "A valid timestamp is required.");
+  const repostAllowedAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+  return db.transaction(async (tx) => {
+    const [review] = await tx.select({
+      id: reviews.id, appId: reviews.appId, canonicalUserId: reviews.canonicalUserId,
+      status: reviews.status, publisherAffiliation: reviews.publisherAffiliation,
+      publishedRevisionId: reviews.publishedRevisionId, pendingRevisionId: reviews.pendingRevisionId,
+      aggregateVersion: reviews.aggregateVersion, repostAllowedAt: reviews.repostAllowedAt
+    }).from(reviews).where(eq(reviews.id, input.reviewId)).limit(1).for("update");
+    if (!review || review.canonicalUserId !== input.canonicalUserId) {
+      throw new MarketplaceReviewError("NOT_FOUND", "The review was not found.");
+    }
+    if (review.status === "withdrawn") {
+      return {
+        reviewId: review.id, status: "withdrawn" as const,
+        repostAllowedAt: review.repostAllowedAt, replayed: true
+      };
+    }
+    if (review.status !== "pending" && review.status !== "published") {
+      throw new MarketplaceReviewError("INVALID_STATE", "Only a pending or published review can be withdrawn by its author.");
+    }
+    if (review.status === "pending" && !review.pendingRevisionId) {
+      throw new MarketplaceReviewError("INVALID_STATE", "The pending review has no active revision to withdraw.");
+    }
+    const [openAppeal] = await tx.select({ id: reviewAppeals.id }).from(reviewAppeals)
+      .where(and(eq(reviewAppeals.reviewId, review.id), eq(reviewAppeals.status, "open"))).limit(1);
+    if (openAppeal) {
+      throw new MarketplaceReviewError("INVALID_STATE", "A review with an open appeal cannot be withdrawn until the appeal is decided.");
+    }
+    let oldRating: number | null = null;
+    if (review.status === "published" && review.publisherAffiliation === "none") {
+      if (!review.publishedRevisionId) {
+        throw new MarketplaceReviewError("INVALID_STATE", "The published review has no approved revision to withdraw.");
+      }
+      const [publishedRevision] = await tx.select({ rating: reviewRevisions.rating }).from(reviewRevisions)
+        .where(and(
+          eq(reviewRevisions.id, review.publishedRevisionId),
+          eq(reviewRevisions.reviewId, review.id),
+          eq(reviewRevisions.moderationStatus, "approved")
+        )).limit(1);
+      if (!publishedRevision) {
+        throw new MarketplaceReviewError("INVALID_STATE", "The published review revision is unavailable.");
+      }
+      oldRating = publishedRevision.rating;
+    }
+    if (oldRating !== null) {
+      await applyReviewRatingTransition(tx, { appId: review.appId, oldRating, newRating: null, now });
+    }
+    if (review.pendingRevisionId) {
+      await tx.update(reviewModerationAssignments).set({ status: "cancelled", completedAt: now })
+        .where(and(
+          eq(reviewModerationAssignments.reviewId, review.id),
+          eq(reviewModerationAssignments.revisionId, review.pendingRevisionId),
+          eq(reviewModerationAssignments.status, "active")
+        ));
+    }
+    await tx.update(reviews).set({
+      status: "withdrawn", repostAllowedAt, updatedAt: now
+    }).where(eq(reviews.id, review.id));
+    await tx.update(moderationCases).set({
+      status: "closed", resolutionCode: "author_withdrawn", resolvedAt: now, updatedAt: now
+    }).where(and(
+      eq(moderationCases.targetType, "review"),
+      eq(moderationCases.targetId, review.id),
+      eq(moderationCases.reasonCode, "review_submitted"),
+      inArray(moderationCases.status, ["open", "investigating"])
+    ));
+    await tx.insert(auditEvents).values({
+      id: createUuidV7(now.getTime() + 1),
+      actorCanonicalUserId: input.canonicalUserId,
+      actorType: "user",
+      action: "marketplace.review.withdrawn",
+      targetType: "review",
+      targetId: review.id,
+      correlationId: createUuidV7(now.getTime() + 2),
+      createdAt: now
+    });
+    if (review.status === "published" && review.publishedRevisionId) {
+      await emitReviewProjectionEvent(tx, {
+        reviewId: review.id, appId: review.appId, canonicalUserId: review.canonicalUserId,
+        publisherAffiliation: review.publisherAffiliation, aggregateVersion: review.aggregateVersion,
+        publishedRevisionId: review.publishedRevisionId, operation: "delete", now
+      });
+    }
+    return { reviewId: review.id, status: "withdrawn" as const, repostAllowedAt, replayed: false };
+  });
+}
+
+
 export async function listMarketplaceUserReviews(db: Database, input: {
   canonicalUserId: string; limit?: number;
 }) {
@@ -139,7 +236,8 @@ export async function listMarketplaceUserReviews(db: Database, input: {
     id: reviews.id, appId: reviews.appId, status: reviews.status,
     publisherAffiliation: reviews.publisherAffiliation,
     publishedRevisionId: reviews.publishedRevisionId, pendingRevisionId: reviews.pendingRevisionId,
-    createdAt: reviews.createdAt, updatedAt: reviews.updatedAt, publishedAt: reviews.publishedAt
+    createdAt: reviews.createdAt, updatedAt: reviews.updatedAt, publishedAt: reviews.publishedAt,
+    repostAllowedAt: reviews.repostAllowedAt
   }).from(reviews).where(eq(reviews.canonicalUserId, input.canonicalUserId))
     .orderBy(desc(reviews.updatedAt), desc(reviews.id)).limit(limit);
   const revisionIds = [...new Set(owned.flatMap((review) =>
@@ -155,7 +253,10 @@ export async function listMarketplaceUserReviews(db: Database, input: {
   return owned.map((review) => ({
     ...review,
     publishedRevision: review.publishedRevisionId ? byId.get(review.publishedRevisionId) ?? null : null,
-    pendingRevision: review.pendingRevisionId ? byId.get(review.pendingRevisionId) ?? null : null
+    pendingRevision: review.status === "withdrawn" ? null : (review.pendingRevisionId ? byId.get(review.pendingRevisionId) ?? null : null),
+    withdrawnRevision: review.status === "withdrawn" && review.pendingRevisionId
+      ? byId.get(review.pendingRevisionId) ?? null
+      : null
   }));
 }
 

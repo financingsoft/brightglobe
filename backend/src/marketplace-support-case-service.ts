@@ -34,6 +34,7 @@ export async function listStaffSupportCases(db: Database, input: {
 export async function getStaffSupportCase(db: Database, caseId: string, canReadRestricted = false) {
   const [record] = await db.select().from(supportCases).where(eq(supportCases.id, caseId)).limit(1);
   if (!record) throw new SupportCaseServiceError("NOT_FOUND", "The support case does not exist.");
+  if (record.privacyClassification === "restricted" && !canReadRestricted) throw new SupportCaseServiceError("FORBIDDEN", "Restricted support case access requires evidence permission.");
   const messages = await db.select().from(supportCaseMessages)
     .where(eq(supportCaseMessages.caseId, caseId))
     .orderBy(supportCaseMessages.createdAt, supportCaseMessages.id);

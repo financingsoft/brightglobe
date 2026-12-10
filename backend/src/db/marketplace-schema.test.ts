@@ -137,3 +137,13 @@ test("APK scanner can update circuit state but not provider enablement", () => {
   assert.match(migration, /GRANT UPDATE \(\s*circuit_state, consecutive_failures, opened_at, open_until,/i);
   assert.doesNotMatch(migration, /GRANT UPDATE[^;]*\benabled\b/i);
 });
+
+
+test("APK scan provider registry seeds supported adapters with kill switches disabled", () => {
+  const migration = readFileSync(new URL("../../drizzle-drafts/0048_marketplace_apk_scan_provider_health_seed.sql", import.meta.url), "utf8");
+  for (const provider of ["opswat-metadefender", "virustotal-private", "ostorlab-mobile"]) {
+    assert.match(migration, new RegExp("'" + provider + "',\\s*false"));
+  }
+  assert.match(migration, /ON CONFLICT \\(provider_id\\) DO NOTHING/i);
+  assert.doesNotMatch(migration, /VALUES[\\s\\S]*\\('(?:opswat-metadefender|virustotal-private|ostorlab-mobile)',\\s*true/i);
+});

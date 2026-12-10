@@ -33,6 +33,25 @@ export interface ScanProvider {
   getStatus(jobId: string): Promise<NormalizedScanEvidence>;
 }
 
+export class ScanProviderRegistry {
+  private readonly providers = new Map<string, ScanProvider>();
+
+  register(provider: ScanProvider): void {
+    const id = provider.capabilities.id;
+    if (!/^[a-z0-9][a-z0-9-]{1,63}$/.test(id)) throw new Error("Invalid scan provider identifier.");
+    if (this.providers.has(id)) throw new Error("Scan provider is already registered.");
+    this.providers.set(id, provider);
+  }
+
+  get(id: string): ScanProvider | undefined {
+    return this.providers.get(id);
+  }
+
+  list(): readonly ScanProvider[] {
+    return [...this.providers.values()];
+  }
+}
+
 export type ScanPolicyName = "standard" | "enhanced" | "maximum";
 
 export interface ScanPolicy {

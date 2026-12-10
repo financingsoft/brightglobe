@@ -21,7 +21,7 @@ function validNote(value: string) {
   return typeof value === "string" && value.trim().length >= 8 && value.trim().length <= 2000;
 }
 
-async function requireReleaseEvidence(tx: Parameters<Parameters<Database["transaction"]>[0]>[0], artifactId: string) {
+async function requireReleaseEvidence(tx: Parameters<Parameters<Database["transaction"]>[0]>[0], artifactId: string, approvedBucketName: string) {
   const [artifact] = await tx.select({
     artifact: appArtifacts, version: appVersions, app: apps,
     object: storageObjectVersions
@@ -34,7 +34,7 @@ async function requireReleaseEvidence(tx: Parameters<Parameters<Database["transa
   if (artifact.artifact.approvalStatus !== "pending" || artifact.artifact.scanStatus === "malicious" || artifact.artifact.scanStatus === "error") {
     throw new MarketplaceReleaseError("INVALID_STATE", "The artifact is not eligible for release approval.");
   }
-  if (artifact.object.status !== "approved" || !artifact.object.sha256 || artifact.object.sha256 !== artifact.artifact.sha256 ||
+  if (artifact.object.status !== "approved" || artifact.object.bucketName !== approvedBucketName || !artifact.object.sha256 || artifact.object.sha256 !== artifact.artifact.sha256 ||
       !artifact.object.objectEtag || artifact.object.sizeBytes !== artifact.artifact.sizeBytes ||
       !artifact.object.objectKey.startsWith("approved/")) {
     throw new MarketplaceReleaseError("EVIDENCE_REQUIRED", "The APK must be promoted to immutable approved storage before release approval.");
@@ -71,11 +71,11 @@ async function requireReleaseEvidence(tx: Parameters<Parameters<Database["transa
 }
 
 export async function approveMarketplaceRelease(db: Database, input: {
-  artifactId: string; staffPrincipalId: string; trackType: "internal" | "beta" | "production";
+  artifactId: string; staffPrincipalId: string; approvedBucketName: string; trackType: "internal" | "beta" | "production";
   publicAccess?: boolean; idempotencyKey: string; note: string; now?: Date;
 }) {
   const now = input.now ?? new Date();
-  if (!isUuidV7(input.artifactId) || !isUuidV7(input.staffPrincipalId) ||
+  if (!isUuidV7(input.artifactId) || !isUuidV7(input.staffPrincipalId) || !/^[a-z0-9-]{3,128}$/.test(input.approvedBucketName) ||
       !["internal", "beta", "production"].includes(input.trackType) ||
       (input.trackType === "production" && input.publicAccess === false) ||
       !validKey(input.idempotencyKey) || !validNote(input.note)) {
@@ -89,7 +89,7 @@ export async function approveMarketplaceRelease(db: Database, input: {
       if (existing.artifactId !== input.artifactId || existing.approvedByStaffPrincipalId !== input.staffPrincipalId) throw new MarketplaceReleaseError("IDEMPOTENCY_CONFLICT", "The idempotency key belongs to another artifact release or approver.");
       return { releaseId: existing.id, status: existing.status, replayed: true };
     }
-    const artifact = await requireReleaseEvidence(tx, input.artifactId);
+    const artifact = await requireReleaseEvidence(tx, input.artifactId, input.approvedBucketName);
     if (artifact.review.reviewerStaffPrincipalId === input.staffPrincipalId) {
       throw new MarketplaceReleaseError("FOUR_EYES_REQUIRED", "The artifact security reviewer cannot approve its release.");
     }

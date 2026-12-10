@@ -253,3 +253,53 @@ OPSWAT APK manifest lookup is now used after a clean malware scan to extract the
 
 
 OPSWAT submission must explicitly set `samplesharing: 0` on every `POST /v4/file` request. When the approved private-processing option is enabled, it also sets `privateProcessing: 1`, which restricts result visibility to the submitting API key. These request flags are mandatory in addition to checking the paid account, private-scan entitlement, expiration and file-size allowance. The implementation is aligned to the current OPSWAT API v4 documentation: `GET /apikey/`, `GET /apikey/limits/status`, `POST /file`, and `GET /hash/{apk_hash}/apk-manifest`.
+
+
+## 12.8 Additional commercial multi-engine provider qualification — 2026-12-10
+
+**Purpose:** qualify a second independent multi-engine malware-scanning API without weakening the current fail-closed policy or assuming that a public API page proves commercial entitlement.
+
+### Candidate: AttachmentScanner
+
+Official technical documentation:
+- API reference: https://www.attachmentscanner.com/docs/api.html
+- Product overview: https://www.attachmentscanner.com/
+- API regions documented by the vendor: US (AWS us-east-1), EU (AWS eu-west-1), Australia (AWS ap-southeast-2).
+
+Publicly documented capabilities suitable for a technical proof-of-concept:
+- REST API with bearer-token authentication.
+- Multipart file upload and asynchronous scan creation; scan status can be polled by scan ID.
+- Normalized statuses: `ok`, `found`, `warning`, `pending`, `failed`.
+- The vendor advertises multiple commercial antivirus engines per scan and per-engine match names in the consolidated result.
+- Documented maximum file size is 256 MB, subject to account/support confirmation; default API rate limit is 10 requests/minute.
+- Vendor marketing describes regional isolation and immediate file-content deletion after scanning. The published Terms of Service instead say uploaded files are automatically deleted within 24 hours. Treat the more conservative 24-hour period as the current public commitment until the vendor confirms the exact deletion SLA in a signed DPA/order form.
+- The API documentation includes polling and callbacks. Callback authentication/signature verification is not established by the public API reference; do not accept callbacks until the vendor supplies a verifiable authentication mechanism. Polling is the default integration path.
+
+**Qualification status: candidate only — not approved, not activated, and not a production dependency.** Public materials do not yet establish the exact commercial engine roster and licensing rights for Globe Play APK processing, Android APK/DEX coverage, false-positive handling, DPA/subprocessor list, breach notification, retention/deletion guarantees, regional processing guarantees, SOC 2/ISO evidence, SLA, support, liability, price/volume tiers, or a signed commercial right to use/resell scan results in Globe Play. Obtain written answers and legal/security approval for all of these before uploading any developer APK. Do not use the free trial or public endpoint with real developer artifacts.
+
+### Candidate comparison and next action
+
+| Candidate | Role | Current disposition | Blocking evidence |
+|---|---|---|---|
+| OPSWAT MetaDefender Cloud | Primary multi-engine | Existing adapter candidate; paid private-scan entitlement and vendor approval still required | Contracted commercial engine roster, APK handling, private processing enforcement, retention, region, limits, SLA and price |
+| AttachmentScanner | Potential second independent multi-engine provider | Prioritize vendor due diligence and sanitized EICAR-only API proof-of-concept after approval | Signed commercial terms/DPA, named licensed engine roster, Android APK coverage, deletion SLA discrepancy, callback authentication, region and SLA |
+| VirusTotal Private Scanning | Supplementary private contextual analysis | Existing adapter; never counts as partner multi-engine AV coverage | Commercial entitlement, DPA, retention, region and price |
+| Ostorlab | Supplementary mobile application security analysis | Existing adapter; never counts as partner multi-engine AV coverage | Commercial API entitlement, APK support/coverage, DPA, retention, region, SLA and price |
+| PolySwarm | Alternative threat-intelligence / multi-engine marketplace candidate | Discovery only; do not treat as a qualified private scanning API | Private-community terms, artifact retention, engine composition/independence, commercial price, Android APK handling and data-processing terms |
+
+PolySwarm API documentation: https://docs.polyswarm.io/customers/polyswarm-rest-api-v3/. Its private-community workflow and configurable artifact expiration require separate privacy/legal review; it is not automatically interchangeable with a confidential upload-only scanning service.
+
+### Policy invariant
+
+The existing policy remains unchanged: Standard requires two independent providers with `multi_engine_malware` coverage; Enhanced additionally requires mobile static analysis; Maximum additionally requires private reputation and the configured higher independent-provider threshold. VirusTotal Private and Ostorlab contextual results do not satisfy the independent multi-engine count. Until a second independent multi-engine provider is commercially and privately qualified and wired into durable dispatch/polling, every insufficient-coverage result remains `manual_review`; no APK can be marked scan-passed from one clean provider.
+
+### Technical qualification acceptance
+
+- Add a provider adapter only after reviewing the complete API schema and obtaining security approval for the chosen region and upload method.
+- Use a sanitized EICAR fixture only for initial end-to-end API validation; never upload a developer APK during qualification.
+- Verify returned SHA-256 against the exact immutable artifact hash; a missing or mismatched hash is non-passing.
+- Treat `warning`, `pending`, `failed`, malformed results, truncated engine results and unknown statuses as non-passing.
+- Preserve the provider's engine-level matches and provenance as immutable evidence. A single aggregate `ok` result without independently attributable engine coverage cannot satisfy the multi-engine policy.
+- Use bounded polling, per-provider concurrency/rate/cost limits, idempotency and provider health/kill-switch controls.
+- Ignore callbacks until cryptographic or equivalent vendor-documented authenticity, replay protection and artifact/job binding can be verified.
+- Keep provider activation disabled until signed commercial terms, DPA/privacy review, engine roster and retention/deletion evidence are recorded in the provider onboarding register.

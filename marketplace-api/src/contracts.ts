@@ -73,7 +73,11 @@ export const publicReviewSchema = z.object({
   }).strict(),
   appVersion: z.string().max(80).nullable(),
   createdAt: z.string().datetime(),
-  helpfulCount: z.number().int().nonnegative().nullable()
+  helpfulCount: z.number().int().nonnegative().nullable(),
+  publisherResponse: z.object({
+    body: z.string().min(1).max(5000),
+    publishedAt: z.string().datetime()
+  }).strict().nullable().optional()
 }).strict();
 
 export type PublicAppDetail = z.infer<typeof publicAppDetailSchema>;

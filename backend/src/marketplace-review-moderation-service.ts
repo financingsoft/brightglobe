@@ -189,7 +189,23 @@ export async function emitReviewProjectionEvent(tx: RatingAggregateTx, input: {
       author: { displayName: profile?.displayName?.trim() || "User", publisherAffiliation: affiliation },
       appVersion,
       createdAt: revision.createdAt.toISOString(),
-      helpfulCount: null
+      helpfulCount: null,
+      publisherResponse: await (async () => {
+        const [response] = await tx.select({
+          status: publisherResponses.status,
+          publishedRevisionId: publisherResponses.publishedRevisionId
+        }).from(publisherResponses).where(eq(publisherResponses.reviewId, input.reviewId)).limit(1);
+        if (!response || response.status !== "published" || !response.publishedRevisionId) return null;
+        const [responseRevision] = await tx.select({
+          body: publisherResponseRevisions.body,
+          moderationStatus: publisherResponseRevisions.moderationStatus,
+          reviewedAt: publisherResponseRevisions.reviewedAt
+        }).from(publisherResponseRevisions).where(eq(publisherResponseRevisions.id, response.publishedRevisionId)).limit(1);
+        if (!responseRevision || responseRevision.moderationStatus !== "approved" || !responseRevision.reviewedAt) {
+          throw new Error("A public publisher response must point to an approved, reviewed immutable revision.");
+        }
+        return { body: responseRevision.body, publishedAt: responseRevision.reviewedAt.toISOString() };
+      })()
     };
     eventType = "review.projection.upsert.v1";
   } else {
@@ -423,8 +439,11 @@ export async function decidePublisherResponse(db:Database,input:{responseId:stri
     if (priorDecision) return { responseId: input.responseId, status: input.decision, replayed: true };
     const [response]=await tx.select().from(publisherResponses).where(eq(publisherResponses.id,input.responseId)).limit(1).for("update");
     if(!response||!response.pendingRevisionId)throw new ReviewEnforcementError("NOT_FOUND","A pending publisher response was not found.");
-    const [review] = await tx.select({ id: reviews.id, appId: reviews.appId, status: reviews.status })
-      .from(reviews).where(eq(reviews.id, response.reviewId)).for("update").limit(1);
+    const [review] = await tx.select({
+      id: reviews.id, appId: reviews.appId, status: reviews.status,
+      canonicalUserId: reviews.canonicalUserId, publisherAffiliation: reviews.publisherAffiliation,
+      aggregateVersion: reviews.aggregateVersion, publishedRevisionId: reviews.publishedRevisionId
+    }).from(reviews).where(eq(reviews.id, response.reviewId)).for("update").limit(1);
     if (!review || review.status !== "published") {
       throw new ReviewEnforcementError("INVALID_STATE", "A publisher response can be approved only while its review remains published.");
     }
@@ -436,6 +455,13 @@ export async function decidePublisherResponse(db:Database,input:{responseId:stri
     if(!revision||revision.moderationStatus!=="pending")throw new ReviewEnforcementError("INVALID_STATE","The response revision is no longer pending.");
     await tx.update(publisherResponseRevisions).set({moderationStatus:input.decision,reviewedByStaffPrincipalId:input.staffPrincipalId,decisionCode:reasonCode,reviewedAt:now}).where(eq(publisherResponseRevisions.id,revision.id));
     await tx.update(publisherResponses).set({status:input.decision==="approved"?"published":(response.publishedRevisionId?"published":"rejected"),publishedRevisionId:input.decision==="approved"?revision.id:response.publishedRevisionId,pendingRevisionId:null,updatedAt:now}).where(eq(publisherResponses.id,response.id));
+    if (input.decision === "approved") {
+      await emitReviewProjectionEvent(tx, {
+        reviewId: review.id, appId: review.appId, canonicalUserId: review.canonicalUserId,
+        publisherAffiliation: review.publisherAffiliation, aggregateVersion: review.aggregateVersion,
+        publishedRevisionId: review.publishedRevisionId, operation: "upsert", now
+      });
+    }
     await tx.insert(staffAuditEvents).values({id:createUuidV7(now.getTime()),actorStaffId:input.staffPrincipalId,subjectStaffId:null,action:responseAction,reason:note.slice(0,1000),metadata:responseMetadata,createdAt:now});
     return {responseId:response.id,revisionId:revision.id,status:input.decision,replayed:false};
   });

@@ -55,6 +55,15 @@ export default async function AppReviewsPage({
             <div className="review-card-head"><strong>{review.author.displayName}</strong><time dateTime={review.createdAt}>{new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(review.createdAt))}</time></div>
             {review.rating !== null ? <div className="review-stars" aria-label={t("ratingOutOfFive", { rating: review.rating })}>{"★".repeat(Math.max(0, Math.min(5, review.rating)))}</div> : null}
             {review.title ? <h2>{review.title}</h2> : null}<p>{review.body}</p>
+            {review.publisherResponse ? (
+              <aside className="publisher-response" aria-label={t("publisherResponse")}>
+                <div className="publisher-response-head">
+                  <strong>{t("publisherResponse")}</strong>
+                  <time dateTime={review.publisherResponse.publishedAt}>{new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(review.publisherResponse.publishedAt))}</time>
+                </div>
+                <p>{review.publisherResponse.body}</p>
+              </aside>
+            ) : null}
             <div className="review-card-foot">{review.appVersion ? <span>{t("version", { version: review.appVersion })}</span> : null}<ReviewVoteControls reviewId={review.id} locale={locale} />{review.author.publisherAffiliation !== "none" ? <span>{t("affiliationDisclosed")}</span> : null}</div>
           </article>) : <div className="empty-state">{t("empty")}</div>}
         </section>

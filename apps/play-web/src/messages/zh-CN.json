@@ -134,7 +134,8 @@
     "yourVoteHelpful": "你的投票：有帮助",
     "yourVoteNotHelpful": "你的投票：没有帮助",
     "notEligibleToVote": "你不能为自己的评价投票。",
-    "signInToVote": "登录后投票"
+    "signInToVote": "登录后投票",
+    "publisherResponse": "开发者回复"
   },
   "account": {
     "library": "我的收藏库",

@@ -337,6 +337,7 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
     const afterRevisionEvents = await db.select().from(domainOutbox).where(eq(domainOutbox.aggregateId, moderationReview.reviewId));
     assert.equal(afterRevisionEvents.length, 2);
     assert.equal(afterRevisionEvents[1]?.aggregateVersion, 3);
+    assert.equal((afterRevisionEvents[1]?.payload as { projection?: { publisherResponse?: unknown } }).projection?.publisherResponse, null);
 
     await db.insert(developerMemberships).values([
       { developerId: organization.id, canonicalUserId: releaseManagerId, role: "release_manager", status: "active", createdByCanonicalUserId: ownerId, createdAt: now, updatedAt: now },
@@ -364,10 +365,27 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
       decision: "approved", reasonCode: "other_policy_violation",
       note: "The publisher response is policy compliant and may be published.", now: new Date(now.getTime() + 5100)
     });
+    const publisherResponseApprovalReplay = await decidePublisherResponse(db, {
+      responseId: publisherResponse.responseId, staffPrincipalId: reviewerId,
+      idempotencyKey: "round8-publisher-response-approve-0001",
+      decision: "approved", reasonCode: "other_policy_violation",
+      note: "The publisher response is policy compliant and may be published.", now: new Date(now.getTime() + 5110)
+    });
+    assert.equal(publisherResponseApprovalReplay.replayed, true);
     const [approvedPublisherResponse] = await db.select().from(publisherResponses)
       .where(eq(publisherResponses.id, publisherResponse.responseId)).limit(1);
     const originalResponseRevisionId = approvedPublisherResponse?.publishedRevisionId;
     assert.ok(originalResponseRevisionId);
+    const firstPublisherProjectionEvents = await db.select().from(domainOutbox)
+      .where(eq(domainOutbox.aggregateId, moderationReview.reviewId)).orderBy(asc(domainOutbox.aggregateVersion));
+    assert.equal(firstPublisherProjectionEvents.length, 3);
+    assert.equal(firstPublisherProjectionEvents[2]?.eventType, "review.projection.upsert.v1");
+    const firstPublicPublisherResponse = (firstPublisherProjectionEvents[2]?.payload as {
+      projection?: { publisherResponse?: { body?: string; publishedAt?: string } | null }
+    }).projection?.publisherResponse;
+    assert.equal(firstPublicPublisherResponse?.body, "Thank you for sharing this first-hand experience. We are reviewing your feedback.");
+    assert.equal(firstPublicPublisherResponse?.publishedAt, new Date(now.getTime() + 5100).toISOString());
+    assert.equal("staffPrincipalId" in (firstPublicPublisherResponse ?? {}), false);
     const editedPublisherResponse = await editMarketplacePublisherResponse(db, {
       developerId: organization.id, appId: app.id, reviewId: moderationReview.reviewId,
       canonicalUserId: adminId, body: "We have updated our response with additional context.",
@@ -409,6 +427,9 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
     assert.equal(afterRejectedResponseEdit?.status, "published");
     assert.equal(afterRejectedResponseEdit?.publishedRevisionId, originalResponseRevisionId);
     assert.equal(afterRejectedResponseEdit?.pendingRevisionId, null);
+    const afterRejectedProjectionEvents = await db.select().from(domainOutbox)
+      .where(eq(domainOutbox.aggregateId, moderationReview.reviewId)).orderBy(asc(domainOutbox.aggregateVersion));
+    assert.equal(afterRejectedProjectionEvents.length, 3);
     const privatePublisherResponse = await getMarketplacePublisherResponse(db, {
       developerId: organization.id, appId: app.id, reviewId: moderationReview.reviewId,
       canonicalUserId: ownerId
@@ -432,6 +453,14 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
       canonicalUserId: ownerId
     });
     assert.equal((finalPrivatePublisherResponse as { publishedRevision?: { id?: string } }).publishedRevision?.id, ownerEditedPublisherResponse.revisionId);
+    const finalPublisherProjectionEvents = await db.select().from(domainOutbox)
+      .where(eq(domainOutbox.aggregateId, moderationReview.reviewId)).orderBy(asc(domainOutbox.aggregateVersion));
+    assert.equal(finalPublisherProjectionEvents.length, 4);
+    const finalPublicPublisherResponse = (finalPublisherProjectionEvents[3]?.payload as {
+      projection?: { publisherResponse?: { body?: string; publishedAt?: string } | null }
+    }).projection?.publisherResponse;
+    assert.equal(finalPublicPublisherResponse?.body, "The publisher has supplied a final, owner-reviewed response.");
+    assert.equal(finalPublicPublisherResponse?.publishedAt, new Date(now.getTime() + 5500).toISOString());
     const publisherResponseAudit = await db.select().from(auditEvents)
       .where(eq(auditEvents.targetId, publisherResponse.responseId)).orderBy(asc(auditEvents.createdAt));
     assert.equal(publisherResponseAudit.length, 3);
@@ -489,9 +518,9 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
       (error: unknown) => error instanceof MarketplaceReviewError && error.code === "INVALID_STATE"
     );
     const finalProjectionEvents = await db.select().from(domainOutbox).where(eq(domainOutbox.aggregateId, moderationReview.reviewId));
-    assert.equal(finalProjectionEvents.length, 3);
-    assert.equal(finalProjectionEvents[2]?.eventType, "review.projection.delete.v1");
-    assert.equal(finalProjectionEvents[2]?.aggregateVersion, 4);
+    assert.equal(finalProjectionEvents.length, 5);
+    assert.equal(finalProjectionEvents[4]?.eventType, "review.projection.delete.v1");
+    assert.equal(finalProjectionEvents[4]?.aggregateVersion, 6);
 
     const withdrawReview = await submitMarketplaceReview(db, {
       appId: app.id, canonicalUserId: withdrawAuthorId, rating: 5,

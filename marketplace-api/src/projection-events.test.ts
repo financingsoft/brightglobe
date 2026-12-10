@@ -116,7 +116,11 @@ const reviewProjection = {
   author: { displayName: "Reader", publisherAffiliation: "none" },
   appVersion: null,
   createdAt: "2026-11-10T12:00:00.000Z",
-  helpfulCount: null
+  helpfulCount: null,
+  publisherResponse: {
+    body: "Thank you for the thoughtful feedback. We have addressed the reported issue.",
+    publishedAt: "2026-11-11T12:00:00.000Z"
+  }
 };
 
 test("accepts a sanitized first-party review projection with required cache scope", () => {
@@ -154,6 +158,33 @@ test("rejects canonical identity, email, moderation and private evidence in revi
     });
     assert.equal(parsed.success, false);
   }
+});
+
+test("publisher response projection is public-content-only and rejects private moderation fields", () => {
+  const parsed = projectionOutboxEventSchema.safeParse({
+    eventId: "018f47b2-5c20-7a00-8000-000000000025",
+    schemaVersion: 1,
+    aggregateVersion: 4,
+    occurredAt: "2026-11-11T12:00:00.000Z",
+    eventType: "review.projection.upsert.v1",
+    aggregate: { type: "review", id: reviewProjection.id, appSlug: "sample-app" },
+    locale: "en",
+    invalidationTags: ["app:sample-app", "app:sample-app:reviews", "app:sample-app:rating", "locale:en"],
+    projection: reviewProjection
+  });
+  assert.equal(parsed.success, true);
+  const leaked = projectionOutboxEventSchema.safeParse({
+    eventId: "018f47b2-5c20-7a00-8000-000000000026",
+    schemaVersion: 1,
+    aggregateVersion: 4,
+    occurredAt: "2026-11-11T12:00:00.000Z",
+    eventType: "review.projection.upsert.v1",
+    aggregate: { type: "review", id: reviewProjection.id, appSlug: "sample-app" },
+    locale: "en",
+    invalidationTags: ["app:sample-app", "app:sample-app:reviews", "app:sample-app:rating", "locale:en"],
+    projection: { ...reviewProjection, publisherResponse: { ...reviewProjection.publisherResponse, staffPrincipalId: "018f47b2-5c20-7a00-8000-000000000099" } }
+  });
+  assert.equal(leaked.success, false);
 });
 
 test("accepts review tombstones without a public content payload", () => {

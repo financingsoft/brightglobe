@@ -272,7 +272,7 @@ Publicly documented capabilities suitable for a technical proof-of-concept:
 - Normalized statuses: `ok`, `found`, `warning`, `pending`, `failed`.
 - The vendor advertises multiple commercial antivirus engines per scan and per-engine match names in the consolidated result.
 - Documented maximum file size is 256 MB, subject to account/support confirmation; default API rate limit is 10 requests/minute.
-- Vendor marketing describes regional isolation and immediate file-content deletion after scanning. The published Terms of Service instead say uploaded files are automatically deleted within 24 hours. Treat the more conservative 24-hour period as the current public commitment until the vendor confirms the exact deletion SLA in a signed DPA/order form.
+- The current Security and Privacy Policy says file contents are held only on the scanning server for the duration of the scan and deleted as soon as scanning completes; scan metadata may be retained for up to 12 months and may be transferred to the US for dashboard display. The current Terms and Conditions do not state a 24-hour file-retention period. Do not repeat the earlier 24-hour claim; obtain signed DPA/order-form confirmation of the file-deletion SLA and metadata handling.
 - The API documentation includes polling and callbacks. Callback authentication/signature verification is not established by the public API reference; do not accept callbacks until the vendor supplies a verifiable authentication mechanism. Polling is the default integration path.
 
 **Qualification status: candidate only — not approved, not activated, and not a production dependency.** Public materials do not yet establish the exact commercial engine roster and licensing rights for Globe Play APK processing, Android APK/DEX coverage, false-positive handling, DPA/subprocessor list, breach notification, retention/deletion guarantees, regional processing guarantees, SOC 2/ISO evidence, SLA, support, liability, price/volume tiers, or a signed commercial right to use/resell scan results in Globe Play. Obtain written answers and legal/security approval for all of these before uploading any developer APK. Do not use the free trial or public endpoint with real developer artifacts.
@@ -303,3 +303,35 @@ The existing policy remains unchanged: Standard requires two independent provide
 - Use bounded polling, per-provider concurrency/rate/cost limits, idempotency and provider health/kill-switch controls.
 - Ignore callbacks until cryptographic or equivalent vendor-documented authenticity, replay protection and artifact/job binding can be verified.
 - Keep provider activation disabled until signed commercial terms, DPA/privacy review, engine roster and retention/deletion evidence are recorded in the provider onboarding register.
+
+
+## 12.9 AttachmentScanner legal and technical due-diligence correction — 2026-12-10
+
+A second review of the vendor's current first-party legal pages materially changes the qualification assessment. The previous §12.8 statement that the Terms and Conditions promise deletion within 24 hours is incorrect and is superseded by this section.
+
+### Verified first-party disclosures
+
+- The Security and Privacy Policy (last updated 2026-11-08) says uploaded file contents are held on the scanning server only for the duration of the scan and deleted when the scan completes. It separately says scan metadata (filename, size, hashes, result and timestamps) is retained for up to 12 months, and that metadata may be transferred to the United States for dashboard display even when the scan cluster is in another region.
+- The same policy identifies a standard DPA as available on request, and lists AWS, Heroku/Salesforce, Crunchy Data, Chargebee, Intercom and CloudMailin as subprocessors.
+- The current Terms and Conditions do not state a 24-hour deletion commitment. They grant the vendor a broad, perpetual, worldwide, transferable, royalty-free licence to use, store, archive, reproduce, distribute and sublicense User Content for operating the Web App. They also refer to scanning-engine terms as Bitdefender EULA and ClamAV GNU licence, and exclude most business liability while disclaiming a warranty for scan results.
+- The vendor's current marketing page advertises multiple commercial antivirus engines on paid plans and presents three example engine match names. Its public Terms' engine reference to Bitdefender and ClamAV does not establish the actual current commercial engine roster, the exact plan-to-engine mapping, or the independent engine count. This inconsistency must be resolved in a signed order form and technical schedule before it can count as an independent multi-engine provider.
+- The public pricing page currently distinguishes a $99/month Startup plan with a "Standard scanning engine" from the $249/month Professional plan with "Commercial scanning engines"; higher tiers are also advertised. Do not assume the low-cost plan satisfies the multi-engine policy.
+
+### Revised qualification status
+
+**Remain discovery-only; do not implement or activate the provider adapter yet.** The candidate remains technically interesting, but it is not currently qualified for confidential developer APKs. Required written clarifications are:
+
+1. Exact engine vendor/product roster, count, licensing and plan mapping, including whether Bitdefender and ClamAV are the only engines in any tier and whether results expose attributable per-engine evidence.
+2. Whether the vendor's perpetual User Content licence is narrowed by the DPA/order form for customer APKs to strictly necessary malware analysis, with no unrelated use, training, sublicensing or archival.
+3. Signed DPA, complete subprocessors and processing locations, metadata transfer controls, deletion SLA for both bytes and metadata, backup/log retention and deletion confirmation.
+4. Contractual breach notification, confidentiality, security controls/evidence, SLA, support, liability allocation and false-positive/appeal handling.
+5. Android APK/DEX unpacking and coverage, file-size entitlement, multipart streaming limits, rate limits and regional routing for the exact selected plan.
+6. A documented API method to identify the contracted plan/engine coverage and obtain independently attributable engine evidence. An aggregate `ok` status alone is not enough to satisfy Globe Play's two-provider Standard policy.
+
+Until these are resolved, AttachmentScanner cannot be counted as the second independent multi-engine provider. Keep all policy outcomes fail-closed and do not send real developer artifacts or billable scans.
+
+First-party references:
+- Security and Privacy Policy: https://www.attachmentscanner.com/privacy
+- Terms and Conditions: https://www.attachmentscanner.com/terms
+- Plans and Pricing: https://www.attachmentscanner.com/plans-and-pricing
+- API reference: https://www.attachmentscanner.com/docs/api.html

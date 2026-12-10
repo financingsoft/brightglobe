@@ -117,7 +117,8 @@ test("APK scan provider cost accounting uses integer micro-units", () => {
 
 test("APK scanner worker grants are scoped to quarantine dispatch tables", () => {
   const migration = readFileSync(new URL("../../drizzle-drafts/0045_marketplace_apk_scanner_worker_grants.sql", import.meta.url), "utf8");
-  assert.match(migration, /GRANT SELECT, UPDATE \(lease_owner, lease_expires_at, attempt_count, available_at, last_error_code, dispatched_at\)\s+ON marketplace\.domain_outbox TO brightglobe_play_scanner/i);
+  assert.match(migration, /GRANT SELECT ON marketplace\.domain_outbox TO brightglobe_play_scanner/i);
+  assert.match(migration, /GRANT UPDATE \(lease_owner, lease_expires_at, attempt_count, available_at, last_error_code, dispatched_at\)\s+ON marketplace\.domain_outbox TO brightglobe_play_scanner/i);
   assert.match(migration, /GRANT SELECT ON marketplace\.app_artifact_upload_sessions,\s+marketplace\.storage_object_versions TO brightglobe_play_scanner/i);
   assert.doesNotMatch(migration, /GRANT[^;]+\\bDELETE\\b/i);
 });

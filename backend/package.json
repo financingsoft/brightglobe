@@ -15,7 +15,9 @@
     "dev:marketplace": "wrangler dev --config wrangler.marketplace.jsonc",
     "build:marketplace": "wrangler deploy --dry-run --config wrangler.marketplace.jsonc --outdir=dist/marketplace-worker",
     "dev:staff-review": "wrangler dev --config wrangler.staff-review.jsonc",
-    "build:staff-review": "wrangler deploy --dry-run --config wrangler.staff-review.jsonc --outdir=dist/staff-review-worker"
+    "build:staff-review": "wrangler deploy --dry-run --config wrangler.staff-review.jsonc --outdir=dist/staff-review-worker",
+    "dev:marketplace-public": "wrangler dev --config wrangler.marketplace-public.jsonc",
+    "build:marketplace-public": "wrangler deploy --dry-run --config wrangler.marketplace-public.jsonc --outdir=dist/marketplace-public-worker"
   },
   "dependencies": {
     "@better-auth/drizzle-adapter": "1.7.23",

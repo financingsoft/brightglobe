@@ -331,6 +331,17 @@ export async function dispatchQuarantinedApkEvents(config: ApkScanDispatchConfig
         });
         submitted += 1;
       } catch {
+        const errorEvidence = JSON.stringify({
+          provider: provider.capabilities.id, artifactSha256: sha256,
+          errorCode: "provider_submission_ambiguous", occurredAt: now.toISOString()
+        });
+        await config.database.insert(appArtifactScanProviderEvidence).values({
+          id: createUuidV7(now.getTime() + submitted + 3), providerJobId: job.id,
+          evidenceType: "provider_error", providerApiVersion: "provider-api",
+          evidenceSha256: await digestText(errorEvidence),
+          normalizedEvidence: JSON.parse(errorEvidence) as Record<string, unknown>,
+          callbackVerified: false, createdAt: now
+        }).onConflictDoNothing();
         await config.database.update(appArtifactScanProviderJobs).set({
           status: "manual_review", verdict: "error", lastErrorCode: "provider_submission_ambiguous", updatedAt: now
         }).where(eq(appArtifactScanProviderJobs.id, job.id));

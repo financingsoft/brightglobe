@@ -1,0 +1,143 @@
+# Globe Play Round 10 — Security and Operations Execution Contract
+
+**Status:** Authorized implementation baseline · Round 10  
+**Parent:** `docs/PLAY_MARKETPLACE_IMPLEMENTATION_PLAN.md` Round 10  
+**Decision authority:** Product owner authorized the implementation agent to resolve conservative V1 defaults and submit them with implementation PRs. This authorization does not authorize production deployment, shared Neon migrations, vendor purchases, enabling billable scanners, changing Production DNS/Workers/R2, or legal/compliance claims.
+
+## 1. Objective and boundaries
+
+Complete the Round 10 operating foundation on top of the existing Globe Play modular monolith, canonical BrightGlobe identity, staff RBAC/access-governance workflow, Staff Review Worker, and existing marketplace Workers.
+
+Round 10 includes:
+1. security threat controls and least-privilege operations;
+2. privileged access, break-glass, and four-eyes governance;
+3. tamper-evident staff audit and sensitive-evidence access history;
+4. support case workflow;
+5. privacy-minimized analytics event definitions, ingestion safety, and operational metrics;
+6. notification reliability and preference enforcement where existing infrastructure supports it;
+7. operational health, alert signals, and incident response;
+8. backup/restore and recovery runbooks.
+
+Do not create a second identity provider, parallel staff principal, duplicate queue/Worker, new database, or independent marketplace backend. Do not modify Payload CMS core, Better Auth core, canonical identity ownership, BG/BD ledgers, or unrelated Globe production services.
+
+## 2. Conservative decisions made under owner authorization
+
+### 2.1 Staff authority
+
+- The canonical BrightGlobe staff principal and existing RBAC/access-governance are the only staff identity and authority source.
+- A Better Auth session proves authentication only; every privileged operation must resolve active staff principal, current capability grant, session freshness, and object-level scope server-side.
+- Staff capabilities are distinct from developer-organization membership and Payload editorial roles.
+- Role assignment, privilege escalation, and access revocation use existing dual-control governance; no direct role mutation endpoint is introduced.
+- Assignment/claim never implies decision authority.
+- Support agents are read-minimum and cannot approve listings, artifacts, releases, change trust state, or inspect restricted security evidence by default.
+- Listing approval, artifact security review, release approval, distribution revocation, support, audit export, and system administration remain distinct capabilities.
+- High-risk actions require action-bound step-up where supported and separate second-person approval where four-eyes applies. One person's MFA does not satisfy dual control.
+- Break-glass is disabled by default unless a pre-existing approved mechanism is available. If implemented, it must have a bounded TTL, mandatory reason and incident reference, restricted capability scope, notification, automatic expiry, and retrospective independent review. No permanent emergency role.
+
+### 2.2 Audit
+
+- Append-only audit events record actor principal, effective capability, action, target type/ID, request/correlation ID, outcome, reason code, timestamp, and a minimal before/after digest where needed.
+- Never log access tokens, credentials, full private evidence, identity documents, raw APK contents, or unrestricted personal data.
+- Audit reads and exports are themselves audited.
+- Audit integrity must be verifiable (stable canonical serialization plus hash chaining or an equivalent repository-approved tamper-evident mechanism); do not claim WORM immutability unless storage enforces it.
+- Application-level append-only behavior is not a substitute for privileged database/storage controls. Database grants and triggers must deny ordinary UPDATE/DELETE where supported.
+
+### 2.3 Support cases
+
+- Support cases use a dedicated typed domain model or extend an existing canonical case model; do not create a competing moderation case system.
+- Minimum fields: case ID, requester reference, tenant/app reference where relevant, category, priority, status, created/updated timestamps, assigned team/agent, SLA due time, version, and privacy classification.
+- Messages/notes are separated into requester-visible replies and staff-only notes. Attachments are private, bounded, content-validated, and access logged.
+- Mutations use expected-version checks and idempotency keys. Assignment, status, priority, escalation, and response history are auditable.
+- Support cannot mutate review, artifact, release, publisher verification, or staff authority state. Sensitive account/security changes route to existing authorized workflows.
+- User-facing responses must not disclose internal risk signals or restricted evidence.
+
+### 2.4 Analytics and privacy
+
+- Define versioned, validated events and metric formulas before exposing dashboards.
+- Keep impressions, detail views, clicks, download authorization, download completion, and verified installs distinct.
+- Never infer an install from a click, redirect, download authorization, or download completion.
+- Use transactional outbox for business-critical events and idempotent bounded consumers where the existing Queue topology supports them. Do not add a Queue/Worker solely for analytics without an approved architecture amendment.
+- Event ingestion validates schema version, event name, payload size, timestamp bounds, tenant/app ownership, and event ID; deduplicate by stable event ID.
+- Collect no precise location, raw IP in analytics, persistent device fingerprint, or unnecessary user attributes. Security telemetry may retain limited IP/network indicators only under a separately documented short retention and access policy.
+- Apply coarse geography, minimum cohort thresholds, tenant isolation, retention/deletion policy, bot filtering, and export permission checks.
+- Dashboards must label estimated, observed, and verified metrics accurately. Unknown external store installs remain unknown.
+
+### 2.5 Notifications
+
+- Reuse existing notification delivery infrastructure and transactional outbox patterns.
+- Enforce user channel/frequency preferences for non-essential messages. Mandatory security/account notices are clearly classified and cannot be silently downgraded.
+- Use idempotent delivery keys, bounded retries, dead-letter visibility, delivery state, and safe template rendering.
+- Never place secrets, private moderation evidence, or sensitive security findings in email/push payloads.
+
+### 2.6 Incidents and recovery
+
+- Severity levels have explicit impact criteria, accountable incident commander, escalation contacts, containment steps, evidence preservation, communication approval, recovery verification, and post-incident review.
+- Minimum playbooks: malicious artifact/publication, signer change, compromised publisher/staff account, unauthorized privileged action, private evidence exposure, data/privacy incident, abusive review/report campaign, distribution outage, provider outage/cost runaway, and erroneous takedown/restoration.
+- Backup/restore documentation must identify data ownership, backup cadence/retention as configured, RPO/RTO targets as proposed targets (not guarantees), restore order, integrity checks, and a Staging-only rehearsal.
+- No backup, retention, alerting, or restore capability may be claimed as operational until configuration and a successful drill are evidenced.
+
+## 3. Security invariants
+
+1. Deny by default; server-side authorization on every request and object.
+2. Tenant isolation is checked in the database transaction for every tenant-scoped read/write.
+3. Staff actions are capability-specific and conflict-of-interest checked.
+4. No self-review, no reviewer self-approval, and no scanner authority to approve.
+5. Expected-state/version checks prevent stale or replayed workflow transitions.
+6. Idempotency is mandatory for externally retried mutations and event consumption.
+7. Rate limits and abuse controls are layered; CAPTCHA/Turnstile never replaces authorization.
+8. Restricted evidence is never returned by generic list/detail APIs.
+9. Private/authenticated/support/analytics data is never placed in shared public cache.
+10. Secrets and sensitive payloads are excluded from logs and error responses.
+11. Security controls fail closed when identity, permission, audit, or required evidence dependencies are unavailable.
+12. No billable external service is enabled by default.
+
+## 4. Data and API design constraints
+
+- First inspect and reuse existing schema, audit event, case, notification, outbox, Queue, staff API and Worker modules.
+- Prefer additive, backwards-compatible schema changes with explicit ownership, FK integrity, tenant scoping, indexes for queue/SLA access, and least-privilege DB grants.
+- Do not add tables when an existing model can satisfy the use case without mixing incompatible lifecycle or privacy boundaries.
+- Every API has an explicit actor/capability matrix, request/response schema, error envelope, rate limit, idempotency behavior, audit policy, and cache policy.
+- OpenAPI and route-policy manifests are updated in the same change for every changed/new route.
+- New user-facing strings use the existing localization mechanism; do not hardcode UI copy.
+- Public SEO routes and public projections are out of scope unless explicitly required; private staff/support/analytics endpoints are always no-store/noindex.
+
+## 5. Implementation sequence within Round 10
+
+Deliver one coherent, reviewable round rather than artificial micro-PRs:
+1. inventory existing modules and map each requirement to reuse/extend/defer;
+2. resolve the minimum role/capability and support-case contract details in this document;
+3. implement missing audit, privileged access, support workflow and event safety on existing runtimes;
+4. add operational health signals, incident/recovery runbooks, and notification reliability where supported;
+5. add unit, PostgreSQL integration, API contract, authorization-negative, idempotency, privacy, retention and Worker dry-run tests;
+6. update traceability register, route policy, implementation plan and operator documentation;
+7. open one Round 10 PR, wait for all required checks, remediate failures, then merge only when required checks are green and repository policy permits.
+
+Mature-code-first requirement: search for and evaluate maintained, license-compatible GitHub implementations before adding new libraries or bespoke subsystems. Reuse only components whose maintenance, security posture, license, runtime compatibility, data handling, and integration cost are evidenced. Do not import an entire admin/helpdesk/analytics platform when the existing modular monolith can implement the bounded workflow safely.
+
+## 6. Explicit non-goals and approval boundaries
+
+- No Production Worker/DNS/R2/Neon mutation or deployment.
+- No shared Neon migration application. SQL migrations remain draft until a separately approved Staging rehearsal and migration authorization.
+- No vendor contract, paid API, new paid Cloudflare feature, external analytics processor, or new third-party notification provider without separate review.
+- No activation of OPSWAT, VirusTotal, Ostorlab, or another scanner; preserve Round 9 disabled defaults and zero cost ceilings.
+- No verified-install claims without trusted proof.
+- No arbitrary support access to user accounts or private artifacts.
+- No automated irreversible enforcement or account termination without explicit policy and appeal controls.
+- No claim of compliance certification, WORM storage, guaranteed RPO/RTO, or legal approval without evidence.
+
+## 7. Round 10 definition of done
+
+Round 10 is complete only when:
+- [ ] capability matrix and four-eyes rules are enforced server-side and negative-tested;
+- [ ] privileged actions and sensitive evidence access have tamper-evident, access-controlled audit trails;
+- [ ] support cases have complete lifecycle, assignment, SLA, private notes/replies, and permission boundaries;
+- [ ] analytics events are versioned, validated, deduplicated, privacy-minimized, bot-filtered, and tenant-isolated;
+- [ ] observed downloads and verified installs are not conflated;
+- [ ] notifications honor preferences and have idempotent retry/failure visibility;
+- [ ] security/operations health signals and incident playbooks are present;
+- [ ] backup/restore process is documented and Staging rehearsal evidence exists, or the unverified portions are explicitly BLOCKED;
+- [ ] route/API/OpenAPI/traceability docs and tests match implementation;
+- [ ] required CI, migration validation on ephemeral PostgreSQL, Worker dry-runs and relevant E2E/authorization tests pass;
+- [ ] all unresolved items have OPEN/IN_PROGRESS/BLOCKED status, owner and next action.
+
+Passing a documentation-only change does not satisfy Round 10. Production deployment and shared Neon migration remain separately gated.

@@ -24,3 +24,16 @@ Never use this folder as a migration target in a deployment workflow.
 ## Review enforcement and publisher response draft (0040)
 
 `0040_globe_play_review_enforcement_and_publisher_responses.sql` depends on the review moderation data candidate `0039_globe_play_review_moderation_data.sql`. It adds only the two-person published-review enforcement request model and the one-response-per-review publisher response/revision model. The backend CI applies both drafts to disposable PostgreSQL, then runs the 0040 catalog and behavior assertions. These remain unpromoted drafts; no shared database is modified.
+
+
+## APK scan orchestration drafts (0041–0045)
+
+These drafts add the scan-run record, durable per-provider job state, append-only provider evidence, integer-micro-unit cost accounting, and the least-privilege grants used by the existing `globe-play-private` Worker scheduled dispatcher. They follow the existing sequence after 0040; do not reuse earlier migration numbers.
+
+- `0041_marketplace_artifact_scan_runs.sql` reconciles the Drizzle scan-run declaration and permits an explicit pending state until provider polling completes.
+- `0042_marketplace_artifact_scan_provider_jobs.sql` persists provider job IDs, idempotency keys, bounded retry state and polling schedule.
+- `0043_marketplace_artifact_scan_provider_evidence.sql` stores hashed normalized evidence; the scanner role receives no UPDATE or DELETE grant on this table.
+- `0044_marketplace_artifact_scan_cost_accounting.sql` stores estimates and actual provider charges as integer micro-units.
+- `0045_marketplace_apk_scanner_worker_grants.sql` grants only the read/lease/job/evidence operations needed by the scanner role. An operator must separately create the `brightglobe_play_scanner` LOGIN role and provision its credential; role creation is intentionally not automated.
+
+All five files remain draft-only. The Worker scheduler is disabled unless an isolated scanner database URL, vendor key, commercial-use approval, private-processing approval, file-size limit, per-scan cost estimate and cost ceiling are explicitly configured. APKs above the bounded Worker-memory limit are held for manual review; no VPS or additional Worker is introduced. CI uses sanitized fixtures and never submits a real APK or calls a billable vendor.

@@ -356,6 +356,13 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
     assert.equal(hiddenRatingAggregate?.ratingCount, 0);
     assert.equal(hiddenRatingAggregate?.ratingSum, 0);
     await assert.rejects(
+      () => submitMarketplaceReview(db, {
+        appId: app.id, canonicalUserId: moderationAuthorId, rating: 5,
+        body: "A hidden review cannot be bypassed with a replacement.", now: new Date(now.getTime() + 4500)
+      }),
+      (error: unknown) => error instanceof MarketplaceReviewError && error.code === "INVALID_STATE"
+    );
+    await assert.rejects(
       () => withdrawMarketplaceReview(db, {
         reviewId: moderationReview.reviewId, canonicalUserId: moderationAuthorId,
         now: new Date(now.getTime() + 4500)

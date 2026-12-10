@@ -467,6 +467,10 @@ export const appArtifactScanProviderJobs = marketplace.table("app_artifact_scan_
   status: varchar("status", { length: 24 }).notNull().default("queued"),
   verdict: varchar("verdict", { length: 16 }).notNull().default("pending"),
   attemptCount: integer("attempt_count").notNull().default(0),
+  estimatedCostMicrounits: bigint("estimated_cost_microunits", { mode: "number" }),
+  actualCostMicrounits: bigint("actual_cost_microunits", { mode: "number" }),
+  costCurrency: varchar("cost_currency", { length: 3 }).notNull().default("USD"),
+  costRecordedAt: timestamp("cost_recorded_at", { withTimezone: true }),
   nextPollAt: timestamp("next_poll_at", { withTimezone: true }),
   submittedAt: timestamp("submitted_at", { withTimezone: true }),
   completedAt: timestamp("completed_at", { withTimezone: true }),
@@ -480,7 +484,8 @@ export const appArtifactScanProviderJobs = marketplace.table("app_artifact_scan_
   index("app_artifact_scan_provider_jobs_poll_idx").on(t.status, t.nextPollAt),
   check("app_artifact_scan_provider_jobs_status_check", sql.raw("status IN ('queued','submitting','pending','completed','manual_review','failed','expired')")),
   check("app_artifact_scan_provider_jobs_verdict_check", sql.raw("verdict IN ('pending','clean','malicious','suspicious','unsupported','error')")),
-  check("app_artifact_scan_provider_jobs_attempts_check", sql.raw("attempt_count BETWEEN 0 AND 12"))
+  check("app_artifact_scan_provider_jobs_attempts_check", sql.raw("attempt_count BETWEEN 0 AND 12")),
+  check("app_artifact_scan_provider_jobs_cost_check", sql.raw("(estimated_cost_microunits IS NULL OR estimated_cost_microunits >= 0) AND (actual_cost_microunits IS NULL OR actual_cost_microunits >= 0)"))
 ]);
 
 export const appArtifactScanProviderEvidence = marketplace.table("app_artifact_scan_provider_evidence", {

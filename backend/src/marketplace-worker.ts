@@ -49,6 +49,7 @@ interface MarketplacePrivateBindings extends WorkerBindings {
   OPSWAT_PRIVATE_PROCESSING_APPROVED?: string;
   OPSWAT_MAX_FILE_BYTES?: string;
   OPSWAT_ESTIMATED_COST_MICRO_USD?: string;
+  APK_SCAN_COST_CEILING_MICRO_USD?: string;
 }
 
 function readPrivateConfiguration(bindings: MarketplacePrivateBindings) {
@@ -89,9 +90,10 @@ const worker = {
     if (!enabled || !databaseUrl || !apiKey || !bucket || !bucketName || !commercialUseApproved || !privateProcessingApproved) return;
     const maxFileBytes = Number(bindings.OPSWAT_MAX_FILE_BYTES ?? "0");
     const estimatedCostMicrounits = bindings.OPSWAT_ESTIMATED_COST_MICRO_USD === undefined ? undefined : Number(bindings.OPSWAT_ESTIMATED_COST_MICRO_USD);
+    const costCeilingMicrounits = bindings.APK_SCAN_COST_CEILING_MICRO_USD === undefined ? undefined : Number(bindings.APK_SCAN_COST_CEILING_MICRO_USD);
     const { db, pool } = createDatabase(databaseUrl);
     try {
-      await dispatchQuarantinedApkEvents({ database: db, quarantine: bucket, bucketName, opswatApiKey: apiKey, commercialUseApproved, privateProcessingApproved, maxFileBytes, ...(estimatedCostMicrounits !== undefined ? { estimatedCostMicrounits } : {}) });
+      await dispatchQuarantinedApkEvents({ database: db, quarantine: bucket, bucketName, opswatApiKey: apiKey, commercialUseApproved, privateProcessingApproved, maxFileBytes, ...(estimatedCostMicrounits !== undefined ? { estimatedCostMicrounits } : {}), ...(costCeilingMicrounits !== undefined ? { costCeilingMicrounits } : {}) });
     } catch (error) {
       console.error("[globe-play-private] APK scan dispatch failed", { errorType: error instanceof Error ? error.name : "unknown" });
     } finally {

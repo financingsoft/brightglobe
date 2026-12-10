@@ -129,7 +129,7 @@ test("OPSWAT adapter requires commercial/private approval and normalizes async r
     apiKey: "test-key", maxFileBytes: 1024, commercialUseApproved: true, privateProcessingApproved: true,
     fetcher: async (input, init) => {
       calls.push({ url: String(input), init });
-      if (String(input).endsWith("/apikey/")) return Response.json({ enforce_private_scan: true, paid_user: 1, max_upload_file_size: 1 });
+      if (String(input).endsWith("/apikey/")) return Response.json({ enforce_private_scan: true, paid_user: 1, expiration_date: "2099-01-01T00:00:00.000Z", max_upload_file_size: 1 });
       if (String(input).endsWith("/apikey/limits/status")) return Response.json({ prevention_api: 10, reputation_api: 10, throttling_limit: 10 });
       if (String(input).endsWith("/file")) return Response.json({ data_id: "data-12345678" });
       if (String(input).includes("/apk-manifest")) return Response.json({ package: "com.example.app", versionName: "1.2.3", versionCode: 12, application: { debuggable: false, usesSdk: { minSdkVersion: 23, targetSdkVersion: 35 }, usesPermissions: ["android.permission.CAMERA"] } });

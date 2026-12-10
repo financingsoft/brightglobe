@@ -238,7 +238,16 @@ The following are explicit blockers, not developer defaults:
 | Privacy + Legal | Retention, deletion/export, legal hold and jurisdiction-specific handling |
 | Platform/Operations | Projection relay deployment, cache purge credentials, retry/DLQ alerting and Staging acceptance |
 
-Until these decisions are approved, the already merged user submission/edit/vote endpoints may remain as implemented, but no staff review decision endpoint, publisher response endpoint, comment system, rating-policy change or new schema migration is authorized.
+### Round 8 Product decision amendment — 2026-12-10
+
+The Product decisions delegated by the user for Round 8 are recorded as follows:
+- V1 review states, one active review per canonical user/app, immutable revisions, 30-day appeal window, one appeal per decision, and 30-day replacement cooldown after a rejected first submission or author withdrawal are approved.
+- Publisher responses are V1, one per published review, editable by active `owner`, `admin`, and `release_manager` members only; `analyst` and `support_readonly` are denied. Every edit is immutable and moderated; a rejected edit preserves the prior approved public response. Translation and user reporting of publisher responses are deferred.
+- The approved moderation reason taxonomy and public rating eligibility rule are recorded in the Round 8 decision contract; only non-affiliated published reviews contribute to the aggregate.
+- Arbitrary public comments and threaded discussion remain deferred from V1.
+
+These Product decisions authorize implementation and automated testing of the corresponding private APIs, moderation paths and public projection. They do not approve actual staff grant provisioning, draft migration application, projection relay/cache purge activation, Staging acceptance, Production deployment, legal retention schedules or launch. Security, Privacy/Legal and Platform/Operations gates remain independent.
+
 
 ## 13. Exit criteria
 

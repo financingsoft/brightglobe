@@ -162,16 +162,16 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     if (status && !["open", "in_progress", "waiting_requester", "waiting_internal", "escalated", "resolved", "closed"].includes(status)) {
       return privateJson({ error: { code: "INVALID_STATUS", message: "The support case status is invalid." } }, 400);
     }
-    const data = await listStaffSupportCases(options.db, { limit, status: status as never });
+    const permissions = context.get("staffAuth").permissions;\n    const data = await listStaffSupportCases(options.db, { limit, status: status as never, canReadRestricted: permissions.has("globe.play.evidence.read") });
     return privateJson({ data });
   });
 
   supportRoutes.get("/support-cases/:caseId", createRequireStaffPermission(options.db, options.auth, "globe.play.support.read"), async (context) => {
     try {
-      const data = await getStaffSupportCase(options.db, context.req.param("caseId"));
+      const data = await getStaffSupportCase(options.db, context.req.param("caseId"), context.get("staffAuth").permissions.has("globe.play.evidence.read"));
       return privateJson({ data });
     } catch (error) {
-      if (error instanceof SupportCaseServiceError) return privateJson({ error: { code: error.code, message: error.message } }, error.code === "NOT_FOUND" ? 404 : 400);
+      if (error instanceof SupportCaseServiceError) return privateJson({ error: { code: error.code, message: error.message } }, error.code === "NOT_FOUND" ? 404 : error.code === "FORBIDDEN" ? 403 : 400);
       throw error;
     }
   });

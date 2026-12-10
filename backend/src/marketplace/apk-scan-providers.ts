@@ -296,11 +296,16 @@ export interface ScanCoverageEvaluation {
 export function evaluateScanCoverage(
   policy: ScanPolicy,
   evidence: readonly NormalizedScanEvidence[],
-  expectedSha256?: string
+  expectedSha256?: string,
+  trustedProviderCapabilities: readonly Pick<ProviderCapabilities, "id" | "capabilities">[] = []
 ): ScanCoverageEvaluation {
   const malwareProviders = new Set<string>();
   const satisfiedCapabilities = new Set<ScanCapability>();
   const seen = new Map<string, string>();
+  const capabilityMap = new Map(trustedProviderCapabilities.map((provider) => [provider.id, provider.capabilities]));
+  const unauthorizedCapability = evidence.some((item) =>
+    !capabilityMap.get(item.provider)?.includes(item.capability)
+  );
   const malformed = evidence.some((item) =>
     !item.provider || !item.providerJobId || !/^[a-f0-9]{64}$/.test(item.fileSha256 ?? "") ||
     (expectedSha256 !== undefined && item.fileSha256 !== expectedSha256) ||
@@ -320,7 +325,8 @@ export function evaluateScanCoverage(
     const correctClass = item.capability === "multi_engine_malware"
       ? item.coverageClass === "multi_engine_malware"
       : item.coverageClass === "contextual_analysis";
-    if (!correctClass || item.verdict === "pending" || item.verdict === "error" ||
+    const providerAllowsCapability = capabilityMap.get(item.provider)?.includes(item.capability) === true;
+    if (!providerAllowsCapability || !correctClass || item.verdict === "pending" || item.verdict === "error" ||
         item.verdict === "unsupported" || item.verdict === "suspicious") continue;
     if (item.capability === "multi_engine_malware" && item.verdict === "clean") {
       malwareProviders.add(item.provider);
@@ -335,8 +341,9 @@ export function evaluateScanCoverage(
   for (const capability of policy.requiredCapabilities) {
     if (capability !== "multi_engine_malware" && !satisfiedCapabilities.has(capability)) missing.push(capability);
   }
-  if (malformed || evidence.some((item) => item.verdict === "pending" || item.verdict === "error" || item.verdict === "unsupported" || item.verdict === "suspicious")) {
-    return { verdict: "manual_review", successfulProviders: malwareProviders.size, reason: malformed ? "evidence_hash_or_completion_invalid" : "incomplete_or_conflicting_evidence", missingCapabilities: missing };
+  if (unauthorizedCapability || malformed || evidence.some((item) => item.verdict === "pending" || item.verdict === "error" || item.verdict === "unsupported" || item.verdict === "suspicious")) {
+    const reason = unauthorizedCapability ? "provider_capability_not_authorized" : malformed ? "evidence_hash_or_completion_invalid" : "incomplete_or_conflicting_evidence";
+    return { verdict: "manual_review", successfulProviders: malwareProviders.size, reason, missingCapabilities: missing };
   }
   if (missing.length > 0) {
     return { verdict: "manual_review", successfulProviders: malwareProviders.size, reason: missing.includes("multi_engine_malware") ? "insufficient_independent_coverage" : "required_capability_missing", missingCapabilities: missing };

@@ -305,10 +305,10 @@ export function createDeveloperAppRoutes(dependencies: DeveloperAppRouteDependen
 
   if (dependencies.publisherResponses) {
     const responsePath = "/developers/:developerId/apps/:appId/reviews/:reviewId/response";
-    const responseParams = (context: Context) => ({
-      developerId: context.req.param("developerId"),
-      appId: context.req.param("appId"),
-      reviewId: context.req.param("reviewId")
+    const responseParams = (context: Context): { developerId: string; appId: string; reviewId: string } => ({
+      developerId: context.req.param("developerId") ?? "",
+      appId: context.req.param("appId") ?? "",
+      reviewId: context.req.param("reviewId") ?? ""
     });
     const validResponseParams = (params: ReturnType<typeof responseParams>) =>
       [params.developerId, params.appId, params.reviewId].every((value) => uuid.safeParse(value).success);

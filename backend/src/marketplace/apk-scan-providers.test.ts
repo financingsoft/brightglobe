@@ -178,11 +178,11 @@ test("OPSWAT adapter requires commercial/private approval and normalizes async r
     apiKey: "test-key", maxFileBytes: 1024, commercialUseApproved: true, privateProcessingApproved: true,
     fetcher: async () => Response.json({ data_id: "data-87654321", process_info: { progress_percentage: 100 }, scan_results: {
       scan_all_result_i: 0, total_detected_avs: 1, total_avs: 12
-    } })
+    }, file_info: { sha256: "a".repeat(64) } })
   });
   assert.equal((await inconsistent.getStatus("data-87654321")).verdict, "suspicious");
   const incomplete = createOpswatMetaDefenderAdapter({ apiKey: "test-key", maxFileBytes: 1024, commercialUseApproved: true, privateProcessingApproved: true, fetcher: async () => Response.json({ process_info: { progress_percentage: 100 }, scan_results: { scan_all_result_i: 0 } }) });
-  assert.equal((await incomplete.getStatus("data-11111111")).verdict, "suspicious");
+  await assert.rejects(incomplete.getStatus("data-11111111"), /omitted a valid file SHA-256/);
   assert.equal(createOpswatMetaDefenderAdapter({
     apiKey: "test-key", maxFileBytes: 1024, commercialUseApproved: true, privateProcessingApproved: false
   }).capabilities.enabled, false);

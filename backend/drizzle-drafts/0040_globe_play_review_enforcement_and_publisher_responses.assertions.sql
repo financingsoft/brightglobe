@@ -39,6 +39,7 @@ BEGIN
     RAISE EXCEPTION 'Developer Worker must not mutate user review rows while authoring publisher responses';
   END IF;
   IF NOT has_table_privilege('brightglobe_play_staff_review_app','marketplace.publisher_responses','SELECT')
+     OR NOT has_column_privilege('brightglobe_play_staff_review_app','marketplace.reviews','updated_at','UPDATE')
      OR NOT has_column_privilege('brightglobe_play_staff_review_app','marketplace.publisher_responses','published_revision_id','UPDATE')
      OR NOT has_column_privilege('brightglobe_play_staff_review_app','marketplace.publisher_response_revisions','moderation_status','UPDATE') THEN
     RAISE EXCEPTION 'Staff Worker publisher response moderation grants are incomplete';

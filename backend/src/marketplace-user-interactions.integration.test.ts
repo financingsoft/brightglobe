@@ -6,7 +6,7 @@ import { asc, eq } from "drizzle-orm";
 import type { Database } from "./db/client.js";
 import { schema } from "./db/schema.js";
 import {
-  appBookmarks, appListingRevisions, apps, appRatingAggregates, domainOutbox, developerFollows, developers, marketplaceSchema, moderationCases,
+  appBookmarks, appListingRevisions, apps, appRatingAggregates, auditEvents, domainOutbox, developerFollows, developers, marketplaceSchema, moderationCases,
   reviewModerationAssignments, reviewRevisions, reviewVotes, reviews
 } from "./db/marketplace-schema.js";
 import { createUuidV7 } from "./identity/ids.js";
@@ -240,6 +240,12 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
     assert.equal(closedModerationCase?.status, "closed");
     assert.equal(closedModerationCase?.resolutionCode, "author_withdrawn");
     assert.ok(closedModerationCase?.resolvedAt);
+    const withdrawalAudit = await db.select().from(auditEvents)
+      .where(eq(auditEvents.targetId, claimRaceReview.reviewId));
+    assert.equal(withdrawalAudit.length, 1);
+    assert.equal(withdrawalAudit[0]?.actorCanonicalUserId, claimRaceAuthorId);
+    assert.equal(withdrawalAudit[0]?.action, "marketplace.review.withdrawn");
+    assert.equal(withdrawalAudit[0]?.reasonCode, "author_withdrawn");
     assert.equal((await db.select().from(domainOutbox).where(eq(domainOutbox.aggregateId, claimRaceReview.reviewId))).length, 0);
 
     const moderationReview = await submitMarketplaceReview(db, {

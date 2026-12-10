@@ -28,7 +28,7 @@ export interface NormalizedScanEvidence {
 
 export interface ScanProvider {
   readonly capabilities: ProviderCapabilities;
-  submit(input: { bytes: ReadableStream<Uint8Array> | ArrayBuffer; fileName: string; sha256: string }): Promise<{ jobId: string }>;
+  submit(input: { bytes: ArrayBuffer | Blob; fileName: string; sha256: string }): Promise<{ jobId: string }>;
   getStatus(jobId: string): Promise<NormalizedScanEvidence>;
 }
 
@@ -128,10 +128,16 @@ export function createOpswatMetaDefenderAdapter(input: {
     capabilities,
     async submit(file) {
       const form = new FormData();
-      const blob = file.bytes instanceof ArrayBuffer
-        ? new Blob([file.bytes], { type: "application/vnd.android.package-archive" })
-        : await new Response(file.bytes).blob();
-      if (blob.size <= 0 || blob.size > input.maxFileBytes) throw new Error("APK exceeds the configured OPSWAT file-size limit.");
+      // Cloudflare Worker FormData requires a Blob. Never consume an R2 stream
+      // into memory here: callers must supply a bounded Blob/ArrayBuffer only.
+      // Larger objects remain quarantined until streaming upload or vendor-side
+      // private fetch is qualified against documented provider capabilities.
+      const blob = file.bytes instanceof Blob
+        ? file.bytes
+        : new Blob([file.bytes], { type: "application/vnd.android.package-archive" });
+      if (blob.size <= 0 || blob.size > input.maxFileBytes || blob.size > 32 * 1024 * 1024) {
+        throw new Error("APK exceeds the configured Worker-safe OPSWAT upload limit.");
+      }
       form.set("file", blob, file.fileName);
       const response = await fetcher(`${baseUrl}/file`, {
         method: "POST", headers, body: form, redirect: "error"

@@ -144,6 +144,14 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
       title: "Updated", body: "An updated first-hand experience report.", now: new Date(now.getTime() + 1000)
     });
     assert.equal(edited.status, "pending");
+    await assert.rejects(
+      () => editMarketplaceReview(db, {
+        reviewId: submitted.reviewId, canonicalUserId: ownerId, rating: 2,
+        title: "Overlapping edit", body: "This second edit must not replace the pending revision.",
+        now: new Date(now.getTime() + 1500)
+      }),
+      (error: unknown) => error instanceof MarketplaceReviewError && error.code === "INVALID_STATE"
+    );
     const [afterEdit] = await db.select().from(reviews).where(eq(reviews.id, submitted.reviewId)).limit(1);
     assert.equal(afterEdit?.status, "published");
     assert.equal(afterEdit?.publishedRevisionId, submitted.revisionId);

@@ -226,7 +226,7 @@ export async function decideReviewEnforcement(db:Database,input:{requestId:strin
       const revisionId=review.publishedRevisionId;
       if(revisionId)await tx.insert(reviewModerationEvents).values({id:createUuidV7(now.getTime()),reviewId:review.id,revisionId,actorStaffPrincipalId:input.staffPrincipalId,eventType:request.actionType==="hide"?"hidden":request.actionType==="remove"?"removed":"restored",reasonCode:request.reasonCode,note:request.note,evidence:{requestId:request.id,requestedByStaffPrincipalId:request.requestedByStaffPrincipalId},idempotencyKey:key,createdAt:now});
     }
-    await tx.insert(staffAuditEvents).values({id:createUuidV7(now.getTime()+1),actorStaffId:input.staffPrincipalId,subjectStaffId:request.requestedByStaffPrincipalId,action:decisionAction,reason:note.slice(0,1000),metadata:{...decisionMetadata,reviewId:review.id,action:request.actionType},createdAt:now});
+    await tx.insert(staffAuditEvents).values({id:createUuidV7(now.getTime()+1),actorStaffId:input.staffPrincipalId,subjectStaffId:request.requestedByStaffPrincipalId,action:decisionAction,reason:note.slice(0,1000),metadata:decisionMetadata,createdAt:now});
     return {requestId:request.id,status:input.decision,replayed:false};
   });
 }
@@ -248,7 +248,7 @@ export async function decidePublisherResponse(db:Database,input:{responseId:stri
     if(!revision||revision.moderationStatus!=="pending")throw new ReviewEnforcementError("INVALID_STATE","The response revision is no longer pending.");
     await tx.update(publisherResponseRevisions).set({moderationStatus:input.decision,reviewedByStaffPrincipalId:input.staffPrincipalId,decisionCode:reasonCode,reviewedAt:now}).where(eq(publisherResponseRevisions.id,revision.id));
     await tx.update(publisherResponses).set({status:input.decision==="approved"?"published":(response.publishedRevisionId?"published":"rejected"),publishedRevisionId:input.decision==="approved"?revision.id:response.publishedRevisionId,pendingRevisionId:null,updatedAt:now}).where(eq(publisherResponses.id,response.id));
-    await tx.insert(staffAuditEvents).values({id:createUuidV7(now.getTime()),actorStaffId:input.staffPrincipalId,subjectStaffId:null,action:responseAction,reason:note.slice(0,1000),metadata:{...responseMetadata,reviewId:response.reviewId,revisionId:revision.id},createdAt:now});
+    await tx.insert(staffAuditEvents).values({id:createUuidV7(now.getTime()),actorStaffId:input.staffPrincipalId,subjectStaffId:null,action:responseAction,reason:note.slice(0,1000),metadata:responseMetadata,createdAt:now});
     return {responseId:response.id,revisionId:revision.id,status:input.decision,replayed:false};
   });
 }

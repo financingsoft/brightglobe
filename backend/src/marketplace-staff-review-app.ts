@@ -1020,6 +1020,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
       const data = await approveMarketplaceRelease(options.db, {
         artifactId: context.req.param("artifactId"),
         staffPrincipalId: context.get("staffAuth").staffPrincipalId,
+        approvedBucketName: options.artifactApprovedBucketName,
         trackType: body.trackType as "internal" | "beta" | "production",
         publicAccess: body.publicAccess as boolean | undefined,
         note: body.note,

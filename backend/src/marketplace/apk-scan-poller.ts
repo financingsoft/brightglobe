@@ -100,6 +100,22 @@ export async function pollPendingOpswatJobs(input: {
           if (exhausted) await tx.update(appArtifactScanRuns).set({
             verdict: "error", completedAt: now, scanDurationMs: Math.max(0, now.getTime() - job.startedAt.getTime())
           }).where(eq(appArtifactScanRuns.id, job.runId));
+          if (exhausted && job.sizeBytes !== null && job.sizeBytes > 0 && job.detectedMime === "application/vnd.android.package-archive") {
+            const [created] = await tx.insert(appArtifacts).values({
+              id: createUuidV7(now.getTime() + attemptCount + 10), appVersionId: job.appVersionId,
+              artifactFormat: "apk", storageObjectVersionId: job.quarantineStorageObjectVersionId,
+              sha256: job.sha256, sizeBytes: job.sizeBytes, detectedMime: job.detectedMime,
+              packageIdentifier: job.expectedPackageIdentifier, signerFingerprint: null,
+              provenance: { scanRunId: job.runId, providerJobId: job.id, provider: "opswat-metadefender", findings: ["provider_poll_limit_exceeded"], signerFingerprintVerified: false },
+              scanStatus: "error", approvalStatus: "pending", createdAt: now
+            }).onConflictDoNothing({ target: appArtifacts.storageObjectVersionId }).returning({ id: appArtifacts.id });
+            const [artifact] = created ? [created] : await tx.select({ id: appArtifacts.id }).from(appArtifacts)
+              .where(eq(appArtifacts.storageObjectVersionId, job.quarantineStorageObjectVersionId)).limit(1);
+            if (artifact) await tx.insert(appArtifactSecurityReviews).values({
+              id: createUuidV7(now.getTime() + attemptCount + 11), artifactId: artifact.id,
+              status: "pending", createdAt: now, updatedAt: now
+            }).onConflictDoNothing({ target: appArtifactSecurityReviews.artifactId });
+          }
         } else {
           const manual = normalizedResult.verdict === "suspicious" || normalizedResult.verdict === "unsupported" || normalizedResult.verdict === "error";
           await tx.update(appArtifactScanProviderJobs).set({

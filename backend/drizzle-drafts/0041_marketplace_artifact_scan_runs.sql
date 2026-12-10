@@ -33,7 +33,7 @@ CREATE TABLE marketplace.app_artifact_scan_runs (
   CONSTRAINT app_artifact_scan_runs_sha_check
     CHECK (length(sha256) = 64 AND sha256 !~ '[^a-f0-9]'),
   CONSTRAINT app_artifact_scan_runs_verdict_check
-    CHECK (verdict IN ('pending','clean','suspicious','malicious','error')),
+    CHECK (verdict IN ('pending','clean','suspicious','malicious','error','informational')),
   CONSTRAINT app_artifact_scan_runs_duration_check CHECK (scan_duration_ms >= 0),
   CONSTRAINT app_artifact_scan_runs_etag_check
     CHECK (length(btrim(object_etag)) BETWEEN 1 AND 255),

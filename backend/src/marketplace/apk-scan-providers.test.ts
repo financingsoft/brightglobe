@@ -39,7 +39,7 @@ test("VirusTotal Private adapter is contextual only and never counts as antiviru
   const result = await adapter.getStatus(submitted.jobId);
   assert.equal(result.verdict, "informational");
   assert.equal(result.coverageClass, "contextual_analysis");
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 4);
   assert.equal(evaluateScanCoverage(SCAN_POLICIES.standard, [result]).verdict, "manual_review");
 });
 test("Ostorlab adapter creates Android scans and remains contextual-only", async () => {
@@ -130,6 +130,7 @@ test("OPSWAT adapter requires commercial/private approval and normalizes async r
     fetcher: async (input, init) => {
       calls.push({ url: String(input), init });
       if (String(input).endsWith("/apikey/")) return Response.json({ enforce_private_scan: true, max_upload_file_size: 1 });
+      if (String(input).endsWith("/apikey/limits/status")) return Response.json({ prevention_api: 10, throttling_limit: 10 });
       if (String(input).endsWith("/file")) return Response.json({ data_id: "data-12345678" });
       return Response.json({ data_id: "data-12345678", process_info: { progress_percentage: 100 }, scan_results: {
         scan_all_result_i: 0, total_detected_avs: 0, total_avs: 12

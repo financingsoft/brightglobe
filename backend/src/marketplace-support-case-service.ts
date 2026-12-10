@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, ne } from "drizzle-orm";
 import type { Database } from "./db/client.js";
 import { supportCases, supportCaseEvents, supportCaseMessages } from "./db/marketplace-schema.js";
 import { createUuidV7 } from "./identity/ids.js";
@@ -17,17 +17,21 @@ export async function listStaffSupportCases(db: Database, input: {
   status?: SupportCaseStatus;
   limit?: number;
   before?: Date;
+  canReadRestricted?: boolean;
 }) {
   const limit = Math.max(1, Math.min(input.limit ?? 50, 100));
-  const filters = input.status ? [eq(supportCases.status, input.status)] : [];
+  const filters = [
+    ...(input.status ? [eq(supportCases.status, input.status)] : []),
+    ...(!input.canReadRestricted ? [ne(supportCases.privacyClassification, "restricted")] : [])
+  ];
   const rows = await db.select().from(supportCases)
-    .where(filters.length ? and(...filters) : undefined)
+    .where(and(...filters))
     .orderBy(desc(supportCases.createdAt), desc(supportCases.id))
     .limit(limit);
   return rows.filter((row) => !input.before || row.createdAt < input.before);
 }
 
-export async function getStaffSupportCase(db: Database, caseId: string) {
+export async function getStaffSupportCase(db: Database, caseId: string, canReadRestricted = false) {
   const [record] = await db.select().from(supportCases).where(eq(supportCases.id, caseId)).limit(1);
   if (!record) throw new SupportCaseServiceError("NOT_FOUND", "The support case does not exist.");
   const messages = await db.select().from(supportCaseMessages)

@@ -161,7 +161,7 @@ export async function dispatchQuarantinedApkEvents(config: ApkScanDispatchConfig
         quarantineStorageObjectVersionId: record.storageObjectVersionId, objectEtag: record.objectEtag,
         scannerEngine: "opswat-metadefender", scannerVersion: "mdcloud-api-v4",
         signatureDatabaseVersion: "provider-managed", sha256, verdict: "pending",
-        findings: [], scanDurationMs: 0, startedAt: now, completedAt: now, createdAt: now
+        findings: [], scanDurationMs: 0, startedAt: now, completedAt: null, createdAt: now
       }).onConflictDoNothing().returning({ id: appArtifactScanRuns.id });
       const existingRun = run ?? (await tx.select({ id: appArtifactScanRuns.id }).from(appArtifactScanRuns)
         .where(and(eq(appArtifactScanRuns.uploadSessionId, record.sessionId),
@@ -212,7 +212,7 @@ export async function dispatchQuarantinedApkEvents(config: ApkScanDispatchConfig
         const evidence = JSON.stringify({ provider: "opswat-metadefender", jobId: submission.jobId, sha256, submittedAt: now.toISOString() });
         await tx.insert(appArtifactScanProviderEvidence).values({
           id: createUuidV7(now.getTime() + 2), providerJobId: prepared.jobId, evidenceType: "submission",
-          providerApiVersion: "v4", evidenceSha256: await sha256Hex(new TextEncoder().encode(evidence).buffer),
+          providerApiVersion: "v4", evidenceSha256: await sha256Hex(await new Blob([evidence]).arrayBuffer()),
           normalizedEvidence: { jobId: submission.jobId, sha256, submittedAt: now.toISOString() },
           callbackVerified: false, createdAt: now
         }).onConflictDoNothing();

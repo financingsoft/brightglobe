@@ -79,3 +79,11 @@ jobs:
       - name: Build Globe Play private Worker (dry run)
         working-directory: backend
         run: npm run build:marketplace
+
+      - name: Build Globe Play public distribution Worker (dry run)
+        working-directory: backend
+        run: npm run build:marketplace-public
+
+      - name: Build Globe Play staff review Worker (dry run)
+        working-directory: backend
+        run: npm run build:staff-review

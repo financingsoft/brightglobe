@@ -77,6 +77,7 @@ const trustedProviderCapabilities: Array<Pick<ProviderCapabilities, "id" | "capa
   { id: "opswat-metadefender", capabilities: ["multi_engine_malware"] },
   { id: "second-multi-engine", capabilities: ["multi_engine_malware"] },
   { id: "third-multi-engine", capabilities: ["multi_engine_malware"] },
+  { id: "combined-multi-engine", capabilities: ["multi_engine_malware", "private_reputation", "mobile_static_analysis"] },
   { id: "virustotal-private", capabilities: ["private_reputation"] },
   { id: "ostorlab-mobile", capabilities: ["mobile_static_analysis"] }
 ];
@@ -98,6 +99,11 @@ const mobileProvider: ProviderCapabilities = {
   id: "ostorlab-mobile", capabilities: ["mobile_static_analysis"], maxFileBytes: 100_000,
   estimatedCostMicrounits: 200, commercialUseApproved: true, privateProcessingApproved: true, enabled: true
 };
+const combinedProvider: ProviderCapabilities = {
+  id: "combined-multi-engine", capabilities: ["multi_engine_malware", "private_reputation", "mobile_static_analysis"],
+  maxFileBytes: 100_000, estimatedCostMicrounits: 400,
+  commercialUseApproved: true, privateProcessingApproved: true, enabled: true
+};
 
 test("policy selector requires the full malware quorum and all supplementary capabilities", () => {
   const providers = [privateProvider, malware2, malware3, vtProvider, mobileProvider];
@@ -110,6 +116,9 @@ test("policy selector requires the full malware quorum and all supplementary cap
   // Maximum requires 3 malware providers plus VT and Ostorlab, exceeding the
   // initial three-provider cap. It must be explicitly unavailable, not partial.
   assert.deepEqual(selectScanProviders(providers, SCAN_POLICIES.maximum, 100), []);
+  assert.deepEqual(selectScanProviders([privateProvider, malware2, combinedProvider], SCAN_POLICIES.maximum, 100).map((item) => item.id), [
+    "opswat-metadefender", "second-multi-engine", "combined-multi-engine"
+  ]);
   assert.deepEqual(selectScanProviders([privateProvider], SCAN_POLICIES.standard, 100), []);
 });
 
@@ -165,6 +174,12 @@ test("Maximum evaluator requires three independent malware providers plus VT and
   assert.equal(evaluate(SCAN_POLICIES.maximum, [
     ...malware, evidence("virustotal-private", "private_reputation"),
     evidence("ostorlab-mobile", "mobile_static_analysis")
+  ], HASH).verdict, "clean");
+  assert.equal(evaluate(SCAN_POLICIES.maximum, [
+    ...malware.slice(0, 2),
+    evidence("combined-multi-engine", "multi_engine_malware"),
+    evidence("combined-multi-engine", "private_reputation"),
+    evidence("combined-multi-engine", "mobile_static_analysis")
   ], HASH).verdict, "clean");
   assert.equal(evaluate(SCAN_POLICIES.maximum, [
     ...malware.slice(0, 2), evidence("virustotal-private", "private_reputation"),

@@ -1,6 +1,6 @@
 import { and, asc, eq, isNotNull, lte } from "drizzle-orm";
 import type { Database } from "../db/client.js";
-import { appArtifactScanProviderEvidence, appArtifactScanProviderJobs, appArtifactScanRuns } from "../db/marketplace-schema.js";
+import { appArtifactScanProviderEvidence, appArtifactScanProviderHealth, appArtifactScanProviderJobs, appArtifactScanRuns } from "../db/marketplace-schema.js";
 import { createUuidV7 } from "../identity/ids.js";
 import { createOpswatMetaDefenderAdapter } from "./apk-scan-providers.js";
 
@@ -76,6 +76,7 @@ export async function pollPendingOpswatJobs(input: {
           }).where(eq(appArtifactScanRuns.id, job.runId));
         }
       });
+      await input.database.update(appArtifactScanProviderHealth).set({ circuitState: "closed", consecutiveFailures: 0, openedAt: null, openUntil: null, lastSuccessAt: now, lastErrorCode: null, updatedAt: now }).where(eq(appArtifactScanProviderHealth.providerId, "opswat-metadefender"));
       polled += 1;
     } catch {
       const exhausted = attemptCount >= 12;
@@ -88,6 +89,12 @@ export async function pollPendingOpswatJobs(input: {
       if (exhausted) await input.database.update(appArtifactScanRuns).set({
         verdict: "error", completedAt: now, scanDurationMs: Math.max(0, now.getTime() - job.startedAt.getTime())
       }).where(eq(appArtifactScanRuns.id, job.runId));
+      const [health] = await input.database.select().from(appArtifactScanProviderHealth).where(eq(appArtifactScanProviderHealth.providerId, "opswat-metadefender")).limit(1);
+      if (health) {
+        const failures = health.consecutiveFailures + 1;
+        const open = failures >= 3;
+        await input.database.update(appArtifactScanProviderHealth).set({ circuitState: open ? "open" : "closed", consecutiveFailures: failures, openedAt: open ? now : health.openedAt, openUntil: open ? new Date(now.getTime() + 5 * 60_000) : null, lastFailureAt: now, lastErrorCode: "provider_poll_failed", updatedAt: now }).where(eq(appArtifactScanProviderHealth.providerId, "opswat-metadefender"));
+      }
     }
   }
   return polled;

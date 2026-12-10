@@ -40,6 +40,7 @@ export function createVirusTotalPrivateScanningAdapter(input: {
 }): ScanProvider {
   const fetcher = input.fetcher ?? fetch;
   if (!input.apiKey.trim()) throw new Error("VirusTotal Private Scanning API key is required.");
+  validateProviderLimits(input.maxFileBytes, input.estimatedCostMicrounits);
   const capabilities: ProviderCapabilities = {
     id: "virustotal-private", capabilities: ["private_reputation"],
     maxFileBytes: Math.min(input.maxFileBytes, 32 * 1024 * 1024),
@@ -105,6 +106,7 @@ export function createOstorlabMobileScanAdapter(input: {
 }): ScanProvider {
   const fetcher = input.fetcher ?? fetch;
   if (!input.apiKey.trim()) throw new Error("Ostorlab API key is required.");
+  validateProviderLimits(input.maxFileBytes, input.estimatedCostMicrounits);
   const capabilities: ProviderCapabilities = {
     id: "ostorlab-mobile", capabilities: ["mobile_static_analysis"],
     maxFileBytes: Math.min(input.maxFileBytes, 32 * 1024 * 1024),
@@ -161,6 +163,11 @@ export function createOstorlabMobileScanAdapter(input: {
     }
   };
 }
+function validateProviderLimits(maxFileBytes: number, estimatedCostMicrounits?: number): void {
+  if (!Number.isSafeInteger(maxFileBytes) || maxFileBytes < 1) throw new Error("Provider file-size limit must be a positive safe integer.");
+  if (estimatedCostMicrounits !== undefined && (!Number.isSafeInteger(estimatedCostMicrounits) || estimatedCostMicrounits < 0)) throw new Error("Provider scan cost estimate must be a non-negative safe integer.");
+}
+
 export class ScanProviderRegistry {
   private readonly providers = new Map<string, ScanProvider>();
 
@@ -307,10 +314,11 @@ export function createOpswatMetaDefenderAdapter(input: {
   const baseUrl = (input.baseUrl ?? "https://api.metadefender.com/v4").replace(/\/$/, "");
   const fetcher = input.fetcher ?? fetch;
   if (!input.apiKey.trim()) throw new Error("OPSWAT API key is required.");
+  validateProviderLimits(input.maxFileBytes, input.estimatedCostMicrounits);
   const capabilities: ProviderCapabilities = {
     id: "opswat-metadefender",
     capabilities: ["multi_engine_malware"],
-    maxFileBytes: input.maxFileBytes,
+    maxFileBytes: Math.min(input.maxFileBytes, 32 * 1024 * 1024),
     ...(input.estimatedCostMicrounits !== undefined ? { estimatedCostMicrounits: input.estimatedCostMicrounits } : {}),
     commercialUseApproved: input.commercialUseApproved,
     privateProcessingApproved: input.privateProcessingApproved,

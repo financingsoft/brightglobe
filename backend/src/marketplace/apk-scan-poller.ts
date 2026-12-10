@@ -1,6 +1,6 @@
 import { and, asc, eq, isNotNull, lte } from "drizzle-orm";
 import type { Database } from "../db/client.js";
-import { appArtifactScanProviderEvidence, appArtifactScanProviderHealth, appArtifactScanProviderJobs, appArtifactScanRuns, appArtifacts, appVersions, storageObjectVersions } from "../db/marketplace-schema.js";
+import { appArtifactScanProviderEvidence, appArtifactScanProviderHealth, appArtifactScanProviderJobs, appArtifactScanRuns, appArtifacts, appArtifactSecurityReviews, appVersions, storageObjectVersions } from "../db/marketplace-schema.js";
 import { createUuidV7 } from "../identity/ids.js";
 import { createOpswatMetaDefenderAdapter } from "./apk-scan-providers.js";
 
@@ -120,7 +120,7 @@ export async function pollPendingOpswatJobs(input: {
           if (job.sizeBytes === null || job.sizeBytes < 1 || job.detectedMime !== "application/vnd.android.package-archive") {
             throw new Error("Quarantined object metadata is incomplete or has an invalid MIME type.");
           }
-          await tx.insert(appArtifacts).values({
+          const [createdArtifact] = await tx.insert(appArtifacts).values({
             id: createUuidV7(now.getTime() + attemptCount + 10),
             appVersionId: job.appVersionId,
             artifactFormat: "apk",
@@ -142,7 +142,17 @@ export async function pollPendingOpswatJobs(input: {
             scanStatus: artifactScanStatus,
             approvalStatus: "pending",
             createdAt: now
-          }).onConflictDoNothing({ target: appArtifacts.storageObjectVersionId });
+          }).onConflictDoNothing({ target: appArtifacts.storageObjectVersionId }).returning({ id: appArtifacts.id });
+          const [artifact] = createdArtifact
+            ? [createdArtifact]
+            : await tx.select({ id: appArtifacts.id }).from(appArtifacts)
+              .where(eq(appArtifacts.storageObjectVersionId, job.quarantineStorageObjectVersionId)).limit(1);
+          if (artifact) {
+            await tx.insert(appArtifactSecurityReviews).values({
+              id: createUuidV7(now.getTime() + attemptCount + 11),
+              artifactId: artifact.id, status: "pending", createdAt: now, updatedAt: now
+            }).onConflictDoNothing({ target: appArtifactSecurityReviews.artifactId });
+          }
         }
       });
       await input.database.update(appArtifactScanProviderHealth).set({ circuitState: "closed", consecutiveFailures: 0, openedAt: null, openUntil: null, lastSuccessAt: now, lastErrorCode: null, updatedAt: now }).where(eq(appArtifactScanProviderHealth.providerId, "opswat-metadefender"));

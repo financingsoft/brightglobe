@@ -306,7 +306,7 @@ export function StaffConsole() {
         <aside className="sidebar" aria-label="Review queues">
           <div className="sidebar-label">Work queues</div>
           {(["listings", "appeals", "publisher-responses", "reports", "copyright", "takedowns"] as QueueName[]).map((name) => (
-            <button key={name} type="button" className={"nav-button" + (queue === name ? " active" : "")} onClick={() => { setQueue(name); setSelected(null); setDetail(null); setSearchText(""); setStatusFilter("all"); setAssignmentFilter("all"); setNote(""); setTotpCode(""); setClaimReason("Claimed for review from the Staff Review Console."); setError(""); setNotice(""); }}>
+            <button key={name} type="button" className={"nav-button" + (queue === name ? " active" : "")} onClick={() => { setQueue(name); setSelected(null); setDetail(null); setSearchText(""); setStatusFilter("all"); setAssignmentFilter("all"); setNote(""); setTotpCode(""); setClaimReason("Claimed for review from the Staff Review Console."); setReasonCode(name === "publisher-responses" ? "other_policy_violation" : "policy.review"); setError(""); setNotice(""); }}>
               <span>{queueConfig[name].label}</span>
               {queue === name ? <span className="nav-count">{items.length}</span> : null}
             </button>

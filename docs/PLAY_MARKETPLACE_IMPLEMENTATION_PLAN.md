@@ -56,6 +56,7 @@ V1 must deliver a trustworthy, complete marketplace operating loop, not a thin c
 - [ ] Keep Koodous and public/free community tiers excluded from confidential commercial APK processing unless explicit sample-sharing consent and legal approval establish otherwise.
 - [ ] Implement capability-aware provider selection, versioned Standard/Enhanced/Maximum policies, per-provider health/kill switch, cost ceilings, quota/rate limits, idempotent async jobs, normalized evidence and immutable provider provenance.
 - [ ] Use mocked/sanitized provider fixtures for CI; no real APK uploads, live billable scans, vendor purchases or production secrets before separate commercial, security and privacy approval.
+- [ ] Dispatch `artifact.upload.quarantined.v1` from the existing `globe-play-private` Worker using bounded scheduled outbox leasing; do not add a Queue, Durable Object or Worker, and never consume unrelated projection/listing/media events.
 - [ ] Integrate asynchronous malware scanning through provider adapters in the existing Globe Play Worker; use private R2 object streaming or provider-supported short-lived private URL ingestion, never public quarantine URLs.
 - [ ] Authenticate and verify provider callbacks/polling results against provider identity, exact R2 object version, SHA-256, scan-run nonce and idempotency key.
 - [ ] Verify package identifiers, publisher authority and signing-certificate continuity.

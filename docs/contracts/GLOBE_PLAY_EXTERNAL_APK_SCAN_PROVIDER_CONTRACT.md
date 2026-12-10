@@ -204,3 +204,26 @@ Provider-specific raw reports remain private, access-controlled and retention-go
 - Tests prove no provider with unapproved commercial/privacy status can receive bytes or signed URLs.
 - Provider adapters are independently contract-tested for request signing, upload limits, asynchronous status, callback authentication/replay protection, normalization and malformed responses.
 - The initial rollout is not launch-ready until at least one contracted private-processing primary provider is approved and its exact commercial capabilities are evidenced; the number of configured adapters alone is not an acceptance metric.
+### 12.6 Existing-Worker asynchronous dispatch decision
+
+Repository preflight found that artifact upload completion already writes the durable `artifact.upload.quarantined.v1` event into `marketplace.domain_outbox`, but the current repository has no evidenced consumer for that event. A scan adapter alone would therefore never be invoked reliably.
+
+To close this gap without adding infrastructure, Round 9 will add a scheduled handler to the existing `globe-play-private` Worker and use the existing `domain_outbox` lease fields. This is an additional trigger on the existing Worker, not a new Worker, Queue, Durable Object, database, or paid Cloudflare product.
+
+- The scheduled handler claims only `artifact.upload.quarantined.v1` rows using a short lease, bounded batch size and `FOR UPDATE SKIP LOCKED`; it must not consume or mutate projection, listing or media events.
+- The handler validates event schema and re-reads the upload session plus exact R2 object version before creating provider jobs. It does not trust event payload fields as authority.
+- Provider submission is idempotent per upload session, immutable object version, SHA-256, provider and policy version. A lease expiry/retry cannot create a second billable provider job when the prior submission has a durable provider job ID.
+- Each scheduled invocation has strict batch, wall-clock, outbound-request and per-provider concurrency limits. It releases or advances leases transactionally and records bounded retry metadata; permanent policy/format failures become visible manual-review or failed states, never clean.
+- The existing private Worker cron is the only dispatcher. Provider callbacks, when supported and verified, update only the matching provider job; bounded polling is performed by later scheduled invocations for providers without callbacks.
+- The scheduled path uses the same existing Worker bindings and database role; no broader Developer Worker permission is introduced. The required least-privilege grants must be added to the draft migration and validated in disposable PostgreSQL before any shared Staging migration.
+- If the scheduled handler, database, R2 binding or provider configuration is unavailable, artifacts remain private and quarantined. No synchronous upload request may promote an artifact or claim a successful scan.
+
+Official API qualification update: Ostorlab documents an authenticated GraphQL API at `https://api.ostorlab.co/apis/graphql_token/` with multipart file upload and mobile scan creation/progress/report operations. This establishes technical API availability, not a commercial quote, SLA, data-processing approval or production entitlement. Its adapter may be implemented against documented operations with sanitized fixtures, but activation remains gated on those commercial/privacy approvals. See [Ostorlab API documentation](https://docs.ostorlab.co/api/).
+
+### 12.7 Dispatch acceptance additions
+
+- A completed quarantine event is eventually claimed by the same private Worker's scheduled handler, and unrelated outbox event types remain untouched.
+- Concurrent scheduled invocations cannot claim the same unexpired lease; expired leases recover without duplicate provider billing.
+- Provider submission state and provider job ID are persisted before the outbox event is acknowledged as dispatched.
+- A failed/expired scan dispatch cannot transition the artifact to clean, approved or distributable.
+- The cron handler respects a bounded execution budget and leaves remaining events for a later invocation.

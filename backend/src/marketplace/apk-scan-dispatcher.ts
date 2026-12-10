@@ -153,7 +153,7 @@ export async function dispatchQuarantinedApkEvents(config: ApkScanDispatchConfig
       continue;
     }
 
-    const idempotencyKey = [record.sessionId, record.storageObjectVersionId, sha256, "opswat-metadefender", "policy-v1"].join(":");
+    const idempotencyKey = await sha256Hex(await new Blob([[record.sessionId, record.storageObjectVersionId, sha256, "opswat-metadefender", "policy-v1"].join(":")]).arrayBuffer());
     const runId = createUuidV7(now.getTime());
     const jobId = createUuidV7(now.getTime() + 1);
     const prepared = await config.database.transaction(async (tx) => {

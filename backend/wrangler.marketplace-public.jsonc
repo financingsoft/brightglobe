@@ -1,0 +1,36 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "globe-play",
+  "main": "src/marketplace-public-worker.ts",
+  "compatibility_date": "2026-12-10",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "r2_buckets": [
+    {"binding":"APPROVED_ARTIFACTS","bucket_name":"globe-play-artifacts-approved","preview_bucket_name":"globe-play-artifacts-approved-preview"}
+  ],
+  "vars": {
+    "NODE_ENV": "production",
+    "APPROVED_ARTIFACT_BUCKET_NAME": "globe-play-artifacts-approved",
+    "PLAY_WEB_ORIGINS": "https://play.globeapps.com",
+    "PLAY_PUBLIC_API_PATH_PREFIX": "/play-public"
+  },
+  "env": {
+    "staging": {
+      "name": "globe-play-staging",
+      "workers_dev": false,
+      "r2_buckets": [
+        {"binding":"APPROVED_ARTIFACTS","bucket_name":"globe-play-artifacts-approved-staging","preview_bucket_name":"globe-play-artifacts-approved-staging-preview"}
+      ],
+      "vars": {
+        "NODE_ENV": "production",
+        "APPROVED_ARTIFACT_BUCKET_NAME": "globe-play-artifacts-approved-staging",
+        "PLAY_WEB_ORIGINS": "https://play-staging.globeapps.com",
+        "PLAY_PUBLIC_API_PATH_PREFIX": "/staging/play-public"
+      }
+    }
+  },
+  "observability": {
+    "enabled": true,
+    "traces": {"enabled": true}
+  }
+}

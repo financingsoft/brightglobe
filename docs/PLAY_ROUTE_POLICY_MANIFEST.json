@@ -1339,7 +1339,7 @@
       "methods": [
         "GET"
       ],
-      "notes": "Release approver queue contains only independently security-cleared artifacts awaiting a separate staff principal's TOTP-gated release approval.",
+      "notes": "Release approver queue contains only independently security-cleared artifacts awaiting a separate staff principal's TOTP-gated release approval. Its detail surface is /api/v1/staff/play/artifacts/{artifactId}/release-review.",
       "implementationStatus": "implemented-module"
     },
     {
@@ -1392,6 +1392,23 @@
         "POST"
       ],
       "notes": "TOTP-gated staged activation, rollout changes, pause, withdrawal and rollback. Release events are append-only; public downloads re-check active state.",
+      "implementationStatus": "implemented-module"
+    },
+    {
+      "id": "staff-artifact-release-review-detail-api",
+      "pattern": "/api/v1/staff/play/artifacts/{artifactId}/release-review",
+      "surface": "staff-review-api",
+      "access": "privileged",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "methods": [
+        "GET"
+      ],
+      "notes": "Separate release-approver evidence view; audited and gated by globe.play.release.approve, never by artifact.review.",
       "implementationStatus": "implemented-module"
     }
   ]

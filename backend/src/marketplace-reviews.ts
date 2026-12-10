@@ -197,6 +197,7 @@ export async function withdrawMarketplaceReview(db: Database, input: {
     }).where(and(
       eq(moderationCases.targetType, "review"),
       eq(moderationCases.targetId, review.id),
+      eq(moderationCases.reasonCode, "review_submitted"),
       inArray(moderationCases.status, ["open", "investigating"])
     ));
     await tx.insert(auditEvents).values({

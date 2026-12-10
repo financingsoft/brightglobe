@@ -170,15 +170,15 @@ export async function getMarketplacePublisherResponse(db: Database, input: {
     const revisions = await tx.select().from(publisherResponseRevisions)
       .where(eq(publisherResponseRevisions.responseId, response.id))
       .orderBy(desc(publisherResponseRevisions.revisionNumber));
+    const safeRevision = (revision: typeof revisions[number] | undefined) => revision ? ({
+      id: revision.id, revisionNumber: revision.revisionNumber, body: revision.body,
+      moderationStatus: revision.moderationStatus, createdAt: revision.createdAt
+    }) : null;
     return {
       responseId: response.id, reviewId: response.reviewId, status: response.status,
-      publishedRevision: response.publishedRevisionId
-        ? revisions.find((revision) => revision.id === response.publishedRevisionId) ?? null
-        : null,
-      pendingRevision: response.pendingRevisionId
-        ? revisions.find((revision) => revision.id === response.pendingRevisionId) ?? null
-        : null,
-      revisions
+      publishedRevision: safeRevision(revisions.find((revision) => revision.id === response.publishedRevisionId)),
+      pendingRevision: safeRevision(revisions.find((revision) => revision.id === response.pendingRevisionId)),
+      revisions: revisions.map((revision) => safeRevision(revision))
     };
   });
 }

@@ -432,6 +432,17 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
       canonicalUserId: ownerId
     });
     assert.equal((finalPrivatePublisherResponse as { publishedRevision?: { id?: string } }).publishedRevision?.id, ownerEditedPublisherResponse.revisionId);
+    const publisherResponseAudit = await db.select().from(auditEvents)
+      .where(eq(auditEvents.targetId, publisherResponse.responseId)).orderBy(asc(auditEvents.createdAt));
+    assert.equal(publisherResponseAudit.length, 3);
+    assert.deepEqual(publisherResponseAudit.map((event) => event.action), [
+      "marketplace.publisher_response.created",
+      "marketplace.publisher_response.edited",
+      "marketplace.publisher_response.edited"
+    ]);
+    assert.deepEqual(publisherResponseAudit.map((event) => event.actorCanonicalUserId), [
+      releaseManagerId, adminId, ownerId
+    ]);
 
     const enforcement = await requestReviewEnforcement(db, {
       reviewId: moderationReview.reviewId, staffPrincipalId: reviewerId,
@@ -557,6 +568,13 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
       appId: app.id, canonicalUserId: rejectedAuthorId, rating: 2,
       body: "A first submission that will be rejected by moderation.", now
     });
+    await assert.rejects(
+      () => createMarketplacePublisherResponse(db, {
+        developerId: organization.id, appId: app.id, reviewId: rejectedReview.reviewId,
+        canonicalUserId: ownerId, body: "A publisher cannot respond to a pending review.", now
+      }),
+      (error: unknown) => error instanceof MarketplacePublisherResponseError && error.code === "INVALID_STATE"
+    );
     await claimReviewModeration(db, {
       reviewId: rejectedReview.reviewId, staffPrincipalId: reviewerId,
       idempotencyKey: "round8-repost-reject-claim-0001",

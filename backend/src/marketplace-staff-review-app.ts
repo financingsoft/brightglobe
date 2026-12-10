@@ -34,10 +34,10 @@ interface StaffReviewAppOptions {
   auth: BetterAuthInstance;
   allowedOrigins: string[];
   rateLimiter: StaffReviewRateLimitBinding;
-  artifactQuarantineBucket: ArtifactR2Bucket;
-  artifactApprovedBucket: ArtifactR2Bucket;
-  artifactQuarantineBucketName: string;
-  artifactApprovedBucketName: string;
+  artifactQuarantineBucket?: ArtifactR2Bucket;
+  artifactApprovedBucket?: ArtifactR2Bucket;
+  artifactQuarantineBucketName?: string;
+  artifactApprovedBucketName?: string;
 }
 
 function privateJson(data: unknown, status = 200) {
@@ -964,6 +964,10 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
       return privateJson({ error: { code: "INVALID_INPUT", message: "A release track, access policy and approval note are required." } }, 400);
     }
     try {
+      if (!options.artifactQuarantineBucket || !options.artifactApprovedBucket ||
+          !options.artifactQuarantineBucketName || !options.artifactApprovedBucketName) {
+        return privateJson({ error: { code: "ARTIFACT_STORAGE_UNAVAILABLE", message: "Artifact promotion storage is not configured." } }, 503);
+      }
       await promoteMarketplaceArtifactToApprovedStorage(options.db, {
         artifactId: context.req.param("artifactId"),
         quarantineBucket: options.artifactQuarantineBucket,

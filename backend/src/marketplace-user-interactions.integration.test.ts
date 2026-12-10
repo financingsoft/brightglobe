@@ -6,7 +6,7 @@ import { asc, eq } from "drizzle-orm";
 import type { Database } from "./db/client.js";
 import { schema } from "./db/schema.js";
 import {
-  appBookmarks, appListingRevisions, apps, appRatingAggregates, auditEvents, domainOutbox, developerFollows, developerMemberships, developers, marketplaceSchema, moderationCases, publisherResponses, publisherResponseRevisions,
+  appBookmarks, appListingRevisions, apps, appRatingAggregates, auditEvents, domainOutbox, developerFollows, developerMemberships, developers, marketplaceSchema, moderationCases, publisherResponses,
   reviewModerationAssignments, reviewRevisions, reviewVotes, reviews
 } from "./db/marketplace-schema.js";
 import { createUuidV7 } from "./identity/ids.js";

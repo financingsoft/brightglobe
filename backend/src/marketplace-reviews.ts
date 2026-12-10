@@ -190,7 +190,7 @@ export async function withdrawMarketplaceReview(db: Database, input: {
         ));
     }
     await tx.update(reviews).set({
-      status: "withdrawn", pendingRevisionId: null, repostAllowedAt, updatedAt: now
+      status: "withdrawn", repostAllowedAt, updatedAt: now
     }).where(eq(reviews.id, review.id));
     await tx.update(moderationCases).set({
       status: "closed", resolutionCode: "author_withdrawn", resolvedAt: now, updatedAt: now
@@ -253,7 +253,10 @@ export async function listMarketplaceUserReviews(db: Database, input: {
   return owned.map((review) => ({
     ...review,
     publishedRevision: review.publishedRevisionId ? byId.get(review.publishedRevisionId) ?? null : null,
-    pendingRevision: review.pendingRevisionId ? byId.get(review.pendingRevisionId) ?? null : null
+    pendingRevision: review.status === "withdrawn" ? null : (review.pendingRevisionId ? byId.get(review.pendingRevisionId) ?? null : null),
+    withdrawnRevision: review.status === "withdrawn" && review.pendingRevisionId
+      ? byId.get(review.pendingRevisionId) ?? null
+      : null
   }));
 }
 

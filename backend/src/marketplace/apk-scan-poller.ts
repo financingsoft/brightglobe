@@ -1,6 +1,6 @@
 import { and, asc, eq, isNotNull, lte } from "drizzle-orm";
 import type { Database } from "../db/client.js";
-import { appArtifactScanProviderEvidence, appArtifactScanProviderHealth, appArtifactScanProviderJobs, appArtifactScanRuns, appVersions } from "../db/marketplace-schema.js";
+import { appArtifactScanProviderEvidence, appArtifactScanProviderHealth, appArtifactScanProviderJobs, appArtifactScanRuns, appArtifacts, appVersions, storageObjectVersions } from "../db/marketplace-schema.js";
 import { createUuidV7 } from "../identity/ids.js";
 import { createOpswatMetaDefenderAdapter } from "./apk-scan-providers.js";
 
@@ -33,10 +33,15 @@ export async function pollPendingOpswatJobs(input: {
       id: appArtifactScanProviderJobs.id, providerJobId: appArtifactScanProviderJobs.providerJobId,
       attempts: appArtifactScanProviderJobs.attemptCount, runId: appArtifactScanRuns.id,
       startedAt: appArtifactScanRuns.startedAt, sha256: appArtifactScanRuns.sha256,
-      expectedPackageIdentifier: appVersions.packageIdentifier
+      expectedPackageIdentifier: appVersions.packageIdentifier,
+      appVersionId: appArtifactScanRuns.appVersionId,
+      quarantineStorageObjectVersionId: appArtifactScanRuns.quarantineStorageObjectVersionId,
+      sizeBytes: storageObjectVersions.sizeBytes,
+      detectedMime: storageObjectVersions.contentType
     }).from(appArtifactScanProviderJobs)
       .innerJoin(appArtifactScanRuns, eq(appArtifactScanProviderJobs.scanRunId, appArtifactScanRuns.id))
       .innerJoin(appVersions, eq(appArtifactScanRuns.appVersionId, appVersions.id))
+      .innerJoin(storageObjectVersions, eq(appArtifactScanRuns.quarantineStorageObjectVersionId, storageObjectVersions.id))
       .where(and(
         eq(appArtifactScanProviderJobs.providerId, "opswat-metadefender"),
         eq(appArtifactScanProviderJobs.status, "pending"),
@@ -109,6 +114,35 @@ export async function pollPendingOpswatJobs(input: {
             versionCode: apkManifest?.versionCode ?? null,
             findings: [...normalizedResult.findings]
           }).where(eq(appArtifactScanRuns.id, job.runId));
+          const artifactScanStatus = normalizedResult.verdict === "clean" ? "clean"
+            : normalizedResult.verdict === "malicious" ? "malicious"
+              : normalizedResult.verdict === "error" || normalizedResult.verdict === "unsupported" ? "error" : "suspicious";
+          if (job.sizeBytes === null || job.sizeBytes < 1 || job.detectedMime !== "application/vnd.android.package-archive") {
+            throw new Error("Quarantined object metadata is incomplete or has an invalid MIME type.");
+          }
+          await tx.insert(appArtifacts).values({
+            id: createUuidV7(now.getTime() + attemptCount + 10),
+            appVersionId: job.appVersionId,
+            artifactFormat: "apk",
+            storageObjectVersionId: job.quarantineStorageObjectVersionId,
+            sha256: job.sha256,
+            sizeBytes: job.sizeBytes,
+            detectedMime: job.detectedMime,
+            packageIdentifier: apkManifest?.packageIdentifier ?? job.expectedPackageIdentifier,
+            signerFingerprint: null,
+            provenance: {
+              scanRunId: job.runId,
+              providerJobId: job.id,
+              provider: normalizedResult.provider,
+              providerReportSha256: normalizedResult.fileSha256 ?? null,
+              manifest: apkManifest,
+              findings: normalizedResult.findings,
+              signerFingerprintVerified: false
+            },
+            scanStatus: artifactScanStatus,
+            approvalStatus: "pending",
+            createdAt: now
+          }).onConflictDoNothing({ target: appArtifacts.storageObjectVersionId });
         }
       });
       await input.database.update(appArtifactScanProviderHealth).set({ circuitState: "closed", consecutiveFailures: 0, openedAt: null, openUntil: null, lastSuccessAt: now, lastErrorCode: null, updatedAt: now }).where(eq(appArtifactScanProviderHealth.providerId, "opswat-metadefender"));

@@ -1,6 +1,6 @@
 import { and, count, desc, eq, inArray } from "drizzle-orm";
 import type { Database } from "./db/client.js";
-import { reviewModerationAssignments, reviewModerationEvents, reviewRevisions, reviews, reviewAppeals, reviewAppealEvents, reviewEnforcementRequests, publisherResponses, publisherResponseRevisions, appRatingAggregates, domainOutbox, apps } from "./db/marketplace-schema.js";
+import { reviewModerationAssignments, reviewModerationEvents, reviewRevisions, reviews, reviewAppeals, reviewAppealEvents, reviewEnforcementRequests, publisherResponses, publisherResponseRevisions, appRatingAggregates, domainOutbox, apps, reviewVotes } from "./db/marketplace-schema.js";
 import { staffAuditEvents, canonicalUserProfiles } from "./db/schema.js";
 import { createUuidV7, isUuidV7 } from "./identity/ids.js";
 
@@ -86,7 +86,7 @@ export async function decideReviewModeration(db: Database, input: { reviewId: st
   const note = typeof input.note === "string" ? input.note.trim() : "";
   if (!isUuidV7(input.reviewId) || !isUuidV7(input.staffPrincipalId) || key.length < 16 || key.length > 128 || !/^[A-Za-z0-9._:-]+$/.test(key) || (input.decision !== "approved" && input.decision !== "rejected") || !REVIEW_REASON_CODES.has(reasonCode) || note.length < 8 || note.length > 10000 || Number.isNaN(now.getTime())) throw new ReviewModerationDecisionError("INVALID_INPUT", "A valid decision, idempotency key, policy reason and meaningful note are required.");
   return db.transaction(async (tx) => {
-    const [review] = await tx.select({ id: reviews.id, appId: reviews.appId, publisherAffiliation: reviews.publisherAffiliation, status: reviews.status, publishedRevisionId: reviews.publishedRevisionId, pendingRevisionId: reviews.pendingRevisionId, publishedAt: reviews.publishedAt, aggregateVersion: reviews.aggregateVersion }).from(reviews).where(eq(reviews.id, input.reviewId)).limit(1).for("update");
+    const [review] = await tx.select({ id: reviews.id, appId: reviews.appId, canonicalUserId: reviews.canonicalUserId, publisherAffiliation: reviews.publisherAffiliation, status: reviews.status, publishedRevisionId: reviews.publishedRevisionId, pendingRevisionId: reviews.pendingRevisionId, publishedAt: reviews.publishedAt, aggregateVersion: reviews.aggregateVersion }).from(reviews).where(eq(reviews.id, input.reviewId)).limit(1).for("update");
     if (!review) throw new ReviewModerationDecisionError("NOT_FOUND", "The review was not found.");
     const [prior] = await tx.select({ id: reviewModerationEvents.id, eventType: reviewModerationEvents.eventType, reasonCode: reviewModerationEvents.reasonCode, note: reviewModerationEvents.note, revisionId: reviewModerationEvents.revisionId }).from(reviewModerationEvents).where(and(eq(reviewModerationEvents.reviewId, review.id), eq(reviewModerationEvents.actorStaffPrincipalId, input.staffPrincipalId), eq(reviewModerationEvents.idempotencyKey, key))).limit(1);
     if (prior) {
@@ -116,7 +116,7 @@ export async function decideReviewModeration(db: Database, input: { reviewId: st
     const nextStatus = input.decision === "approved" ? "published" : (review.publishedRevisionId ? "published" : "rejected");
     await tx.update(reviews).set({ status: nextStatus, publishedRevisionId: input.decision === "approved" ? revisionId : review.publishedRevisionId, pendingRevisionId: null, publishedAt: input.decision === "approved" ? (review.publishedAt ?? now) : review.publishedAt, updatedAt: now }).where(eq(reviews.id, review.id));
     if (input.decision === "approved") await emitReviewProjectionEvent(tx, {
-      reviewId: review.id, appId: review.appId, canonicalUserId: (await tx.select({ canonicalUserId: reviews.canonicalUserId }).from(reviews).where(eq(reviews.id, review.id)).limit(1))[0]!.canonicalUserId,
+      reviewId: review.id, appId: review.appId, canonicalUserId: review.canonicalUserId,
       publisherAffiliation: review.publisherAffiliation, aggregateVersion: review.aggregateVersion,
       publishedRevisionId: revisionId, operation: "upsert", now
     });

@@ -135,9 +135,20 @@ export async function activateMarketplaceRelease(db: Database, input: {
   return db.transaction(async (tx) => {
     const [release] = await tx.select().from(appReleases).where(eq(appReleases.id, input.releaseId)).for("update").limit(1);
     if (!release) throw new MarketplaceReleaseError("NOT_FOUND", "The release was not found.");
-    const [replay] = await tx.select({ id: appReleaseEvents.id }).from(appReleaseEvents)
+    const [replay] = await tx.select({
+      actorStaffPrincipalId: appReleaseEvents.actorStaffPrincipalId,
+      eventType: appReleaseEvents.eventType, note: appReleaseEvents.note,
+      metadata: appReleaseEvents.metadata
+    }).from(appReleaseEvents)
       .where(and(eq(appReleaseEvents.releaseId, release.id), eq(appReleaseEvents.idempotencyKey, input.idempotencyKey))).limit(1);
-    if (replay) return { releaseId: release.id, status: release.status, rolloutPercent: release.rolloutPercent, replayed: true };
+    if (replay) {
+      const metadata = replay.metadata as Record<string, unknown>;
+      if (replay.actorStaffPrincipalId !== input.staffPrincipalId || replay.eventType !== "activated" ||
+          replay.note !== input.note.trim() || metadata.rolloutPercent !== input.rolloutPercent) {
+        throw new MarketplaceReleaseError("IDEMPOTENCY_CONFLICT", "The activation idempotency key was reused with different data.");
+      }
+      return { releaseId: release.id, status: release.status, rolloutPercent: release.rolloutPercent, replayed: true };
+    }
     if (!["approved", "paused"].includes(release.status)) throw new MarketplaceReleaseError("INVALID_STATE", "Only an approved or paused release can be activated.");
     const [track] = await tx.select().from(appReleaseTracks).where(eq(appReleaseTracks.id, release.trackId)).for("update").limit(1);
     if (!track || track.status !== "active") throw new MarketplaceReleaseError("INVALID_STATE", "The release track is not active.");
@@ -183,6 +194,20 @@ export async function changeMarketplaceReleaseRollout(db: Database, input: {
   return db.transaction(async (tx) => {
     const [release] = await tx.select().from(appReleases).where(eq(appReleases.id, input.releaseId)).for("update").limit(1);
     if (!release) throw new MarketplaceReleaseError("NOT_FOUND", "The release was not found.");
+    const [replay] = await tx.select({
+      actorStaffPrincipalId: appReleaseEvents.actorStaffPrincipalId,
+      eventType: appReleaseEvents.eventType, note: appReleaseEvents.note, metadata: appReleaseEvents.metadata
+    }).from(appReleaseEvents).where(and(
+      eq(appReleaseEvents.releaseId, release.id), eq(appReleaseEvents.idempotencyKey, input.idempotencyKey)
+    )).limit(1);
+    if (replay) {
+      const metadata = replay.metadata as Record<string, unknown>;
+      if (replay.actorStaffPrincipalId !== input.staffPrincipalId || replay.eventType !== "rollout_changed" ||
+          replay.note !== input.note.trim() || metadata.rolloutPercent !== input.rolloutPercent) {
+        throw new MarketplaceReleaseError("IDEMPOTENCY_CONFLICT", "The rollout idempotency key was reused with different data.");
+      }
+      return { releaseId: release.id, status: release.status, rolloutPercent: release.rolloutPercent };
+    }
     if (release.status !== "active") throw new MarketplaceReleaseError("INVALID_STATE", "Only an active release can change rollout.");
     await tx.update(appReleases).set({ rolloutPercent: input.rolloutPercent, updatedAt: now }).where(eq(appReleases.id, release.id));
     await tx.update(appReleaseTracks).set({ rolloutPercent: input.rolloutPercent, updatedAt: now }).where(eq(appReleaseTracks.id, release.trackId));

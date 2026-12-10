@@ -6,7 +6,7 @@ import { asc, eq } from "drizzle-orm";
 import type { Database } from "./db/client.js";
 import { schema } from "./db/schema.js";
 import {
-  appBookmarks, appListingRevisions, apps, appRatingAggregates, auditEvents, domainOutbox, developerFollows, developers, marketplaceSchema, moderationCases,
+  appBookmarks, appListingRevisions, apps, appRatingAggregates, auditEvents, domainOutbox, developerFollows, developerMemberships, developers, marketplaceSchema, moderationCases, publisherResponses, publisherResponseRevisions,
   reviewModerationAssignments, reviewRevisions, reviewVotes, reviews
 } from "./db/marketplace-schema.js";
 import { createUuidV7 } from "./identity/ids.js";
@@ -15,7 +15,8 @@ import { createMarketplaceApp } from "./services/marketplace-apps.js";
 import {
   editMarketplaceReview, getMarketplaceReviewVoteStatuses, listMarketplaceUserReviews, MarketplaceReviewError, submitMarketplaceReview, voteOnMarketplaceReview, withdrawMarketplaceReview
 } from "./marketplace-reviews.js";
-import { claimReviewModeration, ReviewModerationAssignmentError, decideReviewModeration, recordReviewModerationFinding, requestReviewEnforcement, decideReviewEnforcement } from "./marketplace-review-moderation-service.js";
+import { claimReviewModeration, ReviewModerationAssignmentError, decideReviewModeration, recordReviewModerationFinding, requestReviewEnforcement, decideReviewEnforcement, decidePublisherResponse } from "./marketplace-review-moderation-service.js";
+import { createMarketplacePublisherResponse, editMarketplacePublisherResponse, getMarketplacePublisherResponse, MarketplacePublisherResponseError } from "./marketplace-publisher-responses.js";
 import {
   bookmarkMarketplaceApp, followMarketplaceDeveloper, followMarketplaceDeveloperBySlug, getMarketplaceAppBookmarkStatus, getMarketplaceDeveloperFollowStatusBySlug, listMarketplaceUserLibrary,
   removeMarketplaceAppBookmark, unfollowMarketplaceDeveloper, unfollowMarketplaceDeveloperBySlug
@@ -36,11 +37,15 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
   const claimRaceAuthorId = createUuidV7(now.getTime());
   const withdrawAuthorId = createUuidV7(now.getTime());
   const rejectedAuthorId = createUuidV7(now.getTime());
+  const releaseManagerId = createUuidV7(now.getTime());
+  const adminId = createUuidV7(now.getTime());
+  const analystId = createUuidV7(now.getTime());
+  const supportReadonlyId = createUuidV7(now.getTime());
 
   try {
     await pool.query("SELECT 1 FROM marketplace.review_votes LIMIT 0");
     await pool.query("SELECT 1 FROM marketplace.app_bookmarks LIMIT 0");
-    await pool.query("INSERT INTO public.canonical_users(id) VALUES ($1), ($2), ($3), ($4), ($5), ($6), ($7)", [ownerId, voterId, racingUserId, moderationAuthorId, claimRaceAuthorId, withdrawAuthorId, rejectedAuthorId]);
+    await pool.query("INSERT INTO public.canonical_users(id) VALUES ($1), ($2), ($3), ($4), ($5), ($6), ($7), ($8), ($9), ($10), ($11)", [ownerId, voterId, racingUserId, moderationAuthorId, claimRaceAuthorId, withdrawAuthorId, rejectedAuthorId, releaseManagerId, adminId, analystId, supportReadonlyId]);
 
     const organization = await createDeveloperOrganization(db, {
       actorCanonicalUserId: ownerId,
@@ -332,6 +337,84 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
     const afterRevisionEvents = await db.select().from(domainOutbox).where(eq(domainOutbox.aggregateId, moderationReview.reviewId));
     assert.equal(afterRevisionEvents.length, 2);
     assert.equal(afterRevisionEvents[1]?.aggregateVersion, 3);
+
+    await db.insert(developerMemberships).values([
+      { developerId: organization.id, canonicalUserId: releaseManagerId, role: "release_manager", status: "active", createdByCanonicalUserId: ownerId, createdAt: now, updatedAt: now },
+      { developerId: organization.id, canonicalUserId: adminId, role: "admin", status: "active", createdByCanonicalUserId: ownerId, createdAt: now, updatedAt: now },
+      { developerId: organization.id, canonicalUserId: analystId, role: "analyst", status: "active", createdByCanonicalUserId: ownerId, createdAt: now, updatedAt: now },
+      { developerId: organization.id, canonicalUserId: supportReadonlyId, role: "support_readonly", status: "active", createdByCanonicalUserId: ownerId, createdAt: now, updatedAt: now }
+    ]);
+    const publisherResponse = await createMarketplacePublisherResponse(db, {
+      developerId: organization.id, appId: app.id, reviewId: moderationReview.reviewId,
+      canonicalUserId: releaseManagerId, body: "Thank you for sharing this first-hand experience. We are reviewing your feedback.",
+      now: new Date(now.getTime() + 5000)
+    });
+    assert.equal(publisherResponse.status, "pending");
+    assert.equal(publisherResponse.revisionNumber, 1);
+    await assert.rejects(
+      () => createMarketplacePublisherResponse(db, {
+        developerId: organization.id, appId: app.id, reviewId: moderationReview.reviewId,
+        canonicalUserId: ownerId, body: "A duplicate publisher response.", now: new Date(now.getTime() + 5050)
+      }),
+      (error: unknown) => error instanceof MarketplacePublisherResponseError && error.code === "CONFLICT"
+    );
+    await decidePublisherResponse(db, {
+      responseId: publisherResponse.responseId, staffPrincipalId: reviewerId,
+      idempotencyKey: "round8-publisher-response-approve-0001",
+      decision: "approved", reasonCode: "other_policy_violation",
+      note: "The publisher response is policy compliant and may be published.", now: new Date(now.getTime() + 5100)
+    });
+    const [approvedPublisherResponse] = await db.select().from(publisherResponses)
+      .where(eq(publisherResponses.id, publisherResponse.responseId)).limit(1);
+    const originalResponseRevisionId = approvedPublisherResponse?.publishedRevisionId;
+    assert.ok(originalResponseRevisionId);
+    const editedPublisherResponse = await editMarketplacePublisherResponse(db, {
+      developerId: organization.id, appId: app.id, reviewId: moderationReview.reviewId,
+      canonicalUserId: adminId, body: "We have updated our response with additional context.",
+      now: new Date(now.getTime() + 5200)
+    });
+    assert.equal(editedPublisherResponse.revisionNumber, 2);
+    await assert.rejects(
+      () => editMarketplacePublisherResponse(db, {
+        developerId: organization.id, appId: app.id, reviewId: moderationReview.reviewId,
+        canonicalUserId: ownerId, body: "Overlapping publisher response edit.",
+        now: new Date(now.getTime() + 5250)
+      }),
+      (error: unknown) => error instanceof MarketplacePublisherResponseError && error.code === "INVALID_STATE"
+    );
+    await assert.rejects(
+      () => editMarketplacePublisherResponse(db, {
+        developerId: organization.id, appId: app.id, reviewId: moderationReview.reviewId,
+        canonicalUserId: analystId, body: "Analysts cannot author publisher responses.",
+        now: new Date(now.getTime() + 5260)
+      }),
+      (error: unknown) => error instanceof MarketplacePublisherResponseError && error.code === "FORBIDDEN"
+    );
+    await assert.rejects(
+      () => editMarketplacePublisherResponse(db, {
+        developerId: organization.id, appId: app.id, reviewId: moderationReview.reviewId,
+        canonicalUserId: supportReadonlyId, body: "Read-only support cannot author publisher responses.",
+        now: new Date(now.getTime() + 5270)
+      }),
+      (error: unknown) => error instanceof MarketplacePublisherResponseError && error.code === "FORBIDDEN"
+    );
+    await decidePublisherResponse(db, {
+      responseId: publisherResponse.responseId, staffPrincipalId: reviewerId,
+      idempotencyKey: "round8-publisher-response-reject-edit-0001",
+      decision: "rejected", reasonCode: "other_policy_violation",
+      note: "The edited publisher response requires further policy changes.", now: new Date(now.getTime() + 5300)
+    });
+    const [afterRejectedResponseEdit] = await db.select().from(publisherResponses)
+      .where(eq(publisherResponses.id, publisherResponse.responseId)).limit(1);
+    assert.equal(afterRejectedResponseEdit?.status, "published");
+    assert.equal(afterRejectedResponseEdit?.publishedRevisionId, originalResponseRevisionId);
+    assert.equal(afterRejectedResponseEdit?.pendingRevisionId, null);
+    const privatePublisherResponse = await getMarketplacePublisherResponse(db, {
+      developerId: organization.id, appId: app.id, reviewId: moderationReview.reviewId,
+      canonicalUserId: ownerId
+    });
+    assert.equal((privatePublisherResponse as { publishedRevision?: { id?: string } }).publishedRevision?.id, originalResponseRevisionId);
+    assert.equal("reviewedByStaffPrincipalId" in ((privatePublisherResponse as { revisions: Array<Record<string, unknown>> }).revisions[0] ?? {}), false);
 
     const enforcement = await requestReviewEnforcement(db, {
       reviewId: moderationReview.reviewId, staffPrincipalId: reviewerId,

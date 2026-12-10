@@ -97,6 +97,67 @@ export function createVirusTotalPrivateScanningAdapter(input: {
     }
   };
 }
+export function createOstorlabMobileScanAdapter(input: {
+  apiKey: string; maxFileBytes: number; scanProfile: "Fast Scan" | "Full Scan";
+  fetcher?: typeof fetch; commercialUseApproved: boolean; privateProcessingApproved: boolean;
+}): ScanProvider {
+  const fetcher = input.fetcher ?? fetch;
+  if (!input.apiKey.trim()) throw new Error("Ostorlab API key is required.");
+  const capabilities: ProviderCapabilities = {
+    id: "ostorlab-mobile", capabilities: ["mobile_static_analysis"],
+    maxFileBytes: Math.min(input.maxFileBytes, 32 * 1024 * 1024),
+    commercialUseApproved: input.commercialUseApproved,
+    privateProcessingApproved: input.privateProcessingApproved,
+    enabled: input.commercialUseApproved && input.privateProcessingApproved
+  };
+  const headers = { "X-Api-Key": input.apiKey };
+  const endpoint = "https://api.ostorlab.co/apis/graphql_token/";
+  return {
+    capabilities,
+    async submit(file) {
+      const blob = file.bytes instanceof Blob ? file.bytes : new Blob([file.bytes], { type: "application/vnd.android.package-archive" });
+      if (blob.size <= 0 || blob.size > capabilities.maxFileBytes) throw new Error("APK exceeds Ostorlab upload limit.");
+      if (!/^[a-f0-9]{64}$/.test(file.sha256)) throw new Error("A verified SHA-256 is required.");
+      const bytes = await blob.arrayBuffer();
+      const digest = await crypto.subtle.digest("SHA-256", bytes);
+      const actual = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+      if (actual !== file.sha256) throw new Error("APK SHA-256 does not match the immutable upload evidence.");
+      const magic = new Uint8Array(bytes.slice(0, 4));
+      if (magic[0] !== 0x50 || magic[1] !== 0x4b || magic[2] !== 0x03 || magic[3] !== 0x04) throw new Error("APK ZIP magic bytes are invalid.");
+      const query = "mutation MobileScan($title: String!, $assetType: String!, $application: Upload!, $scanProfile: String!) { createMobileScan(title: $title, assetType: $assetType, application: $application, scanProfile: $scanProfile) { scan { id } } }";
+      const form = new FormData();
+      form.set("operations", JSON.stringify({ query, variables: { title: "Globe Play APK security review", assetType: "android", application: null, scanProfile: input.scanProfile } }));
+      form.set("map", JSON.stringify({ "0": ["variables.application"] }));
+      form.set("0", blob, file.fileName);
+      const response = await fetcher(endpoint, { method: "POST", headers, body: form, redirect: "error", signal: AbortSignal.timeout(20_000) });
+      if (!response.ok) throw new Error("Ostorlab scan creation failed with HTTP " + response.status + ".");
+      const payload: unknown = await response.json();
+      const scanId = payload && typeof payload === "object" ? (payload as { data?: { createMobileScan?: { scan?: { id?: unknown } } } }).data?.createMobileScan?.scan?.id : undefined;
+      if ((typeof scanId !== "string" && typeof scanId !== "number") || String(scanId).length > 80) throw new Error("Ostorlab scan ID is invalid.");
+      return { jobId: String(scanId) };
+    },
+    async getStatus(jobId) {
+      if (!/^\\d{1,18}$/.test(jobId)) throw new Error("Invalid Ostorlab scan ID.");
+      const query = "query { scans { scans { id title progress } } }";
+      const response = await fetcher(endpoint, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ query }), redirect: "error", signal: AbortSignal.timeout(12_000) });
+      if (!response.ok) throw new Error("Ostorlab scan status lookup failed with HTTP " + response.status + ".");
+      const payload: unknown = await response.json();
+      const scans = payload && typeof payload === "object" ? (payload as { data?: { scans?: { scans?: Array<{ id?: unknown; progress?: unknown }> } } }).data?.scans?.scans : undefined;
+      const scan = scans?.find((item) => String(item.id) === jobId);
+      if (!scan) throw new Error("Ostorlab scan was not found in the authenticated organization.");
+      const progress = Number(scan.progress);
+      if (!Number.isFinite(progress) || progress < 0 || progress > 100) throw new Error("Ostorlab returned invalid scan progress.");
+      if (progress < 100) return { provider: "ostorlab-mobile", providerJobId: jobId, verdict: "pending", coverageClass: "contextual_analysis", findings: [] };
+      const ticketsQuery = "query tickets($scanId: Int) { tickets(scanId: $scanId) { tickets { id withinSlo status priority } } }";
+      const ticketsResponse = await fetcher(endpoint, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ query: ticketsQuery, variables: { scanId: Number(jobId) } }), redirect: "error", signal: AbortSignal.timeout(12_000) });
+      if (!ticketsResponse.ok) throw new Error("Ostorlab ticket lookup failed with HTTP " + ticketsResponse.status + ".");
+      const ticketsPayload: unknown = await ticketsResponse.json();
+      const tickets = ticketsPayload && typeof ticketsPayload === "object" ? (ticketsPayload as { data?: { tickets?: { tickets?: Array<{ id?: unknown; priority?: unknown; status?: unknown }> } } }).data?.tickets?.tickets : undefined;
+      if (!Array.isArray(tickets)) throw new Error("Ostorlab ticket response is incomplete.");
+      return { provider: "ostorlab-mobile", providerJobId: jobId, verdict: "informational", coverageClass: "contextual_analysis", completedAt: new Date().toISOString(), findings: ["Mobile static analysis completed; " + tickets.length + " finding tickets returned. This provider does not replace multi-engine malware scanning."] };
+    }
+  };
+}
 export class ScanProviderRegistry {
   private readonly providers = new Map<string, ScanProvider>();
 

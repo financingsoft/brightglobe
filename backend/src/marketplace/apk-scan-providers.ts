@@ -10,6 +10,7 @@ export interface ProviderCapabilities {
   readonly id: string;
   readonly capabilities: readonly ScanCapability[];
   readonly maxFileBytes: number;
+  readonly estimatedCostMicrounits?: number;
   readonly commercialUseApproved: boolean;
   readonly privateProcessingApproved: boolean;
   readonly enabled: boolean;
@@ -49,15 +50,21 @@ export const SCAN_POLICIES: Readonly<Record<ScanPolicyName, ScanPolicy>> = Objec
 export function selectScanProviders(
   providers: readonly ProviderCapabilities[],
   policy: ScanPolicy,
-  fileSizeBytes: number
+  fileSizeBytes: number,
+  costCeilingMicrounits?: number
 ): ProviderCapabilities[] {
   if (!Number.isSafeInteger(fileSizeBytes) || fileSizeBytes <= 0) return [];
+  if (costCeilingMicrounits !== undefined &&
+      (!Number.isSafeInteger(costCeilingMicrounits) || costCeilingMicrounits < 0)) return [];
   const eligible = providers.filter((provider) =>
     provider.enabled && provider.commercialUseApproved && provider.privateProcessingApproved &&
-    fileSizeBytes <= provider.maxFileBytes
+    fileSizeBytes <= provider.maxFileBytes &&
+    (costCeilingMicrounits === undefined ||
+      (Number.isSafeInteger(provider.estimatedCostMicrounits) && (provider.estimatedCostMicrounits ?? -1) >= 0))
   );
   const selected: ProviderCapabilities[] = [];
   const covered = new Set<ScanCapability>();
+  let estimatedCost = 0;
   for (const provider of eligible) {
     if (selected.length >= 3) break;
     const contributes = provider.capabilities.some((capability) =>
@@ -67,6 +74,9 @@ export function selectScanProviders(
       policy.requiredCapabilities.includes(capability) && !covered.has(capability)
     );
     if (!contributes || (!addsCoverage && selected.length >= policy.minimumIndependentProviders)) continue;
+    const nextCost = estimatedCost + (provider.estimatedCostMicrounits ?? 0);
+    if (costCeilingMicrounits !== undefined && nextCost > costCeilingMicrounits) continue;
+    estimatedCost = nextCost;
     selected.push(provider);
     for (const capability of provider.capabilities) covered.add(capability);
     if (policy.requiredCapabilities.every((capability) => covered.has(capability)) &&

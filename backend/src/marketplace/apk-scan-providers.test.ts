@@ -50,7 +50,7 @@ test("OPSWAT adapter requires commercial/private approval and normalizes async r
   assert.equal(result.engineCount, 12);
   assert.equal(calls.length, 2);
   assert.equal((calls[0].init?.headers as Record<string, string>).apikey, "test-key");
-  assert.throws(() => createOpswatMetaDefenderAdapter({
+  assert.equal(createOpswatMetaDefenderAdapter({
     apiKey: "test-key", maxFileBytes: 1024, commercialUseApproved: true, privateProcessingApproved: false
-  }).capabilities.enabled && (() => { throw new Error("unexpected activation"); })());
+  }).capabilities.enabled, false);
 });

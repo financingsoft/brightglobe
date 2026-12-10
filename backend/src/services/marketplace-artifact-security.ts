@@ -120,13 +120,17 @@ export async function claimArtifactSecurityReview(db: Database, input: {
     const [review] = await tx.select().from(appArtifactSecurityReviews)
       .where(eq(appArtifactSecurityReviews.artifactId, input.artifactId)).for("update").limit(1);
     if (!review) throw new ArtifactSecurityReviewError("NOT_FOUND", "The artifact review was not found.");
-    const [replay] = await tx.select({ id: appArtifactSecurityReviewEvents.id })
-      .from(appArtifactSecurityReviewEvents).where(and(
-        eq(appArtifactSecurityReviewEvents.securityReviewId, review.id),
-        eq(appArtifactSecurityReviewEvents.idempotencyKey, input.idempotencyKey)
-      )).limit(1);
+    const [replay] = await tx.select({
+      id: appArtifactSecurityReviewEvents.id, actorStaffPrincipalId: appArtifactSecurityReviewEvents.actorStaffPrincipalId,
+      eventType: appArtifactSecurityReviewEvents.eventType, note: appArtifactSecurityReviewEvents.note
+    }).from(appArtifactSecurityReviewEvents).where(and(
+      eq(appArtifactSecurityReviewEvents.securityReviewId, review.id),
+      eq(appArtifactSecurityReviewEvents.idempotencyKey, input.idempotencyKey)
+    )).limit(1);
     if (replay) {
-      if (review.reviewerStaffPrincipalId !== input.staffPrincipalId) throw new ArtifactSecurityReviewError("IDEMPOTENCY_CONFLICT", "The idempotency key belongs to another reviewer.");
+      if (replay.actorStaffPrincipalId !== input.staffPrincipalId || replay.eventType !== "claimed" || replay.note !== input.reason.trim()) {
+        throw new ArtifactSecurityReviewError("IDEMPOTENCY_CONFLICT", "The idempotency key was reused with different claim data.");
+      }
       return { reviewId: review.id, artifactId: input.artifactId, status: review.status, replayed: true };
     }
     if (review.status !== "pending") {
@@ -166,12 +170,24 @@ export async function recordArtifactSecurityFinding(db: Database, input: {
     if (review.status !== "in_review" || review.reviewerStaffPrincipalId !== input.staffPrincipalId) {
       throw new ArtifactSecurityReviewError("NOT_ASSIGNED", "Only the assigned security reviewer may record findings.");
     }
-    const [existing] = await tx.select({ id: appArtifactSecurityReviewEvents.id })
-      .from(appArtifactSecurityReviewEvents).where(and(
-        eq(appArtifactSecurityReviewEvents.securityReviewId, review.id),
-        eq(appArtifactSecurityReviewEvents.idempotencyKey, input.idempotencyKey)
-      )).limit(1);
-    if (existing) return { reviewId: review.id, replayed: true };
+    const [existing] = await tx.select({
+      actorStaffPrincipalId: appArtifactSecurityReviewEvents.actorStaffPrincipalId,
+      eventType: appArtifactSecurityReviewEvents.eventType,
+      reasonCode: appArtifactSecurityReviewEvents.reasonCode,
+      note: appArtifactSecurityReviewEvents.note,
+      evidence: appArtifactSecurityReviewEvents.evidence
+    }).from(appArtifactSecurityReviewEvents).where(and(
+      eq(appArtifactSecurityReviewEvents.securityReviewId, review.id),
+      eq(appArtifactSecurityReviewEvents.idempotencyKey, input.idempotencyKey)
+    )).limit(1);
+    if (existing) {
+      if (existing.actorStaffPrincipalId !== input.staffPrincipalId || existing.eventType !== "finding" ||
+          existing.reasonCode !== input.reasonCode || existing.note !== input.note.trim() ||
+          JSON.stringify(existing.evidence) !== JSON.stringify(evidence)) {
+        throw new ArtifactSecurityReviewError("IDEMPOTENCY_CONFLICT", "The idempotency key was reused with different finding data.");
+      }
+      return { reviewId: review.id, replayed: true };
+    }
     await tx.insert(appArtifactSecurityReviewEvents).values({
       id: createUuidV7(now.getTime()), securityReviewId: review.id,
       actorStaffPrincipalId: input.staffPrincipalId, eventType: "finding",
@@ -200,6 +216,28 @@ export async function decideArtifactSecurityReview(db: Database, input: {
     const [review] = await tx.select().from(appArtifactSecurityReviews)
       .where(eq(appArtifactSecurityReviews.artifactId, input.artifactId)).for("update").limit(1);
     if (!review) throw new ArtifactSecurityReviewError("NOT_FOUND", "The artifact review was not found.");
+    const expectedEventEvidence = {
+      ...evidence,
+      ...(input.signerFingerprint ? { signerFingerprint: input.signerFingerprint } : {})
+    };
+    const [replay] = await tx.select({
+      actorStaffPrincipalId: appArtifactSecurityReviewEvents.actorStaffPrincipalId,
+      eventType: appArtifactSecurityReviewEvents.eventType,
+      reasonCode: appArtifactSecurityReviewEvents.reasonCode,
+      note: appArtifactSecurityReviewEvents.note,
+      evidence: appArtifactSecurityReviewEvents.evidence
+    }).from(appArtifactSecurityReviewEvents).where(and(
+      eq(appArtifactSecurityReviewEvents.securityReviewId, review.id),
+      eq(appArtifactSecurityReviewEvents.idempotencyKey, input.idempotencyKey)
+    )).limit(1);
+    if (replay) {
+      if (replay.actorStaffPrincipalId !== input.staffPrincipalId || replay.eventType !== input.decision ||
+          replay.reasonCode !== input.reasonCode || replay.note !== input.note.trim() ||
+          JSON.stringify(replay.evidence) !== JSON.stringify(expectedEventEvidence)) {
+        throw new ArtifactSecurityReviewError("IDEMPOTENCY_CONFLICT", "The idempotency key was reused with different decision data.");
+      }
+      return { reviewId: review.id, artifactId: input.artifactId, status: review.status, signerFingerprint: input.signerFingerprint ?? null, replayed: true };
+    }
     if (review.status !== "in_review" || review.reviewerStaffPrincipalId !== input.staffPrincipalId) {
       throw new ArtifactSecurityReviewError("NOT_ASSIGNED", "Only the assigned security reviewer may decide this review.");
     }

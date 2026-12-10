@@ -207,7 +207,6 @@ export async function withdrawMarketplaceReview(db: Database, input: {
       action: "marketplace.review.withdrawn",
       targetType: "review",
       targetId: review.id,
-      reasonCode: "author_withdrawn",
       correlationId: createUuidV7(now.getTime() + 2),
       createdAt: now
     });

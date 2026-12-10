@@ -7,6 +7,10 @@ import {
 
 const HASH = "a".repeat(64);
 
+function firstEvidence(result: NormalizedScanEvidence | readonly NormalizedScanEvidence[]): NormalizedScanEvidence {
+  return Array.isArray(result) ? result[0]! : result as NormalizedScanEvidence;
+}
+
 const privateProvider: ProviderCapabilities = {
   id: "opswat-metadefender", capabilities: ["multi_engine_malware"], maxFileBytes: 100_000,
   commercialUseApproved: true, privateProcessingApproved: true, enabled: true
@@ -38,7 +42,7 @@ test("VirusTotal Private adapter is contextual only and never counts as antiviru
   const digest = await crypto.subtle.digest("SHA-256", fixture);
   const sha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
   const submitted = await adapter.submit({ bytes: fixture.buffer, fileName: "fixture.apk", sha256 });
-  const result = await adapter.getStatus(submitted.jobId);
+  const result = firstEvidence(await adapter.getStatus(submitted.jobId));
   assert.equal(result.verdict, "informational");
   assert.equal(result.coverageClass, "contextual_analysis");
   assert.equal(calls.length, 2);
@@ -60,7 +64,7 @@ test("Ostorlab adapter creates Android scans and remains contextual-only", async
   const digest = await crypto.subtle.digest("SHA-256", fixture);
   const sha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
   const submitted = await adapter.submit({ bytes: fixture.buffer, fileName: "fixture.apk", sha256 });
-  const result = await adapter.getStatus(submitted.jobId, sha256);
+  const result = firstEvidence(await adapter.getStatus(submitted.jobId, sha256));
   assert.equal(result.fileSha256, sha256);
   assert.equal(result.verdict, "suspicious");
   assert.equal(result.coverageClass, "contextual_analysis");
@@ -269,7 +273,7 @@ test("OPSWAT adapter requires commercial/private approval and normalizes async r
       scan_all_result_i: 0, total_detected_avs: 1, total_avs: 12
     }, file_info: { sha256: "a".repeat(64) } })
   });
-  assert.equal((await inconsistent.getStatus("data-87654321")).verdict, "suspicious");
+  assert.equal(firstEvidence(await inconsistent.getStatus("data-87654321")).verdict, "suspicious");
   const incomplete = createOpswatMetaDefenderAdapter({ apiKey: "test-key", maxFileBytes: 1024, commercialUseApproved: true, privateProcessingApproved: true, fetcher: async () => Response.json({ process_info: { progress_percentage: 100 }, scan_results: { scan_all_result_i: 0 } }) });
   await assert.rejects(incomplete.getStatus("data-11111111"), /omitted a valid file SHA-256/);
   assert.equal(createOpswatMetaDefenderAdapter({

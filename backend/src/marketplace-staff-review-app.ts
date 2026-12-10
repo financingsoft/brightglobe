@@ -162,7 +162,8 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     if (status && !["open", "in_progress", "waiting_requester", "waiting_internal", "escalated", "resolved", "closed"].includes(status)) {
       return privateJson({ error: { code: "INVALID_STATUS", message: "The support case status is invalid." } }, 400);
     }
-    const permissions = context.get("staffAuth").permissions;\n    const rawBefore = context.req.query("before");
+    const permissions = context.get("staffAuth").permissions;
+    const rawBefore = context.req.query("before");
     const before = rawBefore ? new Date(rawBefore) : undefined;
     if (before && Number.isNaN(before.getTime())) return privateJson({ error: { code: "INVALID_CURSOR", message: "The before cursor must be an ISO timestamp." } }, 400);
     const data = await listStaffSupportCases(options.db, { limit, status: status as never, before, canReadRestricted: permissions.has("globe.play.evidence.read") });

@@ -78,7 +78,7 @@ function readPrivateConfiguration(bindings: MarketplacePrivateBindings) {
 }
 
 const worker = {
-  async scheduled(_controller: ScheduledController, bindings: MarketplacePrivateBindings): Promise<void> {
+  async scheduled(_controller: { scheduledTime: number; cron: string; noRetry(): void }, bindings: MarketplacePrivateBindings): Promise<void> {
     const databaseUrl = bindings.APK_SCAN_DATABASE_URL?.trim() ?? "";
     const apiKey = bindings.OPSWAT_API_KEY?.trim() ?? "";
     const enabled = bindings.APK_SCAN_ENABLED === "true";

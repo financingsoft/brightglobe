@@ -250,3 +250,6 @@ OPSWAT activation also requires a live API-key metadata preflight: the adapter c
 
 
 OPSWAT APK manifest lookup is now used after a clean malware scan to extract the package identifier, version name/code, SDK levels, debuggable flag and requested permissions from the verified SHA-256. The adapter checks remaining reputation quota before this lookup. A missing manifest, package mismatch, debuggable build or absent signer-certificate fingerprint forces manual review; the documented manifest response does not provide a signing-certificate fingerprint, so signer continuity is still not implemented. Official endpoint: https://www.opswat.com/docs/mdcloud/metadefender-cloud-api-v4/hash-apkmanifest.
+
+
+OPSWAT submission must explicitly set `samplesharing: 0` on every `POST /v4/file` request. When the approved private-processing option is enabled, it also sets `privateProcessing: 1`, which restricts result visibility to the submitting API key. These request flags are mandatory in addition to checking the paid account, private-scan entitlement, expiration and file-size allowance. The implementation is aligned to the current OPSWAT API v4 documentation: `GET /apikey/`, `GET /apikey/limits/status`, `POST /file`, and `GET /hash/{apk_hash}/apk-manifest`.

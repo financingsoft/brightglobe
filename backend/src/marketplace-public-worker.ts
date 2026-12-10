@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { createDatabase } from "./db/client.js";
 import { appArtifacts, appReleaseTracks, appReleases, appVersions, apps, storageObjectVersions } from "./db/marketplace-schema.js";
 import type { ArtifactR2Bucket } from "./services/marketplace-artifact-promotion.js";
@@ -81,7 +81,7 @@ async function getLatestPublicRelease(db: ReturnType<typeof createDatabase>["db"
         eq(appReleases.status, "active"), eq(appReleaseTracks.status, "active"),
         eq(appReleaseTracks.publicAccess, true), eq(appArtifacts.approvalStatus, "approved"),
         eq(storageObjectVersions.status, "approved"), eq(storageObjectVersions.bucketName, bucketName)
-      )).orderBy(appReleases.activatedAt).limit(1);
+      )).orderBy(desc(appReleases.activatedAt)).limit(1);
     if (row && row.storageObjectKey.startsWith("approved/") &&
         row.artifactSha256 === row.storageSha256 && row.artifactSizeBytes === row.storageSizeBytes &&
         row.storageObjectEtag && row.storageContentType === "application/vnd.android.package-archive" &&

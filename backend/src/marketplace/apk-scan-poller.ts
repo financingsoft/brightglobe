@@ -181,9 +181,27 @@ export async function pollPendingOpswatJobs(input: {
         nextPollAt: exhausted ? null : pollRetryAt(now, attemptCount),
         lastErrorCode: "provider_poll_failed", updatedAt: now
       }).where(eq(appArtifactScanProviderJobs.id, job.id));
-      if (exhausted) await input.database.update(appArtifactScanRuns).set({
-        verdict: "error", completedAt: now, scanDurationMs: Math.max(0, now.getTime() - job.startedAt.getTime())
-      }).where(eq(appArtifactScanRuns.id, job.runId));
+      if (exhausted) await input.database.transaction(async (tx) => {
+        await tx.update(appArtifactScanRuns).set({
+          verdict: "error", completedAt: now, scanDurationMs: Math.max(0, now.getTime() - job.startedAt.getTime())
+        }).where(eq(appArtifactScanRuns.id, job.runId));
+        if (job.sizeBytes !== null && job.sizeBytes > 0 && job.detectedMime === "application/vnd.android.package-archive") {
+          const [created] = await tx.insert(appArtifacts).values({
+            id: createUuidV7(now.getTime() + attemptCount + 10), appVersionId: job.appVersionId,
+            artifactFormat: "apk", storageObjectVersionId: job.quarantineStorageObjectVersionId,
+            sha256: job.sha256, sizeBytes: job.sizeBytes, detectedMime: job.detectedMime,
+            packageIdentifier: job.expectedPackageIdentifier, signerFingerprint: null,
+            provenance: { scanRunId: job.runId, providerJobId: job.id, provider: "opswat-metadefender", findings: ["provider_poll_failed"], signerFingerprintVerified: false },
+            scanStatus: "error", approvalStatus: "pending", createdAt: now
+          }).onConflictDoNothing({ target: appArtifacts.storageObjectVersionId }).returning({ id: appArtifacts.id });
+          const [artifact] = created ? [created] : await tx.select({ id: appArtifacts.id }).from(appArtifacts)
+            .where(eq(appArtifacts.storageObjectVersionId, job.quarantineStorageObjectVersionId)).limit(1);
+          if (artifact) await tx.insert(appArtifactSecurityReviews).values({
+            id: createUuidV7(now.getTime() + attemptCount + 11), artifactId: artifact.id,
+            status: "pending", createdAt: now, updatedAt: now
+          }).onConflictDoNothing({ target: appArtifactSecurityReviews.artifactId });
+        }
+      });
       const [health] = await input.database.select().from(appArtifactScanProviderHealth).where(eq(appArtifactScanProviderHealth.providerId, "opswat-metadefender")).limit(1);
       if (health) {
         const failures = health.consecutiveFailures + 1;

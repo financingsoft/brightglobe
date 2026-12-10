@@ -65,7 +65,7 @@ async function lockPublishedReview(tx: Parameters<Parameters<Database["transacti
   const [review] = await tx.select({
     id: reviews.id, status: reviews.status, publishedRevisionId: reviews.publishedRevisionId
   }).from(reviews).where(and(eq(reviews.id, input.reviewId), eq(reviews.appId, input.appId)))
-    .for("update").limit(1);
+    .limit(1);
   if (!review) throw new MarketplacePublisherResponseError("NOT_FOUND", "The review was not found.");
   if (review.status !== "published" || !review.publishedRevisionId) {
     throw new MarketplacePublisherResponseError("INVALID_STATE", "Publisher responses are available only for published reviews.");

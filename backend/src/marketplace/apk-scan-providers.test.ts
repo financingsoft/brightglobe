@@ -56,7 +56,10 @@ test("OPSWAT adapter requires commercial/private approval and normalizes async r
       } });
     }
   });
-  const submitted = await adapter.submit({ bytes: new ArrayBuffer(4), fileName: "fixture.apk", sha256: "a".repeat(64) });
+  const fixture = new Uint8Array([0x50, 0x4b, 0x03, 0x04]);
+  const digest = await crypto.subtle.digest("SHA-256", fixture);
+  const sha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  const submitted = await adapter.submit({ bytes: fixture.buffer, fileName: "fixture.apk", sha256 });
   assert.equal(submitted.jobId, "data-12345678");
   const result = await adapter.getStatus(submitted.jobId);
   assert.equal(result.verdict, "clean");

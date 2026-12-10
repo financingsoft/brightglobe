@@ -12,6 +12,8 @@ const appealId = "0194a1a0-7b00-7000-8000-000000000002";
 const reportId = "0194a1a0-7b00-7000-8000-000000000003";
 const publisherResponseId = "0194a1a0-7b00-7000-8000-000000000004";
 const publisherReviewId = "0194a1a0-7b00-7000-8000-000000000005";
+const artifactId = "0194a1a0-7b00-7000-8000-000000000006";
+const releaseId = "0194a1a0-7b00-7000-8000-000000000007";
 let publisherResponseDecision: { body: Record<string, unknown>; idempotencyKey: string | null } | null = null;
 
 async function json(route: Route, data: unknown, status = 200) {
@@ -189,6 +191,37 @@ async function installStaffApi(page: Page) {
       } });
       return;
     }
+    if (path === "/api/v1/staff/play/artifacts/security-reviews" && method === "GET") {
+      await json(route, { data: [{ id: artifactId, artifactId, appSlug: "safe-apk-app", versionName: "1.0.0", versionCode: "1", packageIdentifier: "com.example.safeapk", sha256: "a".repeat(64), reviewStatus: "pending", scanStatus: "suspicious", approvalStatus: "pending", createdAt: "2026-12-10T08:00:00.000Z" }] });
+      return;
+    }
+    if (path === "/api/v1/staff/play/artifacts/release-approvals" && method === "GET") {
+      await json(route, { data: [{ id: artifactId, artifactId, appSlug: "safe-apk-app", versionName: "1.0.0", versionCode: "1", packageIdentifier: "com.example.safeapk", sha256: "a".repeat(64), securityReviewerStaffPrincipalId: "staff-security-reviewer", reviewStatus: "security_cleared", approvalStatus: "pending" }] });
+      return;
+    }
+    if (path === "/api/v1/staff/play/artifacts/" + artifactId + "/security-review" && method === "GET") {
+      await json(route, { data: {
+        id: artifactId, reviewId: "0194a1a0-7b00-7000-8000-000000000008", reviewStatus: activeReportQueue === "release-approvals" ? "security_cleared" : "pending",
+        reviewerStaffPrincipalId: "staff-security-reviewer", appSlug: "safe-apk-app", appName: "Safe APK App",
+        versionName: "1.0.0", versionCode: "1", packageIdentifier: "com.example.safeapk",
+        sha256: "a".repeat(64), sizeBytes: 4096, scanStatus: "suspicious", approvalStatus: "pending",
+        signerFingerprint: "b".repeat(64), provenance: { provider: "opswat-metadefender" }, events: []
+      } });
+      return;
+    }
+    if (path === "/api/v1/staff/play/releases" && method === "GET") {
+      await json(route, { data: [{ id: releaseId, appSlug: "safe-apk-app", versionName: "1.0.0", trackType: "beta", status: "active", rolloutPercent: 10, publicAccess: true }] });
+      return;
+    }
+    if (path === "/api/v1/staff/play/releases/" + releaseId && method === "GET") {
+      await json(route, { data: {
+        id: releaseId, appSlug: "safe-apk-app", versionName: "1.0.0", versionCode: "1",
+        trackType: "beta", status: "active", rolloutPercent: 10, publicAccess: true,
+        signerFingerprint: "b".repeat(64), sha256: "a".repeat(64),
+        rollbackTargetReleaseId: "0194a1a0-7b00-7000-8000-000000000009", events: []
+      } });
+      return;
+    }
     if ((path === "/api/v1/staff/step-up/" || path === "/api/v1/staff/step-up") && method === "POST") {
       const body = request.postDataJSON() as { operation?: string; code?: string };
       expect(["globe.play.listing.approve", "globe.play.listing.takedown"]).toContain(body.operation);
@@ -300,4 +333,22 @@ test("appeal and report queues are separate staff work surfaces", async ({ page 
   await expect(page.getByText("Enforcement record · Read only")).toBeVisible();
   await expect(page.getByText("Not restored")).toBeVisible();
   await expect(page.getByRole("button", { name: /restore/i })).toHaveCount(0);
+});
+
+test("APK security, release approval and release operations are separate staff queues", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "APK security" }).click();
+  await page.getByRole("button", { name: /safe-apk-app/ }).click();
+  await expect(page.getByRole("heading", { name: "Quarantined APK evidence" })).toBeVisible();
+  await expect(page.getByText("com.example.safeapk")).toBeVisible();
+
+  await page.getByRole("button", { name: "Release approvals" }).click();
+  await page.getByRole("button", { name: /safe-apk-app/ }).click();
+  await expect(page.getByRole("heading", { name: "Independent security clearance" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Release approval · separate staff principal + TOTP" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Release operations" }).click();
+  await page.getByRole("button", { name: /safe-apk-app/ }).click();
+  await expect(page.getByRole("heading", { name: "Release status" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Release operations · TOTP required" })).toBeVisible();
 });

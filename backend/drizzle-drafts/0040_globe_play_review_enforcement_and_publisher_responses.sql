@@ -106,6 +106,9 @@ GRANT SELECT ON TABLE marketplace.reviews,
   marketplace.publisher_responses,
   marketplace.publisher_response_revisions
   TO brightglobe_play_staff_review_app;
+-- The review row is locked while checking response eligibility so moderation
+-- cannot approve a response concurrently with a review state transition.
+GRANT UPDATE (updated_at) ON TABLE marketplace.reviews TO brightglobe_play_staff_review_app;
 GRANT UPDATE (status, published_revision_id, pending_revision_id, updated_at)
   ON TABLE marketplace.publisher_responses TO brightglobe_play_staff_review_app;
 GRANT UPDATE (moderation_status, reviewed_by_staff_principal_id, decision_code, reviewed_at)

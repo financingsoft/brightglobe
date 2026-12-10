@@ -1176,7 +1176,10 @@ export const marketplaceSchema = {
   auditEvents,
   domainOutbox,
   projectionEventReceipts,
-  projectionAggregateWatermarks
+  projectionAggregateWatermarks,
+  supportCases,
+  supportCaseMessages,
+  supportCaseEvents
 };
 
 

@@ -141,7 +141,7 @@ async function handleRequest(request: Request, bindings: MarketplacePublicBindin
       const signedUrl = new URL(downloadPath, url.origin);
       signedUrl.searchParams.set("expires", String(expires));
       signedUrl.searchParams.set("signature", signature);
-      return Response.json({ data: { url: signedUrl.toString(), expiresAt: new Date(expires * 1000).toISOString(), versionName: release.versionName, versionCode: release.versionCode } }, {
+      return Response.json({ data: { url: signedUrl.toString(), expiresAt: new Date(expires * 1000).toISOString(), versionName: release.versionName, versionCode: release.versionCode }, meta: { schemaVersion: 1 } }, {
         headers: privateNoStoreHeaders({ "Content-Type": "application/json; charset=utf-8" })
       });
     }

@@ -4,13 +4,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { authClient } from "@/lib/auth-client";
 import { newIdempotencyKey, staffAction, staffApi, StaffApiError } from "@/lib/staff-api";
 
-type QueueName = "listings" | "appeals" | "reports" | "copyright" | "takedowns";
+type QueueName = "listings" | "appeals" | "publisher-responses" | "reports" | "copyright" | "takedowns";
 type JsonRecord = Record<string, unknown>;
 type QueueItem = JsonRecord & { id: string; status?: string; createdAt?: string; submittedAt?: string };
 
 const queueConfig: Record<QueueName, { label: string; path: string; singular: string }> = {
   listings: { label: "Listing review", path: "/api/v1/staff/play/submissions?limit=100", singular: "submission" },
   appeals: { label: "Appeals", path: "/api/v1/staff/play/appeals?limit=100", singular: "appeal" },
+  "publisher-responses": { label: "Publisher responses", path: "/api/v1/staff/play/publisher-responses?limit=100", singular: "publisher response" },
   reports: { label: "User reports", path: "/api/v1/staff/play-reports/?queue=reports&limit=100", singular: "report" },
   copyright: { label: "Copyright / IP", path: "/api/v1/staff/play-reports/?queue=copyright&limit=100", singular: "notice" },
   takedowns: { label: "Takedown history", path: "/api/v1/staff/play-reports/?queue=takedowns&limit=100", singular: "takedown" }
@@ -41,6 +42,7 @@ function dateLabel(value: unknown) {
 function titleFor(item: QueueItem, queue: QueueName) {
   if (queue === "listings") return value(item.appSlug, value(item.appId, "Listing submission"));
   if (queue === "appeals") return "Appeal · " + value(item.submissionId, item.id).slice(0, 18);
+  if (queue === "publisher-responses") return "Publisher response · " + value(item.reviewId, item.id).slice(0, 18);
   if (queue === "takedowns") return "Takedown · " + value(item.appId, item.id).slice(0, 18);
   return value(item.reportType, "Report") + " · " + value(item.reasonCode, item.id);
 }
@@ -159,6 +161,11 @@ export function StaffConsole() {
     setDetailBusy(true);
     setError("");
     try {
+      if (name === "publisher-responses") {
+        setDetail(item);
+        setAssignmentHistory(null);
+        return;
+      }
       const path = name === "listings"
         ? "/api/v1/staff/play/submissions/" + encodeURIComponent(item.id)
         : name === "appeals"
@@ -203,7 +210,7 @@ export function StaffConsole() {
       const statusMatches = statusFilter === "all" || value(item.status, "unknown") === statusFilter;
       const searchable = [
         item.id, item.appId, item.appSlug, item.appType, item.reportType,
-        item.reasonCode, item.submissionId, item.developerId
+        item.reasonCode, item.submissionId, item.developerId, item.reviewId, item.responseId
       ].map((part) => value(part, "")).join(" ").toLowerCase();
       return statusMatches && (!query || searchable.includes(query));
     });
@@ -241,7 +248,8 @@ export function StaffConsole() {
       setNote("");
       setNotice("Action recorded successfully. The case history has been refreshed.");
       await loadQueue(queue);
-      await loadDetail(selected, queue);
+      if (queue === "publisher-responses") { setSelected(null); setDetail(null); }
+      else await loadDetail(selected, queue);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "The action could not be completed.");
     } finally {
@@ -297,7 +305,7 @@ export function StaffConsole() {
       <div className="shell">
         <aside className="sidebar" aria-label="Review queues">
           <div className="sidebar-label">Work queues</div>
-          {(["listings", "appeals", "reports", "copyright", "takedowns"] as QueueName[]).map((name) => (
+          {(["listings", "appeals", "publisher-responses", "reports", "copyright", "takedowns"] as QueueName[]).map((name) => (
             <button key={name} type="button" className={"nav-button" + (queue === name ? " active" : "")} onClick={() => { setQueue(name); setSelected(null); setDetail(null); setSearchText(""); setStatusFilter("all"); setAssignmentFilter("all"); setNote(""); setTotpCode(""); setClaimReason("Claimed for review from the Staff Review Console."); setError(""); setNotice(""); }}>
               <span>{queueConfig[name].label}</span>
               {queue === name ? <span className="nav-count">{items.length}</span> : null}
@@ -354,6 +362,30 @@ export function StaffConsole() {
                     <div className="detail-cell"><div className="detail-label">App / submission</div><div className="detail-value">{value(detail.appSlug, value(detail.appId, value(detail.submissionId)))}</div></div>
                     <div className="detail-cell"><div className="detail-label">Created / submitted</div><div className="detail-value">{dateLabel(detail.submittedAt ?? detail.createdAt)}</div></div>
                   </div>
+
+                  {queue === "publisher-responses" ? (
+                    <div className="detail-section">
+                      <h3>Publisher response · Pending revision</h3>
+                      <div className="detail-grid">
+                        <div className="detail-cell"><div className="detail-label">Response ID</div><div className="detail-value">{value(detail.responseId, selected.id)}</div></div>
+                        <div className="detail-cell"><div className="detail-label">Review ID</div><div className="detail-value">{value(detail.reviewId)}</div></div>
+                        <div className="detail-cell"><div className="detail-label">Developer organization</div><div className="detail-value">{value(detail.developerId)}</div></div>
+                        <div className="detail-cell"><div className="detail-label">Submitted</div><div className="detail-value">{dateLabel(detail.createdAt)}</div></div>
+                      </div>
+                      <div className="detail-label" style={{ marginTop: 12 }}>Submitted response text</div>
+                      <p className="detail-value">{value(detail.body, "No response text was supplied.")}</p>
+                      <div className="detail-section">
+                        <h3>Moderation decision</h3>
+                        <div className="field"><label htmlFor="publisher-response-reason-code">Policy reason code</label><input id="publisher-response-reason-code" value={reasonCode} onChange={(event) => setReasonCode(event.target.value)} /></div>
+                        <div className="field"><label htmlFor="publisher-response-note">Internal moderation note</label><textarea id="publisher-response-note" value={note} onChange={(event) => setNote(event.target.value)} placeholder="Record the policy basis for this decision." /></div>
+                        <div className="btn-row">
+                          <button className="btn success" disabled={actionBusy || !note.trim()} onClick={() => void runAction("publisher-response-approve", "/api/v1/staff/play/publisher-responses/" + selected.id + "/decision", { decision: "approved", reasonCode, note })}>Approve response</button>
+                          <button className="btn danger" disabled={actionBusy || !note.trim()} onClick={() => void runAction("publisher-response-reject", "/api/v1/staff/play/publisher-responses/" + selected.id + "/decision", { decision: "rejected", reasonCode, note })}>Reject response</button>
+                        </div>
+                        <p className="detail-value">Approval publishes only this response revision. Rejection of an edit preserves the previously approved response. The response never changes the user's review, rating or votes.</p>
+                      </div>
+                    </div>
+                  ) : null}
 
                   {queue === "listings" ? (
                     <>

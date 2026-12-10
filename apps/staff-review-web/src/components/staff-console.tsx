@@ -4,12 +4,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { authClient } from "@/lib/auth-client";
 import { newIdempotencyKey, staffAction, staffApi, StaffApiError } from "@/lib/staff-api";
 
-type QueueName = "listings" | "appeals" | "publisher-responses" | "reports" | "copyright" | "takedowns";
+type QueueName = "listings" | "artifact-security" | "appeals" | "publisher-responses" | "reports" | "copyright" | "takedowns";
 type JsonRecord = Record<string, unknown>;
 type QueueItem = JsonRecord & { id: string; status?: string; createdAt?: string; submittedAt?: string };
 
 const queueConfig: Record<QueueName, { label: string; path: string; singular: string }> = {
   listings: { label: "Listing review", path: "/api/v1/staff/play/submissions?limit=100", singular: "submission" },
+  "artifact-security": { label: "APK security", path: "/api/v1/staff/play/artifacts/security-reviews?limit=100", singular: "artifact" },
   appeals: { label: "Appeals", path: "/api/v1/staff/play/appeals?limit=100", singular: "appeal" },
   "publisher-responses": { label: "Publisher responses", path: "/api/v1/staff/play/publisher-responses?limit=100", singular: "publisher response" },
   reports: { label: "User reports", path: "/api/v1/staff/play-reports/?queue=reports&limit=100", singular: "report" },
@@ -41,6 +42,7 @@ function dateLabel(value: unknown) {
 
 function titleFor(item: QueueItem, queue: QueueName) {
   if (queue === "listings") return value(item.appSlug, value(item.appId, "Listing submission"));
+  if (queue === "artifact-security") return value(item.appSlug, "APK") + " · " + value(item.versionName, "Version") + " · " + value(item.id).slice(0, 8);
   if (queue === "appeals") return "Appeal · " + value(item.submissionId, item.id).slice(0, 18);
   if (queue === "publisher-responses") return "Publisher response · " + value(item.reviewId, item.id).slice(0, 18);
   if (queue === "takedowns") return "Takedown · " + value(item.appId, item.id).slice(0, 18);
@@ -124,6 +126,8 @@ export function StaffConsole() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [claimReason, setClaimReason] = useState("Claimed for review from the Staff Review Console.");
+  const [signerFingerprint, setSignerFingerprint] = useState("");
+  const [signerEvidenceHash, setSignerEvidenceHash] = useState("");
   const [reasonCode, setReasonCode] = useState("policy.review");
   const [note, setNote] = useState("");
   const [totpCode, setTotpCode] = useState("");
@@ -168,9 +172,11 @@ export function StaffConsole() {
       }
       const path = name === "listings"
         ? "/api/v1/staff/play/submissions/" + encodeURIComponent(item.id)
-        : name === "appeals"
-          ? "/api/v1/staff/play/appeals/" + encodeURIComponent(item.id)
-          : "/api/v1/staff/play-reports/" + encodeURIComponent(item.id);
+        : name === "artifact-security"
+          ? "/api/v1/staff/play/artifacts/" + encodeURIComponent(item.id) + "/security-review"
+          : name === "appeals"
+            ? "/api/v1/staff/play/appeals/" + encodeURIComponent(item.id)
+            : "/api/v1/staff/play-reports/" + encodeURIComponent(item.id);
       if (name === "listings") {
         const [data, history] = await Promise.all([
           staffApi<JsonRecord>(path),
@@ -305,8 +311,8 @@ export function StaffConsole() {
       <div className="shell">
         <aside className="sidebar" aria-label="Review queues">
           <div className="sidebar-label">Work queues</div>
-          {(["listings", "appeals", "publisher-responses", "reports", "copyright", "takedowns"] as QueueName[]).map((name) => (
-            <button key={name} type="button" className={"nav-button" + (queue === name ? " active" : "")} onClick={() => { setQueue(name); setSelected(null); setDetail(null); setSearchText(""); setStatusFilter("all"); setAssignmentFilter("all"); setNote(""); setTotpCode(""); setClaimReason("Claimed for review from the Staff Review Console."); setReasonCode(name === "publisher-responses" ? "other_policy_violation" : "policy.review"); setError(""); setNotice(""); }}>
+          {(["listings", "artifact-security", "appeals", "publisher-responses", "reports", "copyright", "takedowns"] as QueueName[]).map((name) => (
+            <button key={name} type="button" className={"nav-button" + (queue === name ? " active" : "")} onClick={() => { setQueue(name); setSelected(null); setDetail(null); setSearchText(""); setStatusFilter("all"); setAssignmentFilter("all"); setNote(""); setTotpCode(""); setClaimReason("Claimed for review from the Staff Review Console."); setReasonCode(name === "publisher-responses" ? "other_policy_violation" : name === "artifact-security" ? "apk.security_review" : "policy.review"); setSignerFingerprint(""); setSignerEvidenceHash(""); setError(""); setNotice(""); }}>
               <span>{queueConfig[name].label}</span>
               {queue === name ? <span className="nav-count">{items.length}</span> : null}
             </button>
@@ -387,6 +393,43 @@ export function StaffConsole() {
                         <p className="detail-value">Approval publishes only this response revision. Rejection of an edit preserves the previously approved response. The response never changes the user's review, rating or votes.</p>
                       </div>
                     </div>
+                  ) : null}
+
+                  {queue === "artifact-security" ? (
+                    <>
+                      <div className="detail-section">
+                        <h3>Quarantined APK evidence</h3>
+                        <div className="detail-value">Package: {value(detail.packageIdentifier)} · Version: {value(detail.versionName)} ({value(detail.versionCode)})</div>
+                        <div className="detail-value">SHA-256: {value(detail.sha256)}</div>
+                        <div className="detail-value">Provider scan state: {value(detail.scanStatus)} · Artifact approval: {value(detail.approvalStatus)}</div>
+                        <h4>Scanner provenance</h4>
+                        <pre className="json">{pretty(detail.provenance)}</pre>
+                        <h4>Append-only review history</h4>
+                        {selectedEvents.map((event, index) => (
+                          <div className="event" key={value(event.id, String(index))}>
+                            <div className="event-title">{value(event.eventType, "Review event")}</div>
+                            <div className="event-meta">{dateLabel(event.createdAt)} · {value(event.reasonCode, "No reason code")}</div>
+                            <div className="detail-value">{value(event.note)}</div>
+                            {event.evidence ? <pre className="json">{pretty(event.evidence)}</pre> : null}
+                          </div>
+                        ))}
+                      </div>
+                      <div className="detail-section">
+                        <h3>Security reviewer actions</h3>
+                        <div className="field"><label htmlFor="artifact-claim-reason">Claim reason</label><input id="artifact-claim-reason" value={claimReason} onChange={(event) => setClaimReason(event.target.value)} /></div>
+                        <button className="btn secondary" type="button" disabled={actionBusy || detail.reviewStatus !== "pending"} onClick={() => void runAction("artifact-claim", "/api/v1/staff/play/artifacts/" + selected.id + "/security-review/claim", { reason: claimReason.trim() })}>Claim APK review</button>
+                        <div className="field"><label htmlFor="artifact-reason-code">Reason code</label><input id="artifact-reason-code" value={reasonCode} onChange={(event) => setReasonCode(event.target.value)} /></div>
+                        <div className="field"><label htmlFor="artifact-note">Finding / decision note</label><textarea id="artifact-note" value={note} onChange={(event) => setNote(event.target.value)} placeholder="Record exact evidence and verification steps." /></div>
+                        <button className="btn secondary" type="button" disabled={actionBusy || !note.trim() || detail.reviewStatus !== "in_review"} onClick={() => void runAction("artifact-finding", "/api/v1/staff/play/artifacts/" + selected.id + "/security-review/findings", { reasonCode, note, evidence: {} })}>Record finding</button>
+                        <div className="field"><label htmlFor="artifact-signer-fingerprint">Signer certificate SHA-256 fingerprint</label><input id="artifact-signer-fingerprint" value={signerFingerprint} onChange={(event) => setSignerFingerprint(event.target.value.toLowerCase().replace(/[^a-f0-9]/g, "").slice(0, 64))} maxLength={64} /></div>
+                        <div className="field"><label htmlFor="artifact-signer-evidence">Signer verification evidence SHA-256</label><input id="artifact-signer-evidence" value={signerEvidenceHash} onChange={(event) => setSignerEvidenceHash(event.target.value.toLowerCase().replace(/[^a-f0-9]/g, "").slice(0, 64))} maxLength={64} /></div>
+                        <p className="detail-value">Signer verification is recorded as manual security review until an approved Worker-compatible signature parser is qualified. A hash is required for the supporting certificate evidence.</p>
+                        <div className="btn-row">
+                          <button className="btn success" type="button" disabled={actionBusy || !note.trim() || signerFingerprint.length !== 64 || signerEvidenceHash.length !== 64 || detail.reviewStatus !== "in_review"} onClick={() => void runAction("artifact-clear", "/api/v1/staff/play/artifacts/" + selected.id + "/security-review/decision", { decision: "security_cleared", reasonCode, note, signerFingerprint, evidence: { verificationMethod: "manual_security_review", signerCertificateEvidenceHash: signerEvidenceHash } })}>Clear security review</button>
+                          <button className="btn danger" type="button" disabled={actionBusy || !note.trim() || detail.reviewStatus !== "in_review"} onClick={() => void runAction("artifact-reject", "/api/v1/staff/play/artifacts/" + selected.id + "/security-review/decision", { decision: "rejected", reasonCode, note })}>Reject artifact</button>
+                        </div>
+                      </div>
+                    </>
                   ) : null}
 
                   {queue === "listings" ? (

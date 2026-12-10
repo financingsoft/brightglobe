@@ -1,0 +1,89 @@
+import { and, asc, eq, isNotNull, lte } from "drizzle-orm";
+import type { Database } from "../db/client.js";
+import { appArtifactScanProviderEvidence, appArtifactScanProviderJobs, appArtifactScanRuns } from "../db/marketplace-schema.js";
+import { createUuidV7 } from "../identity/ids.js";
+import { createOpswatMetaDefenderAdapter } from "./apk-scan-providers.js";
+
+async function digest(value: string): Promise<string> {
+  const bytes = await new Blob([value]).arrayBuffer();
+  const hash = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+export async function pollPendingOpswatJobs(input: {
+  database: Database; apiKey: string; maxFileBytes: number; now?: Date; batchSize?: number;
+}) {
+  const now = input.now ?? new Date();
+  const adapter = createOpswatMetaDefenderAdapter({
+    apiKey: input.apiKey, maxFileBytes: input.maxFileBytes,
+    commercialUseApproved: true, privateProcessingApproved: true
+  });
+  const jobs = await input.database.select({
+    id: appArtifactScanProviderJobs.id, providerJobId: appArtifactScanProviderJobs.providerJobId,
+    attempts: appArtifactScanProviderJobs.attemptCount, runId: appArtifactScanRuns.id,
+    startedAt: appArtifactScanRuns.startedAt
+  }).from(appArtifactScanProviderJobs)
+    .innerJoin(appArtifactScanRuns, eq(appArtifactScanProviderJobs.scanRunId, appArtifactScanRuns.id))
+    .where(and(
+      eq(appArtifactScanProviderJobs.providerId, "opswat-metadefender"),
+      eq(appArtifactScanProviderJobs.status, "pending"),
+      isNotNull(appArtifactScanProviderJobs.providerJobId),
+      lte(appArtifactScanProviderJobs.nextPollAt, now)
+    )).orderBy(asc(appArtifactScanProviderJobs.nextPollAt)).limit(input.batchSize ?? 5);
+  let polled = 0;
+  for (const job of jobs) {
+    const attemptCount = job.attempts + 1;
+    try {
+      const result = await adapter.getStatus(job.providerJobId as string);
+      const evidence = JSON.stringify({
+        provider: result.provider, providerJobId: result.providerJobId, verdict: result.verdict,
+        detectionCount: result.detectionCount ?? null, engineCount: result.engineCount ?? null,
+        completedAt: result.completedAt ?? null, findings: result.findings
+      });
+      await input.database.transaction(async (tx) => {
+        await tx.insert(appArtifactScanProviderEvidence).values({
+          id: createUuidV7(now.getTime() + attemptCount), providerJobId: job.id,
+          evidenceType: "poll_result", providerApiVersion: "v4",
+          evidenceSha256: await digest(evidence), normalizedEvidence: JSON.parse(evidence) as Record<string, unknown>,
+          callbackVerified: false, createdAt: now
+        }).onConflictDoNothing();
+        if (result.verdict === "pending") {
+          const exhausted = attemptCount >= 12;
+          await tx.update(appArtifactScanProviderJobs).set({
+            attemptCount, status: exhausted ? "manual_review" : "pending",
+            verdict: exhausted ? "error" : "pending",
+            nextPollAt: exhausted ? null : new Date(now.getTime() + Math.min(30 * 60_000, 60_000 * 2 ** Math.min(attemptCount, 5))),
+            lastErrorCode: exhausted ? "provider_poll_limit_exceeded" : null, updatedAt: now
+          }).where(eq(appArtifactScanProviderJobs.id, job.id));
+          if (exhausted) await tx.update(appArtifactScanRuns).set({
+            verdict: "error", completedAt: now, scanDurationMs: Math.max(0, now.getTime() - job.startedAt.getTime())
+          }).where(eq(appArtifactScanRuns.id, job.runId));
+        } else {
+          const manual = result.verdict === "suspicious" || result.verdict === "unsupported" || result.verdict === "error";
+          await tx.update(appArtifactScanProviderJobs).set({
+            attemptCount, status: manual ? "manual_review" : "completed", verdict: result.verdict,
+            nextPollAt: null, completedAt: now, updatedAt: now
+          }).where(eq(appArtifactScanProviderJobs.id, job.id));
+          await tx.update(appArtifactScanRuns).set({
+            verdict: result.verdict === "unsupported" || result.verdict === "error" ? "error" : result.verdict,
+            completedAt: now, scanDurationMs: Math.max(0, now.getTime() - job.startedAt.getTime()),
+            findings: [...result.findings]
+          }).where(eq(appArtifactScanRuns.id, job.runId));
+        }
+      });
+      polled += 1;
+    } catch {
+      const exhausted = attemptCount >= 12;
+      await input.database.update(appArtifactScanProviderJobs).set({
+        attemptCount, status: exhausted ? "manual_review" : "pending",
+        verdict: exhausted ? "error" : "pending",
+        nextPollAt: exhausted ? null : new Date(now.getTime() + Math.min(30 * 60_000, 60_000 * 2 ** Math.min(attemptCount, 5))),
+        lastErrorCode: "provider_poll_failed", updatedAt: now
+      }).where(eq(appArtifactScanProviderJobs.id, job.id));
+      if (exhausted) await input.database.update(appArtifactScanRuns).set({
+        verdict: "error", completedAt: now, scanDurationMs: Math.max(0, now.getTime() - job.startedAt.getTime())
+      }).where(eq(appArtifactScanRuns.id, job.runId));
+    }
+  }
+  return polled;
+}

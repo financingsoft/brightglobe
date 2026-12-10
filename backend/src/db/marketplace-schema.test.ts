@@ -155,6 +155,10 @@ test("Globe-hosted artifact publication requires approval, clean scan and verifi
   assert.match(migration, /approval_status <> 'approved'/i);
   assert.match(migration, /scan_status <> 'clean'/i);
   assert.match(migration, /signer_fingerprint IS NULL/i);
+  assert.match(migration, /signerVerification,verified/i);
+  assert.match(migration, /signerVerification,verifierVersion/i);
+  assert.match(migration, /signerVerification,evidenceSha256/i);
+  assert.match(migration, /signatureScheme/i);
   assert.match(migration, /scan\.verdict = 'clean'/i);
   assert.match(migration, /scan\.signer_fingerprint = artifact_record\.signer_fingerprint/i);
   assert.match(migration, /verification_status = 'revoked'/i);

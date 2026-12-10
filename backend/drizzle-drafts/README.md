@@ -42,3 +42,8 @@ All five files remain draft-only. The Worker scheduler is disabled unless an iso
 ## Provider health and kill switch drafts (0046–0047)
 
 `0046_marketplace_apk_scan_provider_health.sql` adds a disabled-by-default provider health record and circuit-breaker state. `0047_marketplace_apk_scan_provider_health_worker_grants.sql` lets the scanner update only circuit telemetry; it cannot change the operator-controlled `enabled` kill switch. The provider remains inactive until a qualified vendor is approved and an operator explicitly enables it. These are draft-only and must be validated on disposable PostgreSQL before any environment rollout.
+
+
+## Artifact security review and release lifecycle draft (0048)
+
+`0048_marketplace_artifact_security_and_releases.sql` adds the independent staff artifact-security review queue and append-only events, release tracks, immutable release records and release event history. It grants the existing Staff Review Worker narrow access to review, release and artifact-promotion state, and the existing public-reader role read-only access to the approved release metadata required by signed-download authorization. It does not create a Worker, role, credential or bucket, and it does not apply itself to any shared database. The migration is validated only on disposable PostgreSQL in CI.

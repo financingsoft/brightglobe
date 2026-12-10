@@ -337,6 +337,7 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
     const afterRevisionEvents = await db.select().from(domainOutbox).where(eq(domainOutbox.aggregateId, moderationReview.reviewId));
     assert.equal(afterRevisionEvents.length, 2);
     assert.equal(afterRevisionEvents[1]?.aggregateVersion, 3);
+    assert.equal((afterRevisionEvents[1]?.payload as { projection?: { publisherResponse?: unknown } }).projection?.publisherResponse, null);
 
     await db.insert(developerMemberships).values([
       { developerId: organization.id, canonicalUserId: releaseManagerId, role: "release_manager", status: "active", createdByCanonicalUserId: ownerId, createdAt: now, updatedAt: now },
@@ -376,7 +377,7 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
       projection?: { publisherResponse?: { body?: string; publishedAt?: string } | null }
     }).projection?.publisherResponse;
     assert.equal(firstPublicPublisherResponse?.body, "Thank you for sharing this first-hand experience. We are reviewing your feedback.");
-    assert.ok(firstPublicPublisherResponse?.publishedAt);
+    assert.equal(firstPublicPublisherResponse?.publishedAt, new Date(now.getTime() + 5100).toISOString());
     assert.equal("staffPrincipalId" in (firstPublicPublisherResponse ?? {}), false);
     const editedPublisherResponse = await editMarketplacePublisherResponse(db, {
       developerId: organization.id, appId: app.id, reviewId: moderationReview.reviewId,
@@ -452,7 +453,7 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
       projection?: { publisherResponse?: { body?: string; publishedAt?: string } | null }
     }).projection?.publisherResponse;
     assert.equal(finalPublicPublisherResponse?.body, "The publisher has supplied a final, owner-reviewed response.");
-    assert.ok(finalPublicPublisherResponse?.publishedAt);
+    assert.equal(finalPublicPublisherResponse?.publishedAt, new Date(now.getTime() + 5500).toISOString());
     const publisherResponseAudit = await db.select().from(auditEvents)
       .where(eq(auditEvents.targetId, publisherResponse.responseId)).orderBy(asc(auditEvents.createdAt));
     assert.equal(publisherResponseAudit.length, 3);

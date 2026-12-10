@@ -104,7 +104,7 @@ export async function dispatchQuarantinedApkEvents(config: ApkScanDispatchConfig
   if (!Number.isSafeInteger(costCeiling) || (costCeiling ?? -1) < 0) {
     return { claimed: 0, submitted: 0, polled: 0, manualReview: 0, skipped: "scan_cost_ceiling_missing_or_invalid" as const };
   }
-  if (!Number.isSafeInteger(monthlyCostCeiling) || (monthlyCostCeiling ?? 0) <= 0) {
+  if (monthlyCostCeiling === undefined || !Number.isSafeInteger(monthlyCostCeiling) || monthlyCostCeiling <= 0) {
     return { claimed: 0, submitted: 0, polled: 0, manualReview: 0, skipped: "scan_monthly_budget_missing_or_invalid" as const };
   }
   const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));

@@ -1142,6 +1142,59 @@
       ],
       "notes": "Canonical-user-scoped follow status and follow/unfollow by the public developer slug, used by Globe Play consumer app-detail pages; private no-store, exact allowed-origin checks and separate read/write rate limits apply.",
       "implementationStatus": "implemented"
+    },
+    {
+      "id": "developer-publisher-response-api",
+      "pattern": "/api/v1/play/developers/{developerId}/apps/{appId}/reviews/{reviewId}/response",
+      "surface": "marketplace-private-api",
+      "access": "authenticated",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "methods": [
+        "GET",
+        "POST",
+        "PATCH"
+      ],
+      "notes": "Developer organization-scoped publisher response read/create/edit. Requires active owner, admin or release_manager membership; analyst and support_readonly are denied. Only published app reviews may receive one immutable, versioned response; every create/edit revision enters the existing staff moderation queue and is private until approved.",
+      "implementationStatus": "implemented-module"
+    },
+    {
+      "id": "staff-publisher-response-queue-api",
+      "pattern": "/api/v1/staff/play/publisher-responses",
+      "surface": "admin-console",
+      "access": "privileged",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "methods": [
+        "GET"
+      ],
+      "notes": "Existing Staff Review Worker queue for pending publisher response revisions, restricted to responses on currently published reviews and globe.play.review.read.",
+      "implementationStatus": "implemented-module"
+    },
+    {
+      "id": "staff-publisher-response-decision-api",
+      "pattern": "/api/v1/staff/play/publisher-responses/{responseId}/decision",
+      "surface": "admin-console",
+      "access": "privileged",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "methods": [
+        "POST"
+      ],
+      "notes": "Existing Staff Review Worker moderation decision route; only a pending response revision attached to a currently published review and app can be approved/rejected, using globe.play.review.moderate and staff audit.",
+      "implementationStatus": "implemented-module"
     }
   ]
 }

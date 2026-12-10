@@ -95,8 +95,8 @@ export async function createMarketplacePublisherResponse(db: Database, input: {
   validateInput(input);
   const now = input.now ?? new Date();
   return db.transaction(async (tx) => {
-    await lockPublishedReview(tx, input);
     await requireResponseRole(tx, input.developerId, input.canonicalUserId);
+    await lockPublishedReview(tx, input);
     const [existing] = await tx.select({ id: publisherResponses.id }).from(publisherResponses)
       .where(eq(publisherResponses.reviewId, input.reviewId)).limit(1);
     if (existing) throw new MarketplacePublisherResponseError("CONFLICT", "A publisher response already exists for this review.");
@@ -124,8 +124,8 @@ export async function editMarketplacePublisherResponse(db: Database, input: {
   validateInput(input);
   const now = input.now ?? new Date();
   return db.transaction(async (tx) => {
-    await lockPublishedReview(tx, input);
     await requireResponseRole(tx, input.developerId, input.canonicalUserId);
+    await lockPublishedReview(tx, input);
     const [response] = await tx.select().from(publisherResponses)
       .where(and(eq(publisherResponses.reviewId, input.reviewId), eq(publisherResponses.developerId, input.developerId)))
       .for("update").limit(1);

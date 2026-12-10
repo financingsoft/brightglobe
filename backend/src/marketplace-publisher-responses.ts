@@ -163,6 +163,9 @@ export async function getMarketplacePublisherResponse(db: Database, input: {
     const [app] = await tx.select({ id: apps.id }).from(apps)
       .where(and(eq(apps.id, input.appId), eq(apps.developerId, input.developerId))).limit(1);
     if (!app) throw new MarketplacePublisherResponseError("NOT_FOUND", "The app was not found.");
+    const [review] = await tx.select({ id: reviews.id }).from(reviews)
+      .where(and(eq(reviews.id, input.reviewId), eq(reviews.appId, input.appId))).limit(1);
+    if (!review) throw new MarketplacePublisherResponseError("NOT_FOUND", "The review was not found.");
     const [response] = await tx.select().from(publisherResponses)
       .where(and(eq(publisherResponses.reviewId, input.reviewId), eq(publisherResponses.developerId, input.developerId)))
       .limit(1);

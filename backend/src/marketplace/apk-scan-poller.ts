@@ -62,7 +62,15 @@ async function aggregateRun(input: {
     if (normalized && typeof normalized === "object") latest.set(row.providerJobId, normalized);
   }
   const evidence = [...latest.values()];
-  const evaluation = evaluateScanCoverage(SCAN_POLICIES[policyName], evidence, run.sha256);
+  const trustedProviderCapabilities = jobs.map((job) => {
+    const metadata = job.evidence && typeof job.evidence === "object" ? job.evidence as Record<string, unknown> : {};
+    const capabilities = Array.isArray(metadata.providerCapabilities)
+      ? metadata.providerCapabilities.filter((value): value is NormalizedScanEvidence["capability"] =>
+          value === "multi_engine_malware" || value === "private_reputation" || value === "mobile_static_analysis")
+      : [];
+    return { id: job.providerId, capabilities };
+  });
+  const evaluation = evaluateScanCoverage(SCAN_POLICIES[policyName], evidence, run.sha256, trustedProviderCapabilities);
   const hasMalicious = evidence.some((item) => item.verdict === "malicious");
   const allFailed = jobs.every((job) => job.status === "failed" || job.status === "expired" ||
     (job.status === "manual_review" && (job.verdict === "error" || job.verdict === "unsupported")));

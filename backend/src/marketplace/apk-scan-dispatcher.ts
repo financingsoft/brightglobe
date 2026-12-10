@@ -1,0 +1,238 @@
+import { and, asc, eq, isNull, lte, or } from "drizzle-orm";
+import type { Database } from "../db/client.js";
+import {
+  appArtifactScanProviderEvidence, appArtifactScanProviderJobs, appArtifactScanRuns,
+  appArtifactUploadSessions, domainOutbox, storageObjectVersions
+} from "../db/marketplace-schema.js";
+import { createUuidV7 } from "../identity/ids.js";
+import { createOpswatMetaDefenderAdapter } from "./apk-scan-providers.js";
+
+export interface ApkScanQuarantineBucket {
+  head(key: string): Promise<{ size: number; etag: string } | null>;
+  get(key: string, options: { range: { offset: number; length: number } }): Promise<{ arrayBuffer(): Promise<ArrayBuffer> } | null>;
+}
+
+export interface ApkScanDispatchConfiguration {
+  database: Database;
+  quarantine: ApkScanQuarantineBucket;
+  bucketName: string;
+  opswatApiKey: string;
+  commercialUseApproved: boolean;
+  privateProcessingApproved: boolean;
+  maxFileBytes: number;
+  estimatedCostMicrounits?: number;
+  now?: Date;
+}
+
+const BATCH_SIZE = 5;
+const LEASE_MS = 90_000;
+const WORKER_SAFE_MAX_BYTES = 32 * 1024 * 1024;
+
+function sha256Hex(bytes: ArrayBuffer): Promise<string> {
+  return crypto.subtle.digest("SHA-256", bytes).then((digest) =>
+    Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("")
+  );
+}
+
+async function updateOutbox(
+  db: Database,
+  eventId: string,
+  values: Partial<typeof domainOutbox.$inferInsert>
+) {
+  await db.update(domainOutbox).set(values).where(eq(domainOutbox.eventId, eventId));
+}
+
+export async function dispatchQuarantinedApkEvents(config: ApkScanDispatchConfiguration) {
+  const now = config.now ?? new Date();
+  if (!config.opswatApiKey || !config.commercialUseApproved || !config.privateProcessingApproved) {
+    return { claimed: 0, submitted: 0, manualReview: 0, skipped: "provider_not_approved_or_configured" as const };
+  }
+  const maxFileBytes = Math.min(config.maxFileBytes, WORKER_SAFE_MAX_BYTES);
+  if (!Number.isSafeInteger(maxFileBytes) || maxFileBytes < 1) {
+    return { claimed: 0, submitted: 0, manualReview: 0, skipped: "invalid_provider_file_limit" as const };
+  }
+
+  const leaseOwner = crypto.randomUUID();
+  const events = await config.database.transaction(async (tx) => {
+    const rows = await tx.select().from(domainOutbox).where(and(
+      eq(domainOutbox.eventType, "artifact.upload.quarantined.v1"),
+      isNull(domainOutbox.dispatchedAt),
+      lte(domainOutbox.availableAt, now),
+      or(isNull(domainOutbox.leaseExpiresAt), lte(domainOutbox.leaseExpiresAt, now))
+    )).orderBy(asc(domainOutbox.createdAt)).limit(BATCH_SIZE).for("update", { skipLocked: true });
+    for (const row of rows) {
+      await tx.update(domainOutbox).set({
+        leaseOwner, leaseExpiresAt: new Date(now.getTime() + LEASE_MS),
+        attemptCount: row.attemptCount + 1
+      }).where(eq(domainOutbox.eventId, row.eventId));
+    }
+    return rows;
+  });
+
+  let submitted = 0;
+  let manualReview = 0;
+  for (const event of events) {
+    const payload = event.payload;
+    const uploadSessionId = typeof payload.uploadSessionId === "string" ? payload.uploadSessionId : "";
+    if (!uploadSessionId) {
+      await updateOutbox(config.database, event.eventId, {
+        dispatchedAt: now, leaseOwner: null, leaseExpiresAt: null, lastErrorCode: "invalid_event_payload"
+      });
+      manualReview += 1;
+      continue;
+    }
+
+    const [record] = await config.database.select({
+      sessionId: appArtifactUploadSessions.id,
+      appVersionId: appArtifactUploadSessions.appVersionId,
+      objectKey: appArtifactUploadSessions.objectKey,
+      fileName: appArtifactUploadSessions.originalFileName,
+      expectedSizeBytes: appArtifactUploadSessions.expectedSizeBytes,
+      claimedSha256: appArtifactUploadSessions.claimedSha256,
+      sessionStatus: appArtifactUploadSessions.status,
+      objectEtag: appArtifactUploadSessions.objectEtag,
+      storageObjectVersionId: storageObjectVersions.id,
+      bucketName: storageObjectVersions.bucketName,
+      storageObjectKey: storageObjectVersions.objectKey,
+      storageSizeBytes: storageObjectVersions.sizeBytes,
+      storageEtag: storageObjectVersions.objectEtag,
+      storageStatus: storageObjectVersions.status
+    }).from(appArtifactUploadSessions)
+      .innerJoin(storageObjectVersions, eq(appArtifactUploadSessions.storageObjectVersionId, storageObjectVersions.id))
+      .where(eq(appArtifactUploadSessions.id, uploadSessionId)).limit(1);
+
+    if (!record || record.sessionStatus !== "uploaded_quarantined" || record.storageStatus !== "quarantined" ||
+        record.bucketName !== config.bucketName || record.objectKey !== record.storageObjectKey ||
+        !record.objectEtag || record.objectEtag !== record.storageEtag) {
+      await updateOutbox(config.database, event.eventId, {
+        dispatchedAt: now, leaseOwner: null, leaseExpiresAt: null, lastErrorCode: "quarantine_metadata_mismatch"
+      });
+      manualReview += 1;
+      continue;
+    }
+
+    const head = await config.quarantine.head(record.objectKey);
+    if (!head || head.etag !== record.objectEtag || head.size !== record.expectedSizeBytes) {
+      await updateOutbox(config.database, event.eventId, {
+        availableAt: new Date(now.getTime() + 5 * 60_000), leaseOwner: null, leaseExpiresAt: null,
+        lastErrorCode: "r2_object_version_mismatch"
+      });
+      continue;
+    }
+    if (head.size > maxFileBytes) {
+      await updateOutbox(config.database, event.eventId, {
+        dispatchedAt: now, leaseOwner: null, leaseExpiresAt: null, lastErrorCode: "requires_streaming_provider_path"
+      });
+      manualReview += 1;
+      continue;
+    }
+
+    const object = await config.quarantine.get(record.objectKey, { range: { offset: 0, length: head.size } });
+    if (!object) {
+      await updateOutbox(config.database, event.eventId, {
+        availableAt: new Date(now.getTime() + 5 * 60_000), leaseOwner: null, leaseExpiresAt: null,
+        lastErrorCode: "r2_object_unavailable"
+      });
+      continue;
+    }
+    const bytes = await object.arrayBuffer();
+    if (bytes.byteLength !== head.size) {
+      await updateOutbox(config.database, event.eventId, {
+        dispatchedAt: now, leaseOwner: null, leaseExpiresAt: null, lastErrorCode: "r2_size_verification_failed"
+      });
+      manualReview += 1;
+      continue;
+    }
+    const sha256 = await sha256Hex(bytes);
+    if (record.claimedSha256 && record.claimedSha256 !== sha256) {
+      await updateOutbox(config.database, event.eventId, {
+        dispatchedAt: now, leaseOwner: null, leaseExpiresAt: null, lastErrorCode: "publisher_sha256_mismatch"
+      });
+      manualReview += 1;
+      continue;
+    }
+
+    const idempotencyKey = [record.sessionId, record.storageObjectVersionId, sha256, "opswat-metadefender", "policy-v1"].join(":");
+    const runId = createUuidV7(now.getTime());
+    const jobId = createUuidV7(now.getTime() + 1);
+    const prepared = await config.database.transaction(async (tx) => {
+      const [run] = await tx.insert(appArtifactScanRuns).values({
+        id: runId, uploadSessionId: record.sessionId, appVersionId: record.appVersionId,
+        quarantineStorageObjectVersionId: record.storageObjectVersionId, objectEtag: record.objectEtag,
+        scannerEngine: "opswat-metadefender", scannerVersion: "mdcloud-api-v4",
+        signatureDatabaseVersion: "provider-managed", sha256, verdict: "pending",
+        findings: [], scanDurationMs: 0, startedAt: now, completedAt: now, createdAt: now
+      }).onConflictDoNothing().returning({ id: appArtifactScanRuns.id });
+      const existingRun = run ?? (await tx.select({ id: appArtifactScanRuns.id }).from(appArtifactScanRuns)
+        .where(and(eq(appArtifactScanRuns.uploadSessionId, record.sessionId),
+          eq(appArtifactScanRuns.objectEtag, record.objectEtag),
+          eq(appArtifactScanRuns.scannerEngine, "opswat-metadefender"),
+          eq(appArtifactScanRuns.scannerVersion, "mdcloud-api-v4"),
+          eq(appArtifactScanRuns.signatureDatabaseVersion, "provider-managed"))).limit(1))[0];
+      if (!existingRun) throw new Error("Unable to persist idempotent scan run.");
+      const [job] = await tx.insert(appArtifactScanProviderJobs).values({
+        id: jobId, scanRunId: existingRun.id, providerId: "opswat-metadefender",
+        idempotencyKey, status: "submitting", verdict: "pending",
+        attemptCount: 1, estimatedCostMicrounits: config.estimatedCostMicrounits ?? null,
+        createdAt: now, updatedAt: now
+      }).onConflictDoNothing().returning({ id: appArtifactScanProviderJobs.id });
+      if (job) return { jobId: job.id, runId: existingRun.id, fresh: true };
+      const [existingJob] = await tx.select({
+        id: appArtifactScanProviderJobs.id, status: appArtifactScanProviderJobs.status
+      }).from(appArtifactScanProviderJobs).where(eq(appArtifactScanProviderJobs.idempotencyKey, idempotencyKey)).limit(1);
+      return existingJob ? { jobId: existingJob.id, runId: existingRun.id, fresh: false, status: existingJob.status } : null;
+    });
+    if (!prepared) throw new Error("Unable to persist provider job.");
+    if (!prepared.fresh) {
+      if (prepared.status === "submitting") {
+        await config.database.update(appArtifactScanProviderJobs).set({
+          status: "manual_review", verdict: "error", lastErrorCode: "ambiguous_prior_submission",
+          updatedAt: now
+        }).where(eq(appArtifactScanProviderJobs.id, prepared.jobId));
+        await config.database.update(appArtifactScanRuns).set({ verdict: "suspicious" })
+          .where(eq(appArtifactScanRuns.id, prepared.runId));
+      }
+      await updateOutbox(config.database, event.eventId, {
+        dispatchedAt: now, leaseOwner: null, leaseExpiresAt: null, lastErrorCode: "idempotent_provider_job_exists"
+      });
+      manualReview += 1;
+      continue;
+    }
+
+    try {
+      const adapter = createOpswatMetaDefenderAdapter({
+        apiKey: config.opswatApiKey, maxFileBytes, commercialUseApproved: true, privateProcessingApproved: true
+      });
+      const submission = await adapter.submit({ bytes, fileName: record.fileName, sha256 });
+      await config.database.transaction(async (tx) => {
+        await tx.update(appArtifactScanProviderJobs).set({
+          providerJobId: submission.jobId, status: "pending", submittedAt: now,
+          nextPollAt: new Date(now.getTime() + 2 * 60_000), updatedAt: now
+        }).where(eq(appArtifactScanProviderJobs.id, prepared.jobId));
+        const evidence = JSON.stringify({ provider: "opswat-metadefender", jobId: submission.jobId, sha256, submittedAt: now.toISOString() });
+        await tx.insert(appArtifactScanProviderEvidence).values({
+          id: createUuidV7(now.getTime() + 2), providerJobId: prepared.jobId, evidenceType: "submission",
+          providerApiVersion: "v4", evidenceSha256: await sha256Hex(new TextEncoder().encode(evidence).buffer),
+          normalizedEvidence: { jobId: submission.jobId, sha256, submittedAt: now.toISOString() },
+          callbackVerified: false, createdAt: now
+        }).onConflictDoNothing();
+        await tx.update(domainOutbox).set({
+          dispatchedAt: now, leaseOwner: null, leaseExpiresAt: null, lastErrorCode: null
+        }).where(eq(domainOutbox.eventId, event.eventId));
+      });
+      submitted += 1;
+    } catch {
+      await config.database.transaction(async (tx) => {
+        await tx.update(appArtifactScanProviderJobs).set({
+          status: "manual_review", verdict: "error", lastErrorCode: "provider_submission_ambiguous", updatedAt: now
+        }).where(eq(appArtifactScanProviderJobs.id, prepared.jobId));
+        await tx.update(appArtifactScanRuns).set({ verdict: "error" }).where(eq(appArtifactScanRuns.id, prepared.runId));
+        await tx.update(domainOutbox).set({
+          dispatchedAt: now, leaseOwner: null, leaseExpiresAt: null, lastErrorCode: "provider_submission_ambiguous"
+        }).where(eq(domainOutbox.eventId, event.eventId));
+      });
+      manualReview += 1;
+    }
+  }
+  return { claimed: events.length, submitted, manualReview, skipped: null };
+}

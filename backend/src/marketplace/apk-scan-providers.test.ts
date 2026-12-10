@@ -162,7 +162,7 @@ test("OPSWAT adapter requires commercial/private approval and normalizes async r
   assert.equal((calls[0]?.init?.headers as Record<string, string>).apikey, "test-key");
   let publicTierCalls = 0;
   const publicTier = createOpswatMetaDefenderAdapter({ apiKey: "test-key", maxFileBytes: 1024, commercialUseApproved: true, privateProcessingApproved: true, fetcher: async () => { publicTierCalls += 1; return Response.json({ enforce_private_scan: false, max_upload_file_size: 1 }); } });
-  await assert.rejects(publicTier.submit({ bytes: fixture.buffer, fileName: "fixture.apk", sha256 }), /does not enforce private processing/);
+  await assert.rejects(publicTier.submit({ bytes: fixture.buffer, fileName: "fixture.apk", sha256 }), /not a paid private-scan account/);
   assert.equal(publicTierCalls, 1);
   const inconsistent = createOpswatMetaDefenderAdapter({
     apiKey: "test-key", maxFileBytes: 1024, commercialUseApproved: true, privateProcessingApproved: true,

@@ -41,9 +41,9 @@ export interface ScanPolicy {
 }
 
 export const SCAN_POLICIES: Readonly<Record<ScanPolicyName, ScanPolicy>> = Object.freeze({
-  standard: { name: "standard", requiredCapabilities: ["multi_engine_malware"], minimumIndependentProviders: 1 },
+  standard: { name: "standard", requiredCapabilities: ["multi_engine_malware"], minimumIndependentProviders: 2 },
   enhanced: { name: "enhanced", requiredCapabilities: ["multi_engine_malware", "mobile_static_analysis"], minimumIndependentProviders: 2 },
-  maximum: { name: "maximum", requiredCapabilities: ["multi_engine_malware", "mobile_static_analysis"], minimumIndependentProviders: 2 }
+  maximum: { name: "maximum", requiredCapabilities: ["multi_engine_malware", "mobile_static_analysis"], minimumIndependentProviders: 3 }
 });
 
 export function selectScanProviders(

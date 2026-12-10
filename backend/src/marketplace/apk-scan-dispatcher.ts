@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, lte, or } from "drizzle-orm";
+import { and, asc, eq, gte, isNull, lte, or } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import {
   appArtifactScanProviderEvidence, appArtifactScanProviderJobs, appArtifactScanRuns,
@@ -55,6 +55,8 @@ export async function dispatchQuarantinedApkEvents(config: ApkScanDispatchConfig
     return { claimed: 0, submitted: 0, manualReview: 0, skipped: "invalid_provider_file_limit" as const };
   }
 
+  const exhaustedEvents = await config.database.select({ eventId: domainOutbox.eventId }).from(domainOutbox).where(and(eq(domainOutbox.eventType, "artifact.upload.quarantined.v1"), isNull(domainOutbox.dispatchedAt), gte(domainOutbox.attemptCount, 12), or(isNull(domainOutbox.leaseExpiresAt), lte(domainOutbox.leaseExpiresAt, now)))).limit(BATCH_SIZE);
+  for (const item of exhaustedEvents) await updateOutbox(config.database, item.eventId, { dispatchedAt: now, leaseOwner: null, leaseExpiresAt: null, lastErrorCode: "scan_dispatch_retry_limit" });
   const leaseOwner = crypto.randomUUID();
   const events = await config.database.transaction(async (tx) => {
     const rows = await tx.select().from(domainOutbox).where(and(

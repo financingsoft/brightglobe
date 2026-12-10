@@ -199,7 +199,7 @@ async function installStaffApi(page: Page) {
       await json(route, { data: [{ id: artifactId, artifactId, appSlug: "safe-apk-app", versionName: "1.0.0", versionCode: "1", packageIdentifier: "com.example.safeapk", sha256: "a".repeat(64), securityReviewerStaffPrincipalId: "staff-security-reviewer", reviewStatus: "security_cleared", approvalStatus: "pending" }] });
       return;
     }
-    if (path === "/api/v1/staff/play/artifacts/" + artifactId + "/security-review" && method === "GET") {
+    if ((path === "/api/v1/staff/play/artifacts/" + artifactId + "/security-review" || path === "/api/v1/staff/play/artifacts/" + artifactId + "/release-review") && method === "GET") {
       await json(route, { data: {
         id: artifactId, reviewId: "0194a1a0-7b00-7000-8000-000000000008", reviewStatus: activeReportQueue === "release-approvals" ? "security_cleared" : "pending",
         reviewerStaffPrincipalId: "staff-security-reviewer", appSlug: "safe-apk-app", appName: "Safe APK App",

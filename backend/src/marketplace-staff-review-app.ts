@@ -823,6 +823,11 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) return privateJson({ error: { code: "INVALID_LIMIT", message: "Limit must be an integer between 1 and 100." } }, 400);
     const assignment = context.req.query("assignment") ?? "all";
     if (!["all", "mine", "assigned", "unassigned"].includes(assignment)) return privateJson({ error: { code: "INVALID_ASSIGNMENT_FILTER", message: "Assignment must be all, mine, assigned or unassigned." } }, 400);
+    const staffId = context.get("staffAuth").staffPrincipalId;
+    const assignmentFilter = assignment === "mine" ? eq(reviewModerationAssignments.reviewerStaffPrincipalId, staffId)
+      : assignment === "assigned" ? isNotNull(reviewModerationAssignments.id)
+      : assignment === "unassigned" ? isNull(reviewModerationAssignments.id)
+      : undefined;
     const rows = await options.db.select({
       reviewId: reviews.id, appId: reviews.appId, appSlug: marketplaceApps.slug, reviewStatus: reviews.status,
       revisionId: reviewRevisions.id, revisionNumber: reviewRevisions.revisionNumber, rating: reviewRevisions.rating,
@@ -832,14 +837,9 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
       .innerJoin(reviewRevisions, eq(reviewRevisions.id, reviews.pendingRevisionId))
       .innerJoin(marketplaceApps, eq(marketplaceApps.id, reviews.appId))
       .leftJoin(reviewModerationAssignments, and(eq(reviewModerationAssignments.revisionId, reviewRevisions.id), eq(reviewModerationAssignments.status, "active")))
-      .where(eq(reviewRevisions.moderationStatus, "pending"))
+      .where(and(eq(reviewRevisions.moderationStatus, "pending"), ...(assignmentFilter ? [assignmentFilter] : [])))
       .orderBy(desc(reviewRevisions.createdAt), desc(reviewRevisions.id)).limit(limit);
-    const staffId = context.get("staffAuth").staffPrincipalId;
-    const filtered = rows.filter((row) => assignment === "all" ||
-      (assignment === "mine" && row.assignedTo === staffId) ||
-      (assignment === "assigned" && row.assignmentId !== null) ||
-      (assignment === "unassigned" && row.assignmentId === null));
-    return privateJson({ data: filtered.map(({ assignedTo, ...row }) => ({ ...row, assignedToMe: assignedTo === staffId, createdAt: row.createdAt.toISOString() })) });
+    return privateJson({ data: rows.map(({ assignedTo, ...row }) => ({ ...row, assignedToMe: assignedTo === staffId, createdAt: row.createdAt.toISOString() })) });
   });
 
   reviewRoutes.post("/reviews/:reviewId/claim", createRequireStaffPermission(options.db, options.auth, "globe.play.review.moderate"), async (context) => {

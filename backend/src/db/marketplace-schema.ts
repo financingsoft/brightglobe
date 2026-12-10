@@ -453,6 +453,7 @@ export const appArtifactScanRuns = marketplace.table("app_artifact_scan_runs", {
 }, (t) => [
   uniqueIndex("app_artifact_scan_runs_idempotency_uidx").on(t.uploadSessionId, t.objectEtag, t.scannerEngine, t.scannerVersion, t.signatureDatabaseVersion),
   index("app_artifact_scan_runs_verdict_idx").on(t.verdict, t.completedAt),
+  index("app_artifact_scan_runs_manual_review_idx").on(t.createdAt).where(sql.raw("verdict = 'suspicious'")),
   check("app_artifact_scan_runs_sha_check", sql.raw("length(sha256) = 64 AND sha256 !~ '[^a-f0-9]'")),
   check("app_artifact_scan_runs_verdict_check", sql.raw("verdict IN ('pending','clean','suspicious','malicious','error','informational')")),
   check("app_artifact_scan_runs_duration_check", sql.raw("scan_duration_ms >= 0"))
@@ -482,6 +483,7 @@ export const appArtifactScanProviderJobs = marketplace.table("app_artifact_scan_
   uniqueIndex("app_artifact_scan_provider_jobs_idempotency_uidx").on(t.idempotencyKey),
   uniqueIndex("app_artifact_scan_provider_jobs_provider_job_uidx").on(t.providerId, t.providerJobId),
   index("app_artifact_scan_provider_jobs_poll_idx").on(t.status, t.nextPollAt),
+  index("app_artifact_scan_provider_jobs_manual_review_idx").on(t.createdAt).where(sql.raw("status = 'manual_review'")),
   check("app_artifact_scan_provider_jobs_status_check", sql.raw("status IN ('queued','submitting','pending','completed','manual_review','failed','expired')")),
   check("app_artifact_scan_provider_jobs_verdict_check", sql.raw("verdict IN ('pending','clean','malicious','suspicious','unsupported','error','informational')")),
   check("app_artifact_scan_provider_jobs_attempts_check", sql.raw("attempt_count BETWEEN 0 AND 12")),

@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
 import type { Database } from "./db/client.js";
-import { reviewModerationAssignments, reviewModerationEvents, reviewRevisions, reviews, reviewAppeals, reviewAppealEvents, reviewEnforcementRequests, publisherResponses, publisherResponseRevisions } from "./db/marketplace-schema.js";
+import { reviewModerationAssignments, reviewModerationEvents, reviewRevisions, reviews, reviewAppeals, reviewAppealEvents, reviewEnforcementRequests, publisherResponses, publisherResponseRevisions, appRatingAggregates } from "./db/marketplace-schema.js";
 import { staffAuditEvents } from "./db/schema.js";
 import { createUuidV7, isUuidV7 } from "./identity/ids.js";
 
@@ -99,6 +99,19 @@ export async function decideReviewModeration(db: Database, input: { reviewId: st
     if (!assignment) throw new ReviewModerationDecisionError("NOT_ASSIGNED", "An active assignment to this staff principal is required.");
     const [finding] = await tx.select({ id: reviewModerationEvents.id }).from(reviewModerationEvents).where(and(eq(reviewModerationEvents.reviewId, review.id), eq(reviewModerationEvents.revisionId, revisionId), eq(reviewModerationEvents.actorStaffPrincipalId, input.staffPrincipalId), eq(reviewModerationEvents.eventType, "finding"))).limit(1);
     if (!finding) throw new ReviewModerationDecisionError("FINDING_REQUIRED", "Record at least one moderation finding before the final decision.");
+    const [previousPublishedRevision] = review.publishedRevisionId
+      ? await tx.select({ rating: reviewRevisions.rating }).from(reviewRevisions).where(eq(reviewRevisions.id, review.publishedRevisionId)).limit(1)
+      : [];
+    const [pendingRevision] = await tx.select({ rating: reviewRevisions.rating }).from(reviewRevisions).where(eq(reviewRevisions.id, revisionId)).limit(1);
+    if (!pendingRevision) throw new ReviewModerationDecisionError("INVALID_STATE", "The pending revision no longer exists.");
+    if (input.decision === "approved" && review.publisherAffiliation === "none") {
+      await applyReviewRatingTransition(tx, {
+        appId: review.appId,
+        oldRating: previousPublishedRevision?.rating ?? null,
+        newRating: pendingRevision.rating,
+        now
+      });
+    }
     await tx.update(reviewRevisions).set({ moderationStatus: input.decision, reviewedByStaffPrincipalId: input.staffPrincipalId, decisionCode: reasonCode, reviewedAt: now }).where(and(eq(reviewRevisions.id, revisionId), eq(reviewRevisions.moderationStatus, "pending")));
     const nextStatus = input.decision === "approved" ? "published" : (review.publishedRevisionId ? "published" : "rejected");
     await tx.update(reviews).set({ status: nextStatus, publishedRevisionId: input.decision === "approved" ? revisionId : review.publishedRevisionId, pendingRevisionId: null, publishedAt: input.decision === "approved" ? (review.publishedAt ?? now) : review.publishedAt, updatedAt: now }).where(eq(reviews.id, review.id));
@@ -112,6 +125,51 @@ export async function decideReviewModeration(db: Database, input: { reviewId: st
 
 
 const REVIEW_POLICY_REASONS = new Set(["spam_or_advertising", "off_topic_or_not_firsthand", "abusive_or_hateful", "threat_or_violence", "personal_or_sensitive_data", "impersonation_or_fraud", "illegal_or_dangerous_content", "sexual_or_exploitative_content", "copyright_or_ip", "undisclosed_publisher_affiliation", "coordinated_rating_manipulation", "other_policy_violation"]);
+
+type RatingAggregateTx = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+async function applyReviewRatingTransition(tx: RatingAggregateTx, input: {
+  appId: string;
+  oldRating: number | null;
+  newRating: number | null;
+  now: Date;
+}) {
+  if (input.oldRating === input.newRating) return;
+  if ((input.oldRating !== null && (!Number.isInteger(input.oldRating) || input.oldRating < 1 || input.oldRating > 5)) ||
+      (input.newRating !== null && (!Number.isInteger(input.newRating) || input.newRating < 1 || input.newRating > 5))) {
+    throw new Error("Review rating aggregate transition received an invalid rating.");
+  }
+  await tx.insert(appRatingAggregates).values({
+    appId: input.appId, ratingCount: 0, ratingSum: 0,
+    rating1Count: 0, rating2Count: 0, rating3Count: 0, rating4Count: 0, rating5Count: 0,
+    updatedAt: input.now
+  }).onConflictDoNothing();
+  const [aggregate] = await tx.select().from(appRatingAggregates).where(eq(appRatingAggregates.appId, input.appId)).limit(1).for("update");
+  if (!aggregate) throw new Error("Review rating aggregate could not be locked.");
+  const counts = [aggregate.rating1Count, aggregate.rating2Count, aggregate.rating3Count, aggregate.rating4Count, aggregate.rating5Count];
+  let ratingCount = aggregate.ratingCount;
+  let ratingSum = aggregate.ratingSum;
+  if (input.oldRating !== null) {
+    ratingCount -= 1;
+    ratingSum -= input.oldRating;
+    counts[input.oldRating - 1] -= 1;
+  }
+  if (input.newRating !== null) {
+    ratingCount += 1;
+    ratingSum += input.newRating;
+    counts[input.newRating - 1] += 1;
+  }
+  if (ratingCount < 0 || ratingSum < ratingCount || ratingSum > ratingCount * 5 || counts.some((count) => count < 0) ||
+      counts.reduce((sum, count) => sum + count, 0) !== ratingCount) {
+    throw new Error("Review rating aggregate invariant would be violated; reconcile the aggregate before continuing.");
+  }
+  await tx.update(appRatingAggregates).set({
+    ratingCount, ratingSum,
+    rating1Count: counts[0], rating2Count: counts[1], rating3Count: counts[2],
+    rating4Count: counts[3], rating5Count: counts[4], updatedAt: input.now
+  }).where(eq(appRatingAggregates.appId, input.appId));
+}
+
 function validModerationInput(id: string, staffId: string, key: string, reasonCode: string, note: string, now: Date) {
   return isUuidV7(id) && isUuidV7(staffId) && key.length >= 16 && key.length <= 128 && /^[A-Za-z0-9._:-]+$/.test(key) && /^[a-z][a-z0-9_.-]{1,47}$/.test(reasonCode) && note.length >= 8 && note.length <= 10000 && !Number.isNaN(now.getTime());
 }
@@ -170,6 +228,19 @@ export async function decideReviewAppeal(db:Database,input:{appealId:string;staf
     const [review]=await tx.select().from(reviews).where(eq(reviews.id,appeal.reviewId)).limit(1).for("update");
     if(!review||review.status==="hidden"||review.status==="removed"||review.status==="withdrawn")throw new ReviewAppealError("INVALID_STATE","The review is no longer eligible for an appeal decision.");
     if(input.outcome==="overturned"){
+      const [previousPublishedRevision] = review.publishedRevisionId
+        ? await tx.select({ rating: reviewRevisions.rating }).from(reviewRevisions).where(eq(reviewRevisions.id, review.publishedRevisionId)).limit(1)
+        : [];
+      const [appealedRevision] = await tx.select({ rating: reviewRevisions.rating }).from(reviewRevisions).where(eq(reviewRevisions.id, appeal.revisionId)).limit(1);
+      if (!appealedRevision) throw new ReviewAppealError("INVALID_STATE", "The appealed review revision no longer exists.");
+      if (review.publisherAffiliation === "none") {
+        await applyReviewRatingTransition(tx, {
+          appId: review.appId,
+          oldRating: previousPublishedRevision?.rating ?? null,
+          newRating: appealedRevision.rating,
+          now
+        });
+      }
       await tx.update(reviewRevisions).set({moderationStatus:"approved",reviewedByStaffPrincipalId:input.staffPrincipalId,decisionCode:reasonCode,reviewedAt:now}).where(eq(reviewRevisions.id,appeal.revisionId));
       await tx.update(reviews).set({status:"published",publishedRevisionId:appeal.revisionId,pendingRevisionId:null,publishedAt:review.publishedAt??now,updatedAt:now}).where(eq(reviews.id,review.id));
     }
@@ -222,6 +293,16 @@ export async function decideReviewEnforcement(db:Database,input:{requestId:strin
     await tx.update(reviewEnforcementRequests).set({status:input.decision,approvedByStaffPrincipalId:input.staffPrincipalId,decidedAt:now}).where(eq(reviewEnforcementRequests.id,request.id));
     if(input.decision==="approved"){
       const nextStatus=request.actionType==="hide"?"hidden":request.actionType==="remove"?"removed":"published";
+      if (review.publisherAffiliation === "none" && review.publishedRevisionId) {
+        const [publishedRevision] = await tx.select({ rating: reviewRevisions.rating }).from(reviewRevisions).where(eq(reviewRevisions.id, review.publishedRevisionId)).limit(1);
+        if (!publishedRevision) throw new ReviewEnforcementError("INVALID_STATE", "The published review revision no longer exists.");
+        await applyReviewRatingTransition(tx, {
+          appId: review.appId,
+          oldRating: review.status === "published" ? publishedRevision.rating : null,
+          newRating: nextStatus === "published" ? publishedRevision.rating : null,
+          now
+        });
+      }
       await tx.update(reviews).set({status:nextStatus,updatedAt:now}).where(eq(reviews.id,review.id));
       const revisionId=review.publishedRevisionId;
       if(revisionId)await tx.insert(reviewModerationEvents).values({id:createUuidV7(now.getTime()),reviewId:review.id,revisionId,actorStaffPrincipalId:input.staffPrincipalId,eventType:request.actionType==="hide"?"hidden":request.actionType==="remove"?"removed":"restored",reasonCode:request.reasonCode,note:request.note,evidence:{requestId:request.id,requestedByStaffPrincipalId:request.requestedByStaffPrincipalId},idempotencyKey:key,createdAt:now});

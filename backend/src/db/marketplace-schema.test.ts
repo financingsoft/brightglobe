@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { getTableConfig } from "drizzle-orm/pg-core";
 import { marketplaceSchema } from "./marketplace-schema.js";
 
 const expectedTables = [
@@ -57,4 +58,13 @@ test("marketplace Drizzle schema exports the complete V1 source table set", () =
   for (const [name, table] of Object.entries(marketplaceSchema)) {
     assert.ok(table && typeof table === "object", `missing Drizzle table: ${name}`);
   }
+});
+
+test("review revision ratings are required and constrained to the 1-5 range", () => {
+  const rating = getTableConfig(marketplaceSchema.reviewRevisions).columns.find((column) => column.name === "rating");
+  assert.ok(rating, "review revision rating column must exist");
+  assert.equal(rating.notNull, true);
+  const ratingCheck = getTableConfig(marketplaceSchema.reviewRevisions).checks
+    .find((entry) => entry.name === "review_revisions_rating_check");
+  assert.ok(ratingCheck, "review revision rating range constraint must exist");
 });

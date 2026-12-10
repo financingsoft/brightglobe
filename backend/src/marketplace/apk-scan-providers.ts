@@ -183,7 +183,9 @@ export function createOpswatMetaDefenderAdapter(input: {
       if (!payload || typeof payload !== "object" || typeof (payload as Record<string, unknown>).data_id !== "string") {
         throw new Error("OPSWAT submission response did not contain a data_id.");
       }
-      return { jobId: (payload as Record<string, string>).data_id };
+      const dataId = (payload as Record<string, unknown>).data_id;
+      if (typeof dataId !== "string") throw new Error("OPSWAT data_id is invalid.");
+      return { jobId: dataId };
     },
     async getStatus(jobId) {
       if (!/^[A-Za-z0-9_-]{8,200}$/.test(jobId)) throw new Error("Invalid OPSWAT job identifier.");

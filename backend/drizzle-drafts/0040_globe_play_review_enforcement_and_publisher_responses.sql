@@ -79,3 +79,34 @@ ALTER TABLE marketplace.publisher_responses
   ADD CONSTRAINT publisher_responses_pending_revision_fk
     FOREIGN KEY (id,pending_revision_id)
     REFERENCES marketplace.publisher_response_revisions(response_id,id) ON DELETE RESTRICT;
+
+--> statement-breakpoint
+-- Publisher response authoring is isolated to the private developer Worker.
+-- It may read published review state, create immutable response revisions and
+-- move only the response's pending pointer. It cannot edit user reviews.
+GRANT SELECT ON TABLE marketplace.reviews,
+  marketplace.publisher_responses,
+  marketplace.publisher_response_revisions
+  TO brightglobe_play_developer_app;
+GRANT INSERT (
+  id, review_id, developer_id, author_canonical_user_id, status,
+  published_revision_id, pending_revision_id, created_at, updated_at
+) ON TABLE marketplace.publisher_responses TO brightglobe_play_developer_app;
+GRANT UPDATE (status, pending_revision_id, updated_at)
+  ON TABLE marketplace.publisher_responses TO brightglobe_play_developer_app;
+GRANT INSERT (
+  id, response_id, revision_number, body, moderation_status, created_at
+) ON TABLE marketplace.publisher_response_revisions TO brightglobe_play_developer_app;
+
+--> statement-breakpoint
+-- The dedicated staff Worker can read the queue and decide response revisions.
+-- It receives no developer authoring privileges or public projection write access.
+GRANT SELECT ON TABLE marketplace.reviews,
+  marketplace.apps,
+  marketplace.publisher_responses,
+  marketplace.publisher_response_revisions
+  TO brightglobe_play_staff_review_app;
+GRANT UPDATE (status, published_revision_id, pending_revision_id, updated_at)
+  ON TABLE marketplace.publisher_responses TO brightglobe_play_staff_review_app;
+GRANT UPDATE (moderation_status, reviewed_by_staff_principal_id, decision_code, reviewed_at)
+  ON TABLE marketplace.publisher_response_revisions TO brightglobe_play_staff_review_app;

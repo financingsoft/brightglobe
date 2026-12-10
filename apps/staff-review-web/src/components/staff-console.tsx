@@ -178,9 +178,11 @@ export function StaffConsole() {
       }
       const path = name === "listings"
         ? "/api/v1/staff/play/submissions/" + encodeURIComponent(item.id)
-        : name === "artifact-security" || name === "release-approvals"
+        : name === "artifact-security"
           ? "/api/v1/staff/play/artifacts/" + encodeURIComponent(item.id) + "/security-review"
-          : name === "releases"
+          : name === "release-approvals"
+            ? "/api/v1/staff/play/artifacts/" + encodeURIComponent(item.id) + "/release-review"
+            : name === "releases"
             ? "/api/v1/staff/play/releases/" + encodeURIComponent(item.id)
             : name === "appeals"
               ? "/api/v1/staff/play/appeals/" + encodeURIComponent(item.id)

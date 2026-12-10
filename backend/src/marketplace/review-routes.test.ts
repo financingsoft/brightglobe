@@ -11,6 +11,7 @@ function createApp(options: { authenticated?: boolean; rateAllowed?: boolean; id
     reviews: {
       submit: async (input) => { calls.push("submit:" + input.canonicalUserId); return { reviewId: "018f0000-0000-7000-8000-000000000002", status: "pending" }; },
       edit: async (input) => { calls.push("edit:" + input.canonicalUserId); return { status: "pending" }; },
+      withdraw: async (input) => { calls.push("withdraw:" + input.canonicalUserId); return { status: "withdrawn", replayed: false }; },
       vote: async (input) => { calls.push("vote:" + input.canonicalUserId); return { vote: input.vote }; },
       voteStatuses: async (input) => { calls.push("vote-status:" + input.canonicalUserId); return { votes: Object.fromEntries(input.reviewIds.map((id) => [id, { vote: "helpful", canVote: true }])) }; },
       listMine: async (input) => { calls.push("list:" + input.canonicalUserId); return { reviews: [] }; }
@@ -58,6 +59,20 @@ test("review vote route limits authenticated users", async () => {
   assert.equal(response.status, 429);
 });
 
+test("author withdrawal is authenticated, identity-scoped and private no-store", async () => {
+  const { app, calls } = createApp();
+  const response = await app.request("/reviews/" + reviewId, { method: "DELETE" });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("Cache-Control"), "private, no-store, max-age=0");
+  assert.deepEqual(calls, ["withdraw:" + user.canonicalUserId]);
+  const denied = await createApp({ authenticated: false }).app.request("/reviews/" + reviewId, { method: "DELETE" });
+  assert.equal(denied.status, 401);
+  const invalid = await createApp().app.request("/reviews/not-a-uuid", { method: "DELETE" });
+  assert.equal(invalid.status, 404);
+  const limited = await createApp({ rateAllowed: false }).app.request("/reviews/" + reviewId, { method: "DELETE" });
+  assert.equal(limited.status, 429);
+});
+
 test("my review history is private, identity-scoped and bounded", async () => {
   const { app, calls } = createApp();
   const response = await app.request("/me/reviews?limit=12");
@@ -70,10 +85,11 @@ test("my review history is private, identity-scoped and bounded", async () => {
   assert.equal(unauthenticated.status, 401);
 });
 
-const reviewRouteCases: Array<{ name: string; path: string; method: "GET" | "POST" | "PATCH"; body?: Record<string, string | number> }> = [
+const reviewRouteCases: Array<{ name: string; path: string; method: "GET" | "POST" | "PATCH" | "DELETE"; body?: Record<string, string | number> }> = [
   { name: "history", path: "/me/reviews", method: "GET" },
   { name: "submit", path: "/apps/" + appId + "/reviews", method: "POST", body: { rating: 5, body: "Useful" } },
   { name: "edit", path: "/reviews/" + reviewId, method: "PATCH", body: { rating: 5, body: "Updated" } },
+  { name: "withdraw", path: "/reviews/" + reviewId, method: "DELETE" },
   { name: "vote status", path: "/me/review-votes?reviewIds=" + reviewId, method: "GET" },
   { name: "vote", path: "/reviews/" + reviewId + "/votes", method: "POST", body: { vote: "helpful" } }
 ] as const;

@@ -70,10 +70,11 @@ CREATE TABLE marketplace.app_releases (
   activated_at timestamptz,
   paused_at timestamptz,
   withdrawn_at timestamptz,
-  rollback_target_release_id uuid REFERENCES marketplace.app_releases(id) ON DELETE RESTRICT,
+  rollback_target_release_id uuid,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT app_releases_track_version_uidx UNIQUE (track_id, app_version_id),
+  CONSTRAINT app_releases_rollback_target_fk FOREIGN KEY (rollback_target_release_id) REFERENCES marketplace.app_releases(id) ON DELETE RESTRICT,
   CONSTRAINT app_releases_status_check CHECK (status IN ('pending_approval','approved','active','paused','withdrawn','rolled_back','rejected')),
   CONSTRAINT app_releases_rollout_check CHECK (rollout_percent BETWEEN 0 AND 100),
   CONSTRAINT app_releases_approval_check

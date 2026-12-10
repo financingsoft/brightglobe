@@ -1,0 +1,71 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { classifyMarketplaceMetric, marketplaceAnalyticsEventSchema } from "./round-10-analytics-event.js";
+
+const base = {
+  eventId: "018f0000-0000-7000-8000-000000000001",
+  schemaVersion: 1 as const,
+  eventName: "detail_view" as const,
+  occurredAt: "2026-12-10T10:00:00.000Z",
+  receivedAt: "2026-12-10T10:00:01.000Z",
+  sessionId: "session-12345678",
+  canonicalUserId: null,
+  appId: "018f0000-0000-7000-8000-000000000002",
+  appVersionId: null,
+  platform: "web" as const,
+  locale: "en-US",
+  coarseRegion: "US",
+  sourceSurface: "search" as const,
+  campaign: null,
+  requestId: "request-12345678",
+  botClassification: "human" as const,
+  verificationEvidenceId: null
+};
+
+test("analytics event accepts the bounded versioned envelope", () => {
+  assert.equal(marketplaceAnalyticsEventSchema.safeParse(base).success, true);
+});
+
+test("analytics event rejects undeclared precise location and device fingerprint fields", () => {
+  assert.equal(marketplaceAnalyticsEventSchema.safeParse({
+    ...base,
+    preciseLatitude: 33.4,
+    deviceFingerprint: "persistent-device-id"
+  }).success, false);
+});
+
+test("verified install requires a trusted evidence reference", () => {
+  assert.equal(marketplaceAnalyticsEventSchema.safeParse({
+    ...base,
+    eventName: "install_verified",
+    verificationEvidenceId: null
+  }).success, false);
+  assert.equal(marketplaceAnalyticsEventSchema.safeParse({
+    ...base,
+    eventName: "install_verified",
+    verificationEvidenceId: "018f0000-0000-7000-8000-000000000003"
+  }).success, true);
+});
+
+test("download completion is never classified as a verified install", () => {
+  assert.equal(classifyMarketplaceMetric({
+    eventName: "download_completed",
+    verificationEvidenceId: null,
+    botClassification: "human"
+  }), "download_completed");
+});
+
+test("bot traffic is excluded from analytics metric counts", () => {
+  assert.equal(classifyMarketplaceMetric({
+    eventName: "impression",
+    verificationEvidenceId: null,
+    botClassification: "bot"
+  }), "not_a_metric");
+});
+
+test("future-dated events outside the tolerance are rejected", () => {
+  assert.equal(marketplaceAnalyticsEventSchema.safeParse({
+    ...base,
+    occurredAt: "2027-01-01T00:00:00.000Z"
+  }).success, false);
+});

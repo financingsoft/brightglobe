@@ -3,7 +3,7 @@
  * adapter. The adapter is intentionally opt-in: callers must supply a secret
  * and an approved private-processing plan. No sample is submitted by tests.
  */
-export type ScanVerdict = "clean" | "malicious" | "suspicious" | "unsupported" | "error" | "pending";
+export type ScanVerdict = "clean" | "malicious" | "suspicious" | "unsupported" | "error" | "pending" | "informational";
 export type ScanCapability = "multi_engine_malware" | "private_reputation" | "mobile_static_analysis";
 
 export interface ProviderCapabilities {
@@ -20,6 +20,7 @@ export interface NormalizedScanEvidence {
   readonly provider: string;
   readonly providerJobId: string;
   readonly verdict: ScanVerdict;
+  readonly coverageClass: "multi_engine_malware" | "contextual_analysis";
   readonly detectionCount?: number;
   readonly engineCount?: number;
   readonly completedAt?: string;
@@ -108,9 +109,9 @@ export function evaluateScanCoverage(
   policy: ScanPolicy,
   evidence: readonly NormalizedScanEvidence[]
 ): { verdict: "clean" | "manual_review" | "rejected"; successfulProviders: number; reason: string } {
-  const malicious = evidence.some((item) => item.verdict === "malicious");
+  const malicious = evidence.some((item) => item.verdict === "malicious" && item.coverageClass === "multi_engine_malware");
   if (malicious) return { verdict: "rejected", successfulProviders: evidence.filter((item) => item.verdict !== "pending" && item.verdict !== "error" && item.verdict !== "unsupported").length, reason: "malicious_detection" };
-  const cleanProviders = new Set(evidence.filter((item) => item.verdict === "clean").map((item) => item.provider));
+  const cleanProviders = new Set(evidence.filter((item) => item.verdict === "clean" && item.coverageClass === "multi_engine_malware").map((item) => item.provider));
   if (cleanProviders.size < policy.minimumIndependentProviders) {
     return { verdict: "manual_review", successfulProviders: cleanProviders.size, reason: "insufficient_independent_coverage" };
   }
@@ -143,6 +144,7 @@ function parseOpswatResult(payload: unknown, jobId: string): NormalizedScanEvide
     provider: "opswat-metadefender",
     providerJobId: jobId,
     verdict,
+    coverageClass: "multi_engine_malware",
     ...(Number.isFinite(detections) ? { detectionCount: detections } : {}),
     ...(Number.isFinite(engines) ? { engineCount: engines } : {}),
     ...(completed ? { completedAt: new Date().toISOString() } : {}),

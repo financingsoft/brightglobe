@@ -6,6 +6,7 @@ import {
 } from "../db/marketplace-schema.js";
 import { createUuidV7 } from "../identity/ids.js";
 import { createOpswatMetaDefenderAdapter } from "./apk-scan-providers.js";
+import { pollPendingOpswatJobs } from "./apk-scan-poller.js";
 
 export interface ApkScanQuarantineBucket {
   head(key: string): Promise<{ size: number; etag: string } | null>;
@@ -234,5 +235,6 @@ export async function dispatchQuarantinedApkEvents(config: ApkScanDispatchConfig
       manualReview += 1;
     }
   }
-  return { claimed: events.length, submitted, manualReview, skipped: null };
+  const polled = await pollPendingOpswatJobs({ database: config.database, apiKey: config.opswatApiKey, maxFileBytes, now, batchSize: BATCH_SIZE });
+  return { claimed: events.length, submitted, polled, manualReview, skipped: null };
 }

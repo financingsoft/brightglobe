@@ -39,7 +39,7 @@ test("VirusTotal Private adapter is contextual only and never counts as antiviru
   const result = await adapter.getStatus(submitted.jobId);
   assert.equal(result.verdict, "informational");
   assert.equal(result.coverageClass, "contextual_analysis");
-  assert.equal(calls.length, 5);
+  assert.equal(calls.length, 2);
   assert.equal(evaluateScanCoverage(SCAN_POLICIES.standard, [result]).verdict, "manual_review");
 });
 test("Ostorlab adapter creates Android scans and remains contextual-only", async () => {

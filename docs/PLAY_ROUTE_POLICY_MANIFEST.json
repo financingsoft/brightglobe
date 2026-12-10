@@ -1195,6 +1195,204 @@
       ],
       "notes": "Existing Staff Review Worker moderation decision route; only a pending response revision attached to a currently published review and app can be approved/rejected, using globe.play.review.moderate and staff audit.",
       "implementationStatus": "implemented-module"
+    },
+    {
+      "id": "public-release-download-url-api",
+      "pattern": "/play-public/api/v1/play/releases/{releaseId}/download-url",
+      "surface": "globe-play-public-worker",
+      "access": "public",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [
+        "releaseId"
+      ],
+      "invalidationTags": [
+        "release:{releaseId}"
+      ],
+      "methods": [
+        "GET"
+      ],
+      "notes": "Issues a 60-second HMAC-signed APK download URL only for active public tracks, approved artifacts and verified approved-R2 object metadata; rollout cohort is checked before issuance.",
+      "implementationStatus": "implemented-module"
+    },
+    {
+      "id": "public-release-download-api",
+      "pattern": "/play-public/api/v1/play/downloads/{releaseId}",
+      "surface": "globe-play-public-worker",
+      "access": "signed-public",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [
+        "releaseId",
+        "expires",
+        "signature"
+      ],
+      "invalidationTags": [
+        "release:{releaseId}"
+      ],
+      "methods": [
+        "GET"
+      ],
+      "notes": "Verifies the short-lived HMAC signature, rechecks release and track state on every request for synchronous withdrawal, verifies R2 ETag and size, and streams the APK without caching.",
+      "implementationStatus": "implemented-module"
+    },
+    {
+      "id": "staff-artifact-security-queue-api",
+      "pattern": "/api/v1/staff/play/artifacts/security-reviews",
+      "surface": "staff-review-api",
+      "access": "privileged",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "methods": [
+        "GET"
+      ],
+      "notes": "Separate artifact security reviewer queue; requires globe.play.artifact.review.",
+      "implementationStatus": "implemented-module"
+    },
+    {
+      "id": "staff-artifact-security-detail-api",
+      "pattern": "/api/v1/staff/play/artifacts/{artifactId}/security-review",
+      "surface": "staff-review-api",
+      "access": "privileged",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "methods": [
+        "GET"
+      ],
+      "notes": "Audited read of artifact provenance, manifest metadata and append-only security review history.",
+      "implementationStatus": "implemented-module"
+    },
+    {
+      "id": "staff-artifact-security-claim-api",
+      "pattern": "/api/v1/staff/play/artifacts/{artifactId}/security-review/claim",
+      "surface": "staff-review-api",
+      "access": "privileged",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "methods": [
+        "POST"
+      ],
+      "notes": "Atomic idempotent claim by one security reviewer.",
+      "implementationStatus": "implemented-module"
+    },
+    {
+      "id": "staff-artifact-security-findings-api",
+      "pattern": "/api/v1/staff/play/artifacts/{artifactId}/security-review/findings",
+      "surface": "staff-review-api",
+      "access": "privileged",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "methods": [
+        "POST"
+      ],
+      "notes": "Append-only reason-coded security findings with bounded evidence.",
+      "implementationStatus": "implemented-module"
+    },
+    {
+      "id": "staff-artifact-security-decision-api",
+      "pattern": "/api/v1/staff/play/artifacts/{artifactId}/security-review/decision",
+      "surface": "staff-review-api",
+      "access": "privileged",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "methods": [
+        "POST"
+      ],
+      "notes": "Assigned security reviewer may clear only with exact primary provider SHA-256, package/manifest evidence, non-debuggable build, signer fingerprint and hashed signer evidence; malicious or failed scans cannot be manually cleared.",
+      "implementationStatus": "implemented-module"
+    },
+    {
+      "id": "staff-artifact-release-approval-queue-api",
+      "pattern": "/api/v1/staff/play/artifacts/release-approvals",
+      "surface": "staff-review-api",
+      "access": "privileged",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "methods": [
+        "GET"
+      ],
+      "notes": "Release approver queue contains only independently security-cleared artifacts awaiting a separate staff principal's TOTP-gated release approval.",
+      "implementationStatus": "implemented-module"
+    },
+    {
+      "id": "staff-artifact-release-approval-api",
+      "pattern": "/api/v1/staff/play/artifacts/{artifactId}/releases/approve",
+      "surface": "staff-review-api",
+      "access": "privileged",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "methods": [
+        "POST"
+      ],
+      "notes": "Requires globe.play.release.approve step-up, a different staff principal from the security reviewer, immutable approved-R2 promotion, exact hash and manifest evidence, and a selected release track.",
+      "implementationStatus": "implemented-module"
+    },
+    {
+      "id": "staff-release-queue-api",
+      "pattern": "/api/v1/staff/play/releases",
+      "surface": "staff-review-api",
+      "access": "privileged",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "methods": [
+        "GET"
+      ],
+      "notes": "Staff release operations queue and immutable release history.",
+      "implementationStatus": "implemented-module"
+    },
+    {
+      "id": "staff-release-lifecycle-api",
+      "pattern": "/api/v1/staff/play/releases/{releaseId}",
+      "surface": "staff-review-api",
+      "access": "privileged",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "notes": "TOTP-gated staged activation, rollout changes, pause, withdrawal and rollback. Release events are append-only; public downloads re-check active state.",
+      "implementationStatus": "implemented-module"
     }
   ]
 }

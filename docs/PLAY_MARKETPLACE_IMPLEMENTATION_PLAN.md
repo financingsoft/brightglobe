@@ -411,3 +411,10 @@ PR #172 was squash-merged to `main` as `98734ace5f49bcde388969b4031e72bb8392b792
 The incident-command and operational-health implementation is now **MERGED / AUTOMATED_TESTS_PASSED**. It is not Staging-verified or production-ready. Shared Neon migration, Worker deployment, HMAC key provisioning, R2/backup protection verification and operational drills were not performed.
 
 Round 10 remains **IN_PROGRESS / NOT ACCEPTED**. Remaining gates include distribution state-transition HMAC audit integration (dependent on the actual Round 9 distribution lifecycle, which is not yet accepted), audit key provisioning and Staging append/verify/rotation rehearsal, external signed checkpoints or immutable off-database retention, Neon PITR/retention and R2 protection evidence, verified escalation roster/alert thresholds, approved and measured recovery objectives, and Staging restore/tabletop rehearsal. Keep each owner-dependent item OPEN/BLOCKED; do not infer acceptance from the merge.
+
+
+## Round 10 notification producer progress — 2026-12-11 (PR pending)
+
+The existing notification service now has domain producers for requester-visible support responses, final listing-review decisions, final listing-appeal decisions, and listing changes-requested outcomes. The listing changes-requested producer is submitted on branch `round-10/listing-changes-requested-notification` at code commit `ce17b9f368a61aa816d9f52fbb6b00a47044c533`; its contract evidence update is commit `b237d59a5c258858a376aabc9d09cb871c15b26d`. Both commits are branch-only pending PR creation, exact-head CI and merge. The new producer writes a safe server-authored optional review notification to the canonical submitter in the same transaction as the review state, event and HMAC audit append, with a stable per-submission idempotency key. It does not disclose staff notes or private evidence.
+
+This is partial notification coverage, not a complete notification catalog. Account/security, policy and app-update producers remain OPEN. No Staging send rehearsal or provider delivery acceptance is claimed; notification dispatch remains disabled until separately approved.

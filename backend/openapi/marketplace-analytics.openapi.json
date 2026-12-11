@@ -164,6 +164,9 @@
           "404": {
             "description": "Referenced app or app version does not exist or does not belong to the app"
           },
+          "413": {
+            "description": "Request body exceeds the 64 KiB limit"
+          },
           "500": {
             "description": "Unexpected ingestion failure"
           }

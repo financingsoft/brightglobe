@@ -140,3 +140,30 @@ This proposed amendment does not supersede the master implementation plan or aut
 - The Staff Review Worker and database role must be separate from the Developer Worker. The staff role cannot modify submitted revision content; the developer role cannot write review decisions.
 - The PR #83 role seed currently gives `globe.play.listing.approve` to `globe_play_release_approver`. This is a role-boundary mismatch: listing approval and release approval must be separately assignable. Add a dedicated listing-approver role/capability mapping before review workflow acceptance; do not use release approver membership as an implicit listing approval grant.
 - TOTP step-up is necessary for high-risk decisions but does not replace two-person approval where the Admin Operations contract requires four-eyes control.
+
+
+## 11. Round 9 source rebaseline and release acceptance gates — 2026-12-11
+
+The historical implementation branch `round-9-artifact-security-release` is a reuse candidate, not an accepted release implementation. Against current `main` it is 73 commits ahead and 42 behind. Its former migration `0048_marketplace_artifact_security_and_releases.sql` predates current main's `0049_marketplace_artifact_security_release_gate.sql` and `0050_marketplace_apk_scanner_artifact_grants.sql`; it must not be merged or applied wholesale. Release tables, security-review tables and their grants require a new forward-only draft after the current sequence.
+
+The source audit also found that the old release code does not append to the shared HMAC staff-audit chain for release mutations, lacks aggregate-version/expected-version concurrency, and does not implement the complete scheduled/halted lifecycle. Its public Worker allows a public beta track and does not verify the full app publication state, exact signer-verification provenance or actual R2 custom metadata. These are blocking defects, not accepted limitations.
+
+### 11.1 Signer verification is a hard gate
+
+The current APK poller explicitly records `signer_fingerprint_not_verified` and states that no production-grade APK signature verifier is approved. A 64-character fingerprint field, a provider manifest response, a human-entered value or a scanner verdict is not cryptographic signer verification. No release approval or download may proceed until a separately reviewed verifier produces authenticated signer evidence bound to the exact APK SHA-256 and original quarantine object version, including verifier version, signature scheme and any required proof-of-rotation lineage. Never synthesize `signerVerification.verified=true` from unverified data.
+
+The current `0049` draft was malformed and was not included in the existing Backend CI PostgreSQL draft chain. The Round 10 rebaseline repair closes the syntax/duplicate-tail defect, asserts unchanged-signer and proof-of-rotation semantics, preserves the original quarantine object version through approved-storage promotion, and adds sequential ephemeral-PostgreSQL execution of drafts `0041–0050`. These files remain draft-only; CI execution does not authorize a shared Neon migration.
+
+### 11.2 Release integration requirements before app-update events
+
+Any reintroduced release implementation must:
+- use the current mainline schema, scan evidence, staff RBAC and Worker boundaries; do not copy the stale `0048` migration;
+- require real signer verification and a clean scan receipt for the exact original quarantine object version and SHA-256;
+- preserve immutable approved-object provenance and verify R2 object metadata (`artifactId`, `sha256`, size, MIME and ETag) at download time;
+- enforce app/publisher publication and withdrawal state on every latest-release, URL-issuance and download request;
+- keep internal and beta releases private; beta requires a separately authorized, short-lived tester entitlement and must never fall through to public production discovery;
+- use expected aggregate versions and idempotency for every transition, including schedule, staged rollout, pause, emergency halt, complete, withdraw and rollback;
+- append each privileged state mutation to the shared HMAC audit chain in the same PostgreSQL transaction;
+- emit publication/update events only from an accepted release activation transaction. App-update recipient eligibility (for example, explicit app subscriptions) must be defined by product contract; do not infer notification recipients from bookmarks or developer follows.
+
+Until all gates above are implemented and verified on the current mainline, status remains **ROUND_9_RELEASE_NOT_ACCEPTED / APP_UPDATE_NOTIFICATION_BLOCKED**. No Staging or Production migration, Worker activation, R2 provisioning or release dispatch is authorized by this contract amendment.

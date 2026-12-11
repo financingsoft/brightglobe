@@ -929,6 +929,73 @@ export const staffAuditEvents = pgTable("staff_audit_events", {
   index("staff_audit_events_subject_created_idx").on(table.subjectStaffId, table.createdAt),
   uniqueIndex("staff_audit_events_chain_sequence_uidx").on(table.chainSequence).where(sql.raw("chain_sequence IS NOT NULL")),
   check("staff_audit_events_chain_sequence_check", sql.raw("chain_sequence IS NULL OR chain_sequence > 0")),
+  check("staff_audit_events_chain_shape_check", sql.raw("(chain_sequence IS NULL AND previous_hash IS NULL AND event_hash IS NULL AND key_id IS NULL) OR (chain_sequence > 0 AND previous_hash ~ '^[a-f0-9]{64}  check("staff_audit_events_reason_check", sql`length(trim(${table.reason})) BETWEEN 1 AND 1000`)
+]);
+
+export const staffStepUpGrants = pgTable("staff_step_up_grants", {
+  id: uuid("id").primaryKey(),
+  staffPrincipalId: uuid("staff_principal_id").notNull().references(() => staffPrincipals.id, { onDelete: "restrict" }),
+  authUserId: text("auth_user_id").notNull().references(() => user.id, { onDelete: "restrict" }),
+  sessionId: text("session_id").notNull(),
+  operation: varchar("operation", { length: 96 }).notNull(),
+  tokenHash: varchar("token_hash", { length: 64 }).notNull().unique(),
+  issuedAt: timestamp("issued_at", { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  consumedAt: timestamp("consumed_at", { withTimezone: true })
+}, (table) => [
+  index("staff_step_up_grants_subject_operation_idx").on(table.staffPrincipalId, table.sessionId, table.operation, table.expiresAt).where(sql`${table.consumedAt} IS NULL`),
+  check("staff_step_up_operation_check", sql`${table.operation} IN ('bg.treasury.recovery.propose', 'bg.treasury.recovery.approve', 'bg.treasury.recovery.execute', 'bg.staff.access.propose', 'bg.staff.access.approve', 'bg.staff.access.execute', 'globe.play.listing.approve', 'globe.play.release.approve', 'globe.play.distribution.revoke', 'globe.play.listing.takedown', 'globe.play.appeal.decide', 'globe.play.review.enforce', 'globe.play.review.appeal.decide')`),
+  check("staff_step_up_token_hash_check", sql.raw("token_hash ~ '^[a-f0-9]{64}$'")),
+  check("staff_step_up_expiry_check", sql`${table.expiresAt} > ${table.issuedAt}`),
+  check("staff_step_up_consumed_check", sql`${table.consumedAt} IS NULL OR ${table.consumedAt} >= ${table.issuedAt}`)
+]);
+
+export const schema = { staffPrincipals, staffRoles, staffPermissions, staffRolePermissions, staffRoleAssignments, staffAuditEvents, staffStepUpGrants, twoFactor, bgTreasuryRecoveryProposals, staffAccessGovernanceMutex, staffAccessChangeRequests, rewardPrograms, rewardEvents, rewardPayoutIntents, treasuryAccounts, rewardAuditEvents, bgTaskEvidenceRecords, bgTaskAppeals, bgTaskReviewDecisions, bgTaskAuditEvents, communityTasks, invitationCodes, invitationAttributions, communityAnnouncements, communityEvents, user, session, account, verification, userProfile, canonicalUsers, providerIdentities, walletOwnerships, identityAuditEvents, canonicalUserProfiles, walletChallenges, walletSessions, assetRegistry, assetAccounts, assetLedgerTransactions, assetLedgerPostings, assetIdempotencyKeys, assetTransactionIntents, assetTransactionTransitions, chainIndexerSources, chainIndexerCursors, chainObservedEvents, chainReconciliationDiscrepancies, bdAccounts, bdRewardRules, bdRewardEvents, bdLedgerTransactions, bdLedgerEntries };
+ AND event_hash ~ '^[a-f0-9]{64}  check("staff_audit_events_reason_check", sql`length(trim(${table.reason})) BETWEEN 1 AND 1000`)
+]);
+
+export const staffStepUpGrants = pgTable("staff_step_up_grants", {
+  id: uuid("id").primaryKey(),
+  staffPrincipalId: uuid("staff_principal_id").notNull().references(() => staffPrincipals.id, { onDelete: "restrict" }),
+  authUserId: text("auth_user_id").notNull().references(() => user.id, { onDelete: "restrict" }),
+  sessionId: text("session_id").notNull(),
+  operation: varchar("operation", { length: 96 }).notNull(),
+  tokenHash: varchar("token_hash", { length: 64 }).notNull().unique(),
+  issuedAt: timestamp("issued_at", { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  consumedAt: timestamp("consumed_at", { withTimezone: true })
+}, (table) => [
+  index("staff_step_up_grants_subject_operation_idx").on(table.staffPrincipalId, table.sessionId, table.operation, table.expiresAt).where(sql`${table.consumedAt} IS NULL`),
+  check("staff_step_up_operation_check", sql`${table.operation} IN ('bg.treasury.recovery.propose', 'bg.treasury.recovery.approve', 'bg.treasury.recovery.execute', 'bg.staff.access.propose', 'bg.staff.access.approve', 'bg.staff.access.execute', 'globe.play.listing.approve', 'globe.play.release.approve', 'globe.play.distribution.revoke', 'globe.play.listing.takedown', 'globe.play.appeal.decide', 'globe.play.review.enforce', 'globe.play.review.appeal.decide')`),
+  check("staff_step_up_token_hash_check", sql.raw("token_hash ~ '^[a-f0-9]{64}$'")),
+  check("staff_step_up_expiry_check", sql`${table.expiresAt} > ${table.issuedAt}`),
+  check("staff_step_up_consumed_check", sql`${table.consumedAt} IS NULL OR ${table.consumedAt} >= ${table.issuedAt}`)
+]);
+
+export const schema = { staffPrincipals, staffRoles, staffPermissions, staffRolePermissions, staffRoleAssignments, staffAuditEvents, staffStepUpGrants, twoFactor, bgTreasuryRecoveryProposals, staffAccessGovernanceMutex, staffAccessChangeRequests, rewardPrograms, rewardEvents, rewardPayoutIntents, treasuryAccounts, rewardAuditEvents, bgTaskEvidenceRecords, bgTaskAppeals, bgTaskReviewDecisions, bgTaskAuditEvents, communityTasks, invitationCodes, invitationAttributions, communityAnnouncements, communityEvents, user, session, account, verification, userProfile, canonicalUsers, providerIdentities, walletOwnerships, identityAuditEvents, canonicalUserProfiles, walletChallenges, walletSessions, assetRegistry, assetAccounts, assetLedgerTransactions, assetLedgerPostings, assetIdempotencyKeys, assetTransactionIntents, assetTransactionTransitions, chainIndexerSources, chainIndexerCursors, chainObservedEvents, chainReconciliationDiscrepancies, bdAccounts, bdRewardRules, bdRewardEvents, bdLedgerTransactions, bdLedgerEntries };
+ AND key_id ~ '^[A-Za-z0-9._-]{1,64}  check("staff_audit_events_reason_check", sql`length(trim(${table.reason})) BETWEEN 1 AND 1000`)
+]);
+
+export const staffStepUpGrants = pgTable("staff_step_up_grants", {
+  id: uuid("id").primaryKey(),
+  staffPrincipalId: uuid("staff_principal_id").notNull().references(() => staffPrincipals.id, { onDelete: "restrict" }),
+  authUserId: text("auth_user_id").notNull().references(() => user.id, { onDelete: "restrict" }),
+  sessionId: text("session_id").notNull(),
+  operation: varchar("operation", { length: 96 }).notNull(),
+  tokenHash: varchar("token_hash", { length: 64 }).notNull().unique(),
+  issuedAt: timestamp("issued_at", { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  consumedAt: timestamp("consumed_at", { withTimezone: true })
+}, (table) => [
+  index("staff_step_up_grants_subject_operation_idx").on(table.staffPrincipalId, table.sessionId, table.operation, table.expiresAt).where(sql`${table.consumedAt} IS NULL`),
+  check("staff_step_up_operation_check", sql`${table.operation} IN ('bg.treasury.recovery.propose', 'bg.treasury.recovery.approve', 'bg.treasury.recovery.execute', 'bg.staff.access.propose', 'bg.staff.access.approve', 'bg.staff.access.execute', 'globe.play.listing.approve', 'globe.play.release.approve', 'globe.play.distribution.revoke', 'globe.play.listing.takedown', 'globe.play.appeal.decide', 'globe.play.review.enforce', 'globe.play.review.appeal.decide')`),
+  check("staff_step_up_token_hash_check", sql.raw("token_hash ~ '^[a-f0-9]{64}$'")),
+  check("staff_step_up_expiry_check", sql`${table.expiresAt} > ${table.issuedAt}`),
+  check("staff_step_up_consumed_check", sql`${table.consumedAt} IS NULL OR ${table.consumedAt} >= ${table.issuedAt}`)
+]);
+
+export const schema = { staffPrincipals, staffRoles, staffPermissions, staffRolePermissions, staffRoleAssignments, staffAuditEvents, staffStepUpGrants, twoFactor, bgTreasuryRecoveryProposals, staffAccessGovernanceMutex, staffAccessChangeRequests, rewardPrograms, rewardEvents, rewardPayoutIntents, treasuryAccounts, rewardAuditEvents, bgTaskEvidenceRecords, bgTaskAppeals, bgTaskReviewDecisions, bgTaskAuditEvents, communityTasks, invitationCodes, invitationAttributions, communityAnnouncements, communityEvents, user, session, account, verification, userProfile, canonicalUsers, providerIdentities, walletOwnerships, identityAuditEvents, canonicalUserProfiles, walletChallenges, walletSessions, assetRegistry, assetAccounts, assetLedgerTransactions, assetLedgerPostings, assetIdempotencyKeys, assetTransactionIntents, assetTransactionTransitions, chainIndexerSources, chainIndexerCursors, chainObservedEvents, chainReconciliationDiscrepancies, bdAccounts, bdRewardRules, bdRewardEvents, bdLedgerTransactions, bdLedgerEntries };
+)")),
   check("staff_audit_events_reason_check", sql`length(trim(${table.reason})) BETWEEN 1 AND 1000`)
 ]);
 

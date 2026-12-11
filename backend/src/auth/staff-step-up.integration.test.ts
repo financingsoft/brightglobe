@@ -115,7 +115,7 @@ test("staff step-up grants are hashed, session/action-bound, expiring and single
       token: appealDecisionGrant.token
     }, now), false);
 
-    for (const operation of ["globe.play.review.enforce", "globe.play.review.appeal.decide"] as const) {
+    for (const operation of ["globe.play.review.enforce", "globe.play.review.appeal.decide", "globe.play.incident.manage"] as const) {
       const reviewGrant = await issueStaffStepUpGrant(db, { ...binding, operation }, now);
       assert.equal(await consumeStaffStepUpGrant(db, { ...binding, operation, token: reviewGrant.token }, now), true);
       assert.equal(await consumeStaffStepUpGrant(db, {

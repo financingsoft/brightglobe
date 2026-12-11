@@ -183,6 +183,8 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
   });
 
   supportRoutes.post("/support-cases/:caseId/messages", createRequireStaffPermission(options.db, options.auth, "globe.play.support.respond"), async (context) => {
+    const auditKeyring = options.auditKeyring;
+    if (!auditKeyring) return privateJson({ error: { code: "AUDIT_SIGNING_UNAVAILABLE", message: "Staff audit signing is not configured." } }, 503);
     const body = await context.req.json().catch(() => null) as { body?: unknown; visibility?: unknown } | null;
     if (!body || typeof body.body !== "string" || (body.visibility !== "requester" && body.visibility !== "internal")) {
       return privateJson({ error: { code: "INVALID_INPUT", message: "A message body and valid visibility are required." } }, 400);
@@ -192,7 +194,8 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
         caseId: context.req.param("caseId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId,
         body: body.body, visibility: body.visibility, idempotencyKey: context.req.header("Idempotency-Key") ?? "",
         canReadRestricted: context.get("staffAuth").permissions.has("globe.play.evidence.read"),
-        requestId: context.req.header("CF-Ray") ?? undefined
+        requestId: context.req.header("CF-Ray") ?? undefined,
+        auditKeyring
       });
       return privateJson({ data: result }, result.replayed ? 200 : 201);
     } catch (error) {
@@ -205,6 +208,8 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
   });
 
   supportRoutes.post("/support-cases/:caseId/assignment", createRequireStaffPermission(options.db, options.auth, "globe.play.support.assign"), async (context) => {
+    const auditKeyring = options.auditKeyring;
+    if (!auditKeyring) return privateJson({ error: { code: "AUDIT_SIGNING_UNAVAILABLE", message: "Staff audit signing is not configured." } }, 503);
     const body = await context.req.json().catch(() => null) as { assigneeStaffPrincipalId?: unknown; expectedVersion?: unknown } | null;
     if (!body || typeof body.assigneeStaffPrincipalId !== "string" || typeof body.expectedVersion !== "number") {
       return privateJson({ error: { code: "INVALID_INPUT", message: "An assignee staff principal and expectedVersion are required." } }, 400);
@@ -215,7 +220,8 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
         assigneeStaffPrincipalId: body.assigneeStaffPrincipalId, expectedVersion: body.expectedVersion,
         idempotencyKey: context.req.header("Idempotency-Key") ?? "",
         requestId: context.req.header("CF-Ray") ?? undefined,
-        canReadRestricted: context.get("staffAuth").permissions.has("globe.play.evidence.read")
+        canReadRestricted: context.get("staffAuth").permissions.has("globe.play.evidence.read"),
+        auditKeyring
       });
       return privateJson({ data: result }, result.replayed ? 200 : 201);
     } catch (error) {
@@ -234,6 +240,8 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     }
     return createRequireStaffPermission(options.db, options.auth, "globe.play.support.assign")(context, next);
   }, async (context) => {
+    const auditKeyring = options.auditKeyring;
+    if (!auditKeyring) return privateJson({ error: { code: "AUDIT_SIGNING_UNAVAILABLE", message: "Staff audit signing is not configured." } }, 503);
     const body = await context.req.json().catch(() => null) as { action?: unknown; expectedVersion?: unknown; reasonCode?: unknown } | null;
     if (!body || typeof body.action !== "string" || typeof body.expectedVersion !== "number" || typeof body.reasonCode !== "string") {
       return privateJson({ error: { code: "INVALID_INPUT", message: "Action, expectedVersion and reasonCode are required." } }, 400);
@@ -244,7 +252,8 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
         action: body.action as never, expectedVersion: body.expectedVersion,
         permissions: context.get("staffAuth").permissions, reasonCode: body.reasonCode,
         canReadRestricted: context.get("staffAuth").permissions.has("globe.play.evidence.read"),
-        idempotencyKey: context.req.header("Idempotency-Key") ?? "", requestId: context.req.header("CF-Ray") ?? undefined
+        idempotencyKey: context.req.header("Idempotency-Key") ?? "", requestId: context.req.header("CF-Ray") ?? undefined,
+        auditKeyring
       });
       return privateJson({ data: result });
     } catch (error) {
@@ -254,6 +263,45 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
       }
       throw error;
     }
+  });
+
+  supportRoutes.post("/audit/verify", createRequireStaffPermission(options.db, options.auth, "globe.play.audit.read"), async (context) => {
+    const auditKeyring = options.auditKeyring;
+    if (!auditKeyring) return privateJson({ error: { code: "AUDIT_SIGNING_UNAVAILABLE", message: "Staff audit signing is not configured." } }, 503);
+    const rows = await options.db.select({
+      id: staffAuditEvents.id,
+      actorStaffId: staffAuditEvents.actorStaffId,
+      subjectStaffId: staffAuditEvents.subjectStaffId,
+      action: staffAuditEvents.action,
+      reason: staffAuditEvents.reason,
+      metadata: staffAuditEvents.metadata,
+      requestId: staffAuditEvents.requestId,
+      chainSequence: staffAuditEvents.chainSequence,
+      previousHash: staffAuditEvents.previousHash,
+      eventHash: staffAuditEvents.eventHash,
+      keyId: staffAuditEvents.keyId,
+      createdAt: staffAuditEvents.createdAt
+    }).from(staffAuditEvents)
+      .where(isNotNull(staffAuditEvents.chainSequence))
+      .orderBy(asc(staffAuditEvents.chainSequence))
+      .limit(10001);
+    if (rows.length > 10000) {
+      return privateJson({ error: { code: "AUDIT_CHAIN_TOO_LARGE", message: "The audit chain exceeds the bounded online verification window." } }, 413);
+    }
+    const verification = await verifyStaffAuditChain(rows, auditKeyring);
+    if (!verification.valid) {
+      return privateJson({ data: { valid: false, checked: verification.checked, lastSequence: verification.lastSequence, failure: verification.failure } }, 409);
+    }
+    const staffPrincipalId = context.get("staffAuth").staffPrincipalId;
+    await options.db.transaction(async (tx) => appendTamperEvidentStaffAuditEvent(tx, auditKeyring, {
+      actorStaffId: staffPrincipalId,
+      action: "globe.play.audit.chain.verified",
+      reason: "Staff audit chain integrity verification completed.",
+      requestId: context.req.header("CF-Ray") ?? undefined,
+      metadata: { verifiedThroughSequence: verification.lastSequence, checkedEvents: verification.checked },
+      now: new Date()
+    }));
+    return privateJson({ data: { valid: true, checked: verification.checked, verifiedThroughSequence: verification.lastSequence, failure: null } });
   });
 
   const listingRoutes = new Hono<{ Variables: StaffAuthVariables }>();

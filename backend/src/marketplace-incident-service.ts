@@ -1,4 +1,4 @@
-import { and, count, desc, eq, inArray, notInArray } from "drizzle-orm";
+import { and, count, desc, eq, notInArray } from "drizzle-orm";
 import type { Database } from "./db/client.js";
 import {
   marketplaceIncidentEvents,
@@ -9,7 +9,6 @@ import {
 import { createUuidV7, isUuidV7 } from "./identity/ids.js";
 import { appendTamperEvidentStaffAuditEvent, type StaffAuditKeyring } from "./staff-audit-chain.js";
 
-type MarketplaceTransaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 export type MarketplaceIncidentType = "availability" | "security" | "data_integrity" | "provider" | "abuse" | "release" | "other";
 export type MarketplaceIncidentSeverity = "sev1" | "sev2" | "sev3" | "sev4";
 export type MarketplaceIncidentStatus = "investigating" | "identified" | "monitoring" | "resolved" | "closed";
@@ -46,11 +45,13 @@ function validateCommon(input: {
   reasonCode?: string;
   note?: string | null;
   idempotencyKey?: string;
+  status?: string;
 }) {
   if (input.title !== undefined && (input.title.trim().length < 1 || input.title.trim().length > 180)) throw new MarketplaceIncidentError("INVALID_INPUT");
   if (input.summary !== undefined && (input.summary.trim().length < 8 || input.summary.trim().length > 4000)) throw new MarketplaceIncidentError("INVALID_INPUT");
   if (input.incidentType !== undefined && !incidentTypes.includes(input.incidentType as MarketplaceIncidentType)) throw new MarketplaceIncidentError("INVALID_INPUT");
   if (input.severity !== undefined && !incidentSeverities.includes(input.severity as MarketplaceIncidentSeverity)) throw new MarketplaceIncidentError("INVALID_INPUT");
+  if (input.status !== undefined && !incidentStatuses.includes(input.status as MarketplaceIncidentStatus)) throw new MarketplaceIncidentError("INVALID_INPUT");
   if (input.impactSummary !== undefined && input.impactSummary !== null && input.impactSummary.length > 1000) throw new MarketplaceIncidentError("INVALID_INPUT");
   if (input.reasonCode !== undefined && !/^[a-z][a-z0-9_.-]{1,47}$/.test(input.reasonCode)) throw new MarketplaceIncidentError("INVALID_INPUT");
   if (input.note !== undefined && input.note !== null && input.note.length > 2000) throw new MarketplaceIncidentError("INVALID_INPUT");
@@ -84,19 +85,21 @@ export async function createMarketplaceIncident(db: Database, input: {
   }
   const now = input.now ?? new Date();
   return db.transaction(async (tx) => {
+    const commanderStaffPrincipalId = input.commanderStaffPrincipalId ?? input.actorStaffPrincipalId;
     const [existing] = await tx.select().from(marketplaceIncidents)
       .where(eq(marketplaceIncidents.idempotencyKey, input.idempotencyKey)).limit(1);
     if (existing) {
       if (existing.createdByStaffPrincipalId !== input.actorStaffPrincipalId ||
+          existing.commanderStaffPrincipalId !== commanderStaffPrincipalId ||
           existing.title !== input.title.trim() || existing.summary !== input.summary.trim() ||
-          existing.incidentType !== input.incidentType || existing.severity !== input.severity) {
+          existing.incidentType !== input.incidentType || existing.severity !== input.severity ||
+          existing.impactSummary !== (input.impactSummary?.trim() || null)) {
         throw new MarketplaceIncidentError("CONFLICT");
       }
       return { incident: existing, replayed: true };
     }
 
     const incidentId = createUuidV7(now.getTime());
-    const commanderStaffPrincipalId = input.commanderStaffPrincipalId ?? input.actorStaffPrincipalId;
     const [incident] = await tx.insert(marketplaceIncidents).values({
       id: incidentId,
       title: input.title.trim(),
@@ -113,7 +116,19 @@ export async function createMarketplaceIncident(db: Database, input: {
       version: 1,
       createdAt: now,
       updatedAt: now
-    }).returning();
+    }).onConflictDoNothing({ target: marketplaceIncidents.idempotencyKey }).returning();
+    if (!incident) {
+      const [raced] = await tx.select().from(marketplaceIncidents)
+        .where(eq(marketplaceIncidents.idempotencyKey, input.idempotencyKey)).limit(1);
+      if (!raced || raced.createdByStaffPrincipalId !== input.actorStaffPrincipalId ||
+          raced.commanderStaffPrincipalId !== commanderStaffPrincipalId ||
+          raced.title !== input.title.trim() || raced.summary !== input.summary.trim() ||
+          raced.incidentType !== input.incidentType || raced.severity !== input.severity ||
+          raced.impactSummary !== (input.impactSummary?.trim() || null)) {
+        throw new MarketplaceIncidentError("CONFLICT");
+      }
+      return { incident: raced, replayed: true };
+    }
     await tx.insert(marketplaceIncidentEvents).values({
       id: createUuidV7(now.getTime() + 1),
       incidentId,
@@ -192,16 +207,35 @@ export async function updateMarketplaceIncident(db: Database, input: {
   }
   const now = input.now ?? new Date();
   return db.transaction(async (tx) => {
-    const [existingEvent] = await tx.select({ id: marketplaceIncidentEvents.id })
-      .from(marketplaceIncidentEvents).where(and(
-        eq(marketplaceIncidentEvents.incidentId, input.incidentId),
-        eq(marketplaceIncidentEvents.actorStaffPrincipalId, input.actorStaffPrincipalId),
-        eq(marketplaceIncidentEvents.idempotencyKey, input.idempotencyKey)
-      )).limit(1);
+    const requestFingerprint = {
+      status: input.status ?? null,
+      severity: input.severity ?? null,
+      commanderStaffPrincipalId: input.commanderStaffPrincipalId ?? null,
+      title: input.title?.trim() ?? null,
+      summary: input.summary?.trim() ?? null,
+      impactSummary: input.impactSummary === undefined ? "unchanged" : input.impactSummary?.trim() || null,
+      reasonCode: input.reasonCode,
+      note: input.note?.trim() ?? null
+    };
+    const [existingEvent] = await tx.select({
+      id: marketplaceIncidentEvents.id,
+      reasonCode: marketplaceIncidentEvents.reasonCode,
+      note: marketplaceIncidentEvents.note,
+      metadata: marketplaceIncidentEvents.metadata
+    }).from(marketplaceIncidentEvents).where(and(
+      eq(marketplaceIncidentEvents.incidentId, input.incidentId),
+      eq(marketplaceIncidentEvents.actorStaffPrincipalId, input.actorStaffPrincipalId),
+      eq(marketplaceIncidentEvents.idempotencyKey, input.idempotencyKey)
+    )).limit(1);
     const [current] = await tx.select().from(marketplaceIncidents)
       .where(eq(marketplaceIncidents.id, input.incidentId)).limit(1);
     if (!current) throw new MarketplaceIncidentError("NOT_FOUND");
-    if (existingEvent) return { incident: current, replayed: true };
+    if (existingEvent) {
+      const recorded = (existingEvent.metadata as Record<string, unknown>).requestFingerprint;
+      if (existingEvent.reasonCode !== input.reasonCode || existingEvent.note !== (input.note?.trim() || null) ||
+          JSON.stringify(recorded) !== JSON.stringify(requestFingerprint)) throw new MarketplaceIncidentError("CONFLICT");
+      return { incident: current, replayed: true };
+    }
     if (current.version !== input.expectedVersion) throw new MarketplaceIncidentError("CONFLICT");
     if (current.status === "closed") throw new MarketplaceIncidentError("INVALID_TRANSITION");
 
@@ -255,7 +289,7 @@ export async function updateMarketplaceIncident(db: Database, input: {
       eventType,
       reasonCode: input.reasonCode,
       note: input.note?.trim() || null,
-      metadata,
+      metadata: { ...metadata, requestFingerprint },
       idempotencyKey: input.idempotencyKey,
       createdAt: now
     });

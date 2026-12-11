@@ -642,8 +642,10 @@ export function PrivateNotifications({ locale }: { locale: string }) {
         method: "POST",
         body: "{}"
       });
-      const current = authClient.getSession ? await authClient.getSession() : null;
-      if (!current || current.data?.user?.id === actorId) {
+      const stillActor = authClient.getSession
+        ? (await authClient.getSession()).data?.user?.id === actorId
+        : session?.user?.id === actorId;
+      if (stillActor) {
         setData((value) => {
           if (!value) return value;
           const target = value.items.find((item) => item.id === notificationId);
@@ -676,8 +678,10 @@ export function PrivateNotifications({ locale }: { locale: string }) {
         method: "PATCH",
         body: JSON.stringify(next)
       });
-      const current = authClient.getSession ? await authClient.getSession() : null;
-      if (!current || current.data?.user?.id === actorId) {
+      const stillActor = authClient.getSession
+        ? (await authClient.getSession()).data?.user?.id === actorId
+        : session?.user?.id === actorId;
+      if (stillActor) {
         setPreferences(saved);
         setSavedPreferences(true);
       }
@@ -753,4 +757,3 @@ export function PrivateNotifications({ locale }: { locale: string }) {
     </div>
   );
 }
-

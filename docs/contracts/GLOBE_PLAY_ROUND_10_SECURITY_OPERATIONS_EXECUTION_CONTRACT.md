@@ -279,3 +279,8 @@ The owner roles above are not substitutes for named accountable individuals. Unt
 - Promotion changes the artifact's current storage pointer to the approved copy; the 0049 scan gate must therefore resolve the original quarantine object version from immutable promotion provenance, not compare the scan receipt against the approved-copy pointer.
 
 **Disposition:** release lifecycle integration remains **BLOCKED ON VERIFIED APK SIGNER IMPLEMENTATION + HMAC/CONCURRENCY/PUBLIC-DISTRIBUTION REWORK**. App-update notifications remain blocked until the accepted release activation transaction and product-approved recipient subscription model exist. No release dispatch, Staging/Production deployment, shared Neon migration or R2 provisioning is authorized.
+
+
+### Mature APK signer verifier reuse candidate
+
+Source-level reuse candidate: [`avast/apkverifier`](https://github.com/avast/apkverifier), a maintained Go APK signature verifier with v1/v2 verification, v3/v3.1 implementation, downgrade protection and v3 signing-lineage support. It is LGPL-3.0 and uses a seekable APK reader plus `apkparser`. This is not integrated or approved. License obligations, Android conformance vectors, hostile ZIP handling, Go/WASM runtime compatibility, Worker CPU/memory limits and bundle size must be evaluated before adoption. No unbounded APK buffering and no new Worker/VPS/provider dependency without a contract amendment. The release gate stays closed until a production-grade verifier is proven within the approved runtime boundary.

@@ -1285,6 +1285,20 @@
       ],
       "notes": "Verifies the HMAC-SHA-256 chain over staff audit events; requires globe.play.audit.read, is bounded to 10,000 chained events, reports pre-chain legacy rows separately, and appends a verification event on success.",
       "implementationStatus": "implemented-module"
+    },
+    {
+      "id": "user-marketplace-analytics-ingest-api",
+      "pattern": "/api/v1/play/analytics/events",
+      "surface": "marketplace-api",
+      "access": "authenticated",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "notes": "Accepts a bounded batch of 1-50 client-observable events only (impression, detail view, search, search-result click and outbound-store click). Canonical identity, receipt time and bot classification are server-assigned; event UUIDs deduplicate retries. Bookmarks, follows, download lifecycle, verified installs, reviews, reports and releases must be emitted by trusted server-side domain workflows. No precise location, raw IP or device fingerprint is accepted.",
+      "implementationStatus": "implemented"
     }
   ]
 }

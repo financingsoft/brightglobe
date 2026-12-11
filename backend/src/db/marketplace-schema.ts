@@ -1127,6 +1127,40 @@ export const developerFollows = marketplace.table("developer_follows", {
 ]);
 
 /** Round 10 support operations. The matching SQL migration remains draft-only. */
+/** Privacy-minimized, deduplicated marketplace analytics events. */
+export const marketplaceAnalyticsEvents = marketplace.table("marketplace_analytics_events", {
+  eventId: uuid("event_id").primaryKey(),
+  eventName: varchar("event_name", { length: 40 }).notNull(),
+  schemaVersion: smallint("schema_version").notNull(),
+  occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+  receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+  sessionId: varchar("session_id", { length: 128 }),
+  canonicalUserId: uuid("canonical_user_id").references(() => canonicalUsers.id, { onDelete: "set null" }),
+  appId: uuid("app_id").references(() => apps.id, { onDelete: "set null" }),
+  appVersionId: uuid("app_version_id").references(() => appVersions.id, { onDelete: "set null" }),
+  platform: varchar("platform", { length: 12 }).notNull(),
+  locale: varchar("locale", { length: 35 }).notNull(),
+  coarseRegion: varchar("coarse_region", { length: 2 }),
+  sourceSurface: varchar("source_surface", { length: 24 }).notNull(),
+  campaign: varchar("campaign", { length: 80 }),
+  requestId: varchar("request_id", { length: 128 }),
+  botClassification: varchar("bot_classification", { length: 12 }).notNull().default("unknown"),
+  verificationEvidenceId: uuid("verification_evidence_id"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
+}, (t) => [
+  index("marketplace_analytics_app_occurred_idx").on(t.appId, t.occurredAt),
+  index("marketplace_analytics_name_occurred_idx").on(t.eventName, t.occurredAt),
+  index("marketplace_analytics_user_occurred_idx").on(t.canonicalUserId, t.occurredAt),
+  check("marketplace_analytics_event_name_check", sql.raw("event_name IN ('impression','detail_view','search','search_result_click','bookmark','follow_developer','outbound_store_click','download_authorized','download_started','download_completed','install_verified','review_submitted','report_submitted','release_published')")),
+  check("marketplace_analytics_schema_version_check", sql.raw("schema_version = 1")),
+  check("marketplace_analytics_platform_check", sql.raw("platform IN ('android','ios','web','unknown')")),
+  check("marketplace_analytics_locale_check", sql.raw("locale ~ '^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$'")),
+  check("marketplace_analytics_region_check", sql.raw("coarse_region IS NULL OR coarse_region ~ '^[A-Z]{2}$'")),
+  check("marketplace_analytics_surface_check", sql.raw("source_surface IN ('home','search','category','collection','app_detail','developer','external','unknown')")),
+  check("marketplace_analytics_bot_check", sql.raw("bot_classification IN ('human','suspected','bot','unknown')")),
+  check("marketplace_analytics_install_evidence_check", sql.raw("(event_name = 'install_verified' AND verification_evidence_id IS NOT NULL) OR (event_name <> 'install_verified' AND verification_evidence_id IS NULL)"))
+]);
+
 export const supportCases = marketplace.table("support_cases", {
   id: uuid("id").primaryKey(),
   requesterCanonicalUserId: uuid("requester_canonical_user_id").notNull().references(() => canonicalUsers.id, { onDelete: "restrict" }),
@@ -1244,6 +1278,7 @@ export const marketplaceSchema = {
   domainOutbox,
   projectionEventReceipts,
   projectionAggregateWatermarks,
+  marketplaceAnalyticsEvents,
   supportCases,
   supportCaseMessages,
   supportCaseEvents

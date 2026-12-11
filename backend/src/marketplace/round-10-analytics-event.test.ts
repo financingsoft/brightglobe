@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { classifyMarketplaceMetric, marketplaceAnalyticsEventSchema } from "./round-10-analytics-event.js";
+import { MarketplaceAnalyticsIngestionError, prepareMarketplaceAnalyticsEvent } from "../marketplace-analytics-ingestion-service.js";
 
 const base = {
   eventId: "018f0000-0000-7000-8000-000000000001",
@@ -68,4 +69,40 @@ test("future-dated events outside the tolerance are rejected", () => {
     ...base,
     occurredAt: "2027-01-01T00:00:00.000Z"
   }).success, false);
+});
+
+test("client ingestion overwrites identity, receipt time and bot classification", () => {
+  const receivedAt = new Date("2026-12-10T11:00:00.000Z");
+  const prepared = prepareMarketplaceAnalyticsEvent({
+    ...base,
+    receivedAt: "2020-01-01T00:00:00.000Z",
+    canonicalUserId: "018f0000-0000-7000-8000-000000000099",
+    botClassification: "human"
+  }, "018f0000-0000-7000-8000-000000000004", receivedAt);
+  assert.equal(prepared.receivedAt, receivedAt.toISOString());
+  assert.equal(prepared.canonicalUserId, "018f0000-0000-7000-8000-000000000004");
+  assert.equal(prepared.botClassification, "unknown");
+});
+
+test("client ingestion rejects verified installs and domain-owned lifecycle events", () => {
+  assert.throws(() => prepareMarketplaceAnalyticsEvent({
+    ...base,
+    eventName: "install_verified",
+    verificationEvidenceId: "018f0000-0000-7000-8000-000000000003"
+  }, "018f0000-0000-7000-8000-000000000004"), (error: unknown) =>
+    error instanceof MarketplaceAnalyticsIngestionError && error.code === "FORBIDDEN");
+  assert.throws(() => prepareMarketplaceAnalyticsEvent({
+    ...base,
+    eventName: "download_completed"
+  }, "018f0000-0000-7000-8000-000000000004"), (error: unknown) =>
+    error instanceof MarketplaceAnalyticsIngestionError && error.code === "FORBIDDEN");
+});
+
+test("client ingestion rejects undeclared personal-data fields", () => {
+  assert.throws(() => prepareMarketplaceAnalyticsEvent({
+    ...base,
+    preciseLatitude: 33.4,
+    deviceFingerprint: "persistent-device-id"
+  }, "018f0000-0000-7000-8000-000000000004"), (error: unknown) =>
+    error instanceof MarketplaceAnalyticsIngestionError && error.code === "INVALID_INPUT");
 });

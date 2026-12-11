@@ -17,6 +17,7 @@ import { createStaffTreasuryRecoveryRoutes } from "./routes/staff-treasury-recov
 import { createStaffAccessGovernanceRoutes } from "./routes/staff-access-governance.js";
 import type { StaffAuditKeyring } from "./staff-audit-chain.js";
 import { createMarketplaceReportRoutes } from "./marketplace-report-routes.js";
+import { createMarketplaceAnalyticsRoutes } from "./marketplace-analytics-routes.js";
 
 interface AppDependencies {
   db: Database;
@@ -64,6 +65,7 @@ export function createApp({ db, auth, env, auditKeyring }: AppDependencies) {
   app.route("/api/v1/assets", createAssetRoutes(db, auth, env));
   app.route("/api/v1/community", createCommunityRoutes(db, auth));
   app.route("/api/v1/play/reports", createMarketplaceReportRoutes(db, auth));
+  app.route("/api/v1/play/analytics", createMarketplaceAnalyticsRoutes(db, auth));
   app.route("/api/v1/staff/step-up", createStaffStepUpRoutes(db, auth));
   app.route("/api/v1/staff/treasury/recovery", createStaffTreasuryRecoveryRoutes(db, auth, auditKeyring));
   app.route("/api/v1/staff/access", createStaffAccessGovernanceRoutes(db, auth, auditKeyring));

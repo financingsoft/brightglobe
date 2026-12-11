@@ -473,3 +473,9 @@ Status: **INCIDENT_ESCALATION_ROSTER_OPEN / ALERT_THRESHOLDS_OPEN / TEST_DELIVER
 PR #181 ([notification metadata localization](https://github.com/financingsoft/brightglobe/pull/181)) was squash-merged as `eb38a7b39170926468ae15b5b5b0fad9937d8340` from exact head `2b5dbd73141b50a4c76126a61ebee28f1a2c4a97`. All five exact-head checks passed: Backend CI, Globe Play Staff Review Console, Globe Play Developer Portal, Globe Play Public Read API, and Marketplace Contracts and Route Policies.
 
 The notification page eyebrow, title and description now come from the `notifications` locale namespace, and `generateMetadata` produces the localized title while preserving `noindex`. The route policy manifest note was updated in the same PR. Status: **MERGED / AUTOMATED_TESTS_PASSED / STAGING_NOT_VERIFIED**.
+
+## Round 9 release lifecycle remains unintegrated — Round 10 dependency record (2026-12-11)
+
+Source audit confirms current `main` lacks the release lifecycle service, artifact promotion service, public distribution Worker/config and release migration draft. The old `round-9-artifact-security-release` branch contains these implementation files but is 73 commits ahead / 35 behind `main` and has no open PR. It is retained as a mature-code reuse candidate only; it is not accepted, tested against current `main`, or integrated. Its configured R2 buckets are also absent from the connected Cloudflare account, and the corresponding Workers are provisioned-not-activated without bindings.
+
+Do not infer app publication from app-version creation, upload or quarantine, and do not connect app-update notifications until a rebaselined release/distribution state machine is merged and verified. Preserve the branch for source-level reuse; do not wholesale merge or reimplement without evaluating its code. Status: **ROUND_9_RELEASE_DISTRIBUTION_OPEN_NOT_ACCEPTED / APP_UPDATE_NOTIFICATION_BLOCKED**.

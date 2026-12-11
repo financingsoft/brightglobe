@@ -56,6 +56,9 @@ const expectedTables = [
   "projectionEventReceipts",
   "projectionAggregateWatermarks",
   "marketplaceAnalyticsEvents",
+  "marketplaceNotificationPreferences",
+  "marketplaceNotifications",
+  "marketplaceNotificationDeliveries",
   "supportCases",
   "supportCaseMessages",
   "supportCaseEvents"
@@ -206,4 +209,22 @@ test("Round 10 analytics schema has stable deduplication and privacy constraints
   assert.match(migration, /event_id uuid PRIMARY KEY/i);
   assert.match(migration, /ON DELETE SET NULL/i);
   assert.doesNotMatch(migration, /raw_ip|precise_latitude|device_fingerprint/i);
+});
+
+test("Round 10 notification tables enforce preferences, safe content and delivery leases", () => {
+  const preferences = getTableConfig(marketplaceSchema.marketplaceNotificationPreferences);
+  const notifications = getTableConfig(marketplaceSchema.marketplaceNotifications);
+  const deliveries = getTableConfig(marketplaceSchema.marketplaceNotificationDeliveries);
+  assert.equal(preferences.name, "notification_preferences");
+  assert.equal(notifications.name, "notifications");
+  assert.equal(deliveries.name, "notification_deliveries");
+  assert.ok(preferences.checks.some((entry) => entry.name === "notification_preferences_frequency_check"));
+  assert.ok(notifications.checks.some((entry) => entry.name === "marketplace_notifications_target_path_check"));
+  assert.ok(deliveries.checks.some((entry) => entry.name === "notification_deliveries_lease_check"));
+  const migration = readFileSync(new URL("../../drizzle-drafts/0054_marketplace_notifications.sql", import.meta.url), "utf8");
+  const assertions = readFileSync(new URL("../../drizzle-drafts/0054_marketplace_notifications.assertions.sql", import.meta.url), "utf8");
+  assert.match(migration, /CREATE TABLE marketplace\.notifications/i);
+  assert.match(migration, /CREATE TABLE marketplace\.notification_deliveries/i);
+  assert.match(migration, /email_optional_enabled boolean NOT NULL DEFAULT false/i);
+  assert.match(assertions, /notification_deliveries_lease_check/i);
 });

@@ -371,6 +371,7 @@ export async function approveBgTreasuryRecovery(
     reason: string;
     actor: TreasuryRecoveryActor;
     requestId?: string | null;
+    auditKeyring: StaffAuditKeyring;
   },
   now = new Date()
 ): Promise<TreasuryRecoveryProposalResult> {
@@ -517,6 +518,7 @@ export async function executeBgTreasuryRecovery(
     reason: string;
     actor: TreasuryRecoveryActor;
     requestId?: string | null;
+    auditKeyring: StaffAuditKeyring;
   },
   now = new Date()
 ): Promise<TreasuryRecoveryProposalResult> {

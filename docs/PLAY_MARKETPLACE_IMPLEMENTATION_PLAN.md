@@ -445,3 +445,11 @@ PR #180 ([private notification inbox UI](https://github.com/financingsoft/bright
 The localized `/[locale]/notifications` account page supports `en` and `zh-CN`, uses the existing Better Auth session and authenticated `playUserApi`, displays the current canonical user's inbox/unread count, marks owned notifications read, and manages optional email preferences. The page is dynamic/noindex and private no-store. Account identity is rechecked after mutations so stale responses cannot update a newly selected account's UI state. Required account/security notices are clearly non-disableable. The route is registered in `docs/PLAY_ROUTE_POLICY_MANIFEST.json` as authenticated, private-no-store and noindex.
 
 Status: **MERGED / AUTOMATED_TESTS_PASSED / STAGING_NOT_VERIFIED**. No backend schema, migration, Worker, Queue or provider change was introduced. Email dispatch remains disabled pending the separately approved Staging send rehearsal.
+
+## Round 10 Neon recovery metadata observation — 2026-12-11
+
+Read-only inspection of the connected Neon account found one project (`plain-queen-39689119`) on the Free plan with `history_retention_seconds=21600` (6 hours, the Free-plan maximum). Its `production` root/default branch and `staging` child branch were both archived and `protected=false` at observation time. Official Neon docs state that idle branches auto-archive and auto-unarchive on first access; archive is not deletion. Branch protection is a paid-plan feature. The project-to-repository environment binding is inferred from branch names and remains pending owner confirmation.
+
+Evidence was recorded in `docs/runbooks/GLOBE_PLAY_ROUND_10_BACKUP_RESTORE.md` (commit `657f2e16e6d2d49e899adee577d0569bb507080f`) and the Round 10 execution contract (commit `31ea002e267e5ddfc475241899c3f5d5dd599104`). No branch was queried or awakened, no restore was run, no project setting/plan/branch protection was changed, and no R2 operation was performed.
+
+Status: **PITR_HISTORY_WINDOW_METADATA_VERIFIED / RPO_RTO_NOT_DEMONSTRATED / BRANCH_PROTECTION_BLOCKED_BY_FREE_PLAN / STAGING_RESTORE_REHEARSAL_BLOCKED**. Six hours of history is not proof of a 15-minute RPO or 4-hour RTO. R2 protection remains unverified. Owner confirmation of project binding and any plan/cost decision are required before operational changes.

@@ -89,6 +89,11 @@ Do not create a second identity provider, parallel staff principal, duplicate qu
 - Backup/restore documentation must identify data ownership, backup cadence/retention as configured, RPO/RTO targets as proposed targets (not guarantees), restore order, integrity checks, and a Staging-only rehearsal.
 - No backup, retention, alerting, or restore capability may be claimed as operational until configuration and a successful drill are evidenced.
 
+**Round 10 implementation evidence (partial):**
+- Staff-only incident command API and operational health endpoint are implemented on the existing Staff Review Worker. Incident mutations require the incident-manage permission, fresh session-bound step-up, optimistic version checks, idempotency and HMAC audit-chain append in the same transaction. Incident events are append-only at the database layer.
+- Incident response and backup/restore runbooks are drafted under `docs/runbooks/`. The health endpoint currently aggregates open incident severity, support backlog and notification dead-letter counts.
+- Neon PITR/retention configuration, R2 protection, approved RPO/RTO values, full scenario-specific playbooks and a Staging restore/tabletop rehearsal remain unverified or blocked. This PR does not claim backup or recovery readiness.
+
 ## 3. Security invariants
 
 1. Deny by default; server-side authorization on every request and object.

@@ -52,7 +52,7 @@ export async function getStaffSupportCase(db: Database, caseId: string, canReadR
 
 export async function appendStaffSupportMessage(db: Database, input: {
   caseId: string; staffPrincipalId: string; body: string; visibility: "requester" | "internal";
-  idempotencyKey: string; requestId?: string; canReadRestricted?: boolean;
+  idempotencyKey: string; requestId?: string; canReadRestricted?: boolean; auditKeyring: StaffAuditKeyring;
 }) {
   const body = input.body.trim();
   if (!validIdempotencyKey(input.idempotencyKey) || body.length < 1 || body.length > 8000) {

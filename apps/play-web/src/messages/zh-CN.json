@@ -142,7 +142,8 @@
     "myReviews": "我的评价",
     "signOut": "退出登录",
     "signIn": "登录",
-    "privatePrompt": "请使用现有 BrightGlobe 账户登录，查看你的私人数据。"
+    "privatePrompt": "请使用现有 BrightGlobe 账户登录，查看你的私人数据。",
+    "notifications": "通知"
   },
   "library": {
     "checking": "正在验证 BrightGlobe 登录状态…",
@@ -190,5 +191,37 @@
     "pendingNotice": "评价已提交，正在等待审核。",
     "moderationDisclosure": "评价审核通过后才会公开展示。",
     "alreadySubmitted": "你已经提交过此应用的评价。"
+  },
+  "notifications": {
+    "checking": "正在验证 BrightGlobe 登录状态…",
+    "title": "通知",
+    "description": "查看 BrightGlobe 账户的私人账户、安全、评价和应用更新通知。",
+    "unreadCount": "未读",
+    "refresh": "刷新",
+    "loading": "正在加载通知…",
+    "empty": "目前没有新通知。之后收到的通知会显示在这里。",
+    "markRead": "标记为已读",
+    "open": "打开",
+    "mandatory": "必需",
+    "optional": "可选",
+    "emailTitle": "可选邮件通知",
+    "emailDescription": "你可以选择是否通过邮件接收可选通知。必需的账户和安全通知仍会保留，不能在此关闭。",
+    "emailEnabled": "通过邮件接收可选通知",
+    "frequency": "邮件发送频率",
+    "immediate": "即时",
+    "daily": "每日摘要",
+    "weekly": "每周摘要",
+    "saving": "正在保存…",
+    "saved": "偏好设置已保存。",
+    "categories": {
+      "security": "安全",
+      "account": "账户",
+      "app_update": "应用更新",
+      "review": "评价",
+      "policy": "政策",
+      "support": "支持"
+    },
+    "privatePrompt": "请使用现有 BrightGlobe 账户登录，查看你的私人通知。",
+    "error": "无法加载通知，请重试。"
   }
 }

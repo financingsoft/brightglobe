@@ -306,7 +306,7 @@ async function requireReportFinding(
   }
 }
 
-async function appendStaffAudit(tx: Parameters<Parameters<Database["transaction"]>[0]>[0], input: {
+async function appendStaffAudit(tx: unknown, input: {
   staffPrincipalId: string; action: string; reportId: string; appId: string; reason: string; now: Date;
 }, keyring: StaffAuditKeyring) {
   await appendTamperEvidentStaffAuditEvent(tx, keyring, {

@@ -78,7 +78,7 @@ BEGIN
   IF NOT EXISTS (
     SELECT 1
     FROM marketplace.app_artifact_scan_runs scan
-    WHERE scan.quarantine_storage_object_version_id = artifact_record.storage_object_version_id
+    WHERE scan.quarantine_storage_object_version_id = COALESCE(NULLIF(artifact_record.provenance #>> '{approvedStoragePromotion,sourceStorageObjectVersionId}', '')::uuid, artifact_record.storage_object_version_id)
       AND scan.sha256 = artifact_record.sha256
       AND scan.verdict = 'clean'
       AND scan.completed_at IS NOT NULL
@@ -120,7 +120,7 @@ BEGIN
      OR NOT EXISTS (
        SELECT 1
        FROM marketplace.app_artifact_scan_runs scan
-       WHERE scan.quarantine_storage_object_version_id = NEW.storage_object_version_id
+       WHERE scan.quarantine_storage_object_version_id = COALESCE(NULLIF(NEW.provenance #>> '{approvedStoragePromotion,sourceStorageObjectVersionId}', '')::uuid, NEW.storage_object_version_id)
          AND scan.sha256 = NEW.sha256
          AND scan.verdict = 'clean'
          AND scan.completed_at IS NOT NULL

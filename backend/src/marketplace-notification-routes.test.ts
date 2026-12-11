@@ -55,7 +55,7 @@ test("notification read mutation is scoped and idempotent", async () => {
 test("notification preference API rejects attempts to alter mandatory delivery policy", async () => {
   const { routes, calls } = createRoutes();
   const response = await routes.request("/me/notification-preferences", {
-    method: "PUT",
+    method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ emailOptionalEnabled: false, emailFrequency: "weekly", disableSecurityNotices: true })
   });

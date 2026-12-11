@@ -359,7 +359,7 @@ export async function updateMarketplaceIncident(db: Database, input: {
 }
 
 export async function getMarketplaceOperationsHealth(db: Database, now = new Date()) {
-  const [incidentRows, deadLetterRows, stuckLeaseRows, supportRows] = await Promise.all([
+  const [incidentRows, deadLetterRows, stuckLeaseRows, supportRows, overdueSupportRows] = await Promise.all([
     db.select({ severity: marketplaceIncidents.severity, value: count() })
       .from(marketplaceIncidents)
       .where(notInArray(marketplaceIncidents.status, ["resolved", "closed"]))
@@ -373,7 +373,12 @@ export async function getMarketplaceOperationsHealth(db: Database, now = new Dat
       )),
     db.select({ status: supportCases.status, value: count() }).from(supportCases)
       .where(notInArray(supportCases.status, ["resolved", "closed"]))
-      .groupBy(supportCases.status)
+      .groupBy(supportCases.status),
+    db.select({ value: count() }).from(supportCases)
+      .where(and(
+        notInArray(supportCases.status, ["resolved", "closed"]),
+        lt(supportCases.slaDueAt, now)
+      ))
   ]);
   const incidentsBySeverity = { sev1: 0, sev2: 0, sev3: 0, sev4: 0 };
   for (const row of incidentRows) {
@@ -382,10 +387,11 @@ export async function getMarketplaceOperationsHealth(db: Database, now = new Dat
   const openIncidents = Object.values(incidentsBySeverity).reduce((sum, value) => sum + value, 0);
   const openSupportCases = supportRows.reduce((sum, row) => sum + Number(row.value), 0);
   const escalatedSupportCases = Number(supportRows.find((row) => row.status === "escalated")?.value ?? 0);
+  const overdueSupportCases = Number(overdueSupportRows[0]?.value ?? 0);
   const deadLetterNotifications = Number(deadLetterRows[0]?.value ?? 0);
   const expiredNotificationLeases = Number(stuckLeaseRows[0]?.value ?? 0);
   const status = incidentsBySeverity.sev1 > 0 ? "critical" :
-    incidentsBySeverity.sev2 > 0 || deadLetterNotifications > 0 || expiredNotificationLeases > 0 || escalatedSupportCases > 0 ? "degraded" : "healthy";
+    incidentsBySeverity.sev2 > 0 || deadLetterNotifications > 0 || expiredNotificationLeases > 0 || escalatedSupportCases > 0 || overdueSupportCases > 0 ? "degraded" : "healthy";
   return {
     status,
     generatedAt: now.toISOString(),
@@ -394,6 +400,7 @@ export async function getMarketplaceOperationsHealth(db: Database, now = new Dat
       incidentsBySeverity,
       openSupportCases,
       escalatedSupportCases,
+      overdueSupportCases,
       deadLetterNotifications,
       expiredNotificationLeases
     }

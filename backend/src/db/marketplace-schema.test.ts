@@ -246,4 +246,6 @@ test("Round 10 incident command schema enforces lifecycle and append-only event 
   assert.match(migration, /CREATE TABLE marketplace\.incident_events/i);
   assert.match(migration, /globe\.play\.incident\.manage/i);
   assert.match(assertions, /marketplace_incidents_resolved_check/i);
+  assert.match(migration, /marketplace_incident_events_append_only/i);
+  assert.match(assertions, /marketplace_incident_events_append_only/i);
 });

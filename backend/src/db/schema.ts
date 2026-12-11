@@ -930,8 +930,8 @@ export const staffAuditEvents = pgTable("staff_audit_events", {
   uniqueIndex("staff_audit_events_chain_sequence_uidx").on(table.chainSequence).where(sql.raw("chain_sequence IS NOT NULL")),
   check("staff_audit_events_chain_sequence_check", sql.raw("chain_sequence IS NULL OR chain_sequence > 0")),
   check("staff_audit_events_chain_shape_check", sql.raw("(chain_sequence IS NULL AND previous_hash IS NULL AND event_hash IS NULL AND key_id IS NULL) OR (chain_sequence IS NOT NULL AND chain_sequence > 0 AND previous_hash IS NOT NULL AND event_hash IS NOT NULL AND key_id IS NOT NULL AND length(previous_hash) = 64 AND previous_hash ~ '^[a-f0-9]+' AND length(event_hash) = 64 AND event_hash ~ '^[a-f0-9]+' AND length(key_id) BETWEEN 1 AND 64 AND key_id ~ '^[A-Za-z0-9._-]+')")),
-  check("staff_audit_events_chain_shape_check", sql.raw("(chain_sequence IS NULL AND previous_hash IS NULL AND event_hash IS NULL AND key_id IS NULL) OR (chain_sequence IS NOT NULL AND chain_sequence > 0 AND previous_hash IS NOT NULL AND event_hash IS NOT NULL AND key_id IS NOT NULL AND previous_hash ~ '^[a-f0-9]{64}  check("staff_audit_events_reason_check", sql`length(trim(${table.reason})) BETWEEN 1 AND 1000`)
-]);
+  check("staff_audit_events_reason_check", sql`length(trim(${table.reason})) BETWEEN 1 AND 1000`)
+]);;
 
 export const staffStepUpGrants = pgTable("staff_step_up_grants", {
   id: uuid("id").primaryKey(),

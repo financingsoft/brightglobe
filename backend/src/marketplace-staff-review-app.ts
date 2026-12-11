@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNotNull, isNull, notInArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, notInArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import type { BetterAuthInstance } from "./auth.js";
@@ -11,6 +11,7 @@ import { claimReviewModeration, ReviewModerationAssignmentError, recordReviewMod
 import { staffAuditEvents } from "./db/schema.js";
 import { createUuidV7, isUuidV7 } from "./identity/ids.js";
 import { appendStaffSupportMessage, assignStaffSupportCase, getStaffSupportCase, listStaffSupportCases, SupportCaseServiceError, transitionStaffSupportCase } from "./marketplace-support-case-service.js";
+import { appendTamperEvidentStaffAuditEvent, verifyStaffAuditChain, type StaffAuditKeyring } from "./staff-audit-chain.js";
 import { claimListingReview, ListingReviewAssignmentError, recordListingReviewFinding, ListingReviewFindingError, requestListingChanges, ListingReviewChangesRequestedError, decideListingReview, ListingReviewDecisionError } from "./marketplace-listing-review-service.js";
 import { claimMarketplaceListingAppeal, decideMarketplaceListingAppeal, MarketplaceAppealError, recordMarketplaceListingAppealFinding } from "./services/marketplace-appeals.js";
 import {
@@ -28,6 +29,7 @@ interface StaffReviewAppOptions {
   auth: BetterAuthInstance;
   allowedOrigins: string[];
   rateLimiter: StaffReviewRateLimitBinding;
+  auditKeyring?: StaffAuditKeyring | null;
 }
 
 function privateJson(data: unknown, status = 200) {

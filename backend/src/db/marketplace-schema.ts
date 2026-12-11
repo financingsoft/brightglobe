@@ -1199,6 +1199,7 @@ export const marketplaceNotificationDeliveries = marketplace.table("notification
   id: uuid("id").primaryKey(),
   notificationId: uuid("notification_id").notNull().references(() => marketplaceNotifications.id, { onDelete: "cascade" }),
   channel: varchar("channel", { length: 16 }).notNull(),
+  frequency: varchar("frequency", { length: 16 }).notNull().default("immediate"),
   status: varchar("status", { length: 16 }).notNull().default("pending"),
   attemptCount: integer("attempt_count").notNull().default(0),
   nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull().defaultNow(),
@@ -1215,6 +1216,7 @@ export const marketplaceNotificationDeliveries = marketplace.table("notification
   uniqueIndex("notification_deliveries_idempotency_uidx").on(t.idempotencyKey),
   index("notification_deliveries_pending_idx").on(t.nextAttemptAt, t.createdAt).where(sql.raw("status IN ('pending','processing')")),
   check("notification_deliveries_channel_check", sql.raw("channel IN ('email')")),
+  check("notification_deliveries_frequency_check", sql.raw("frequency IN ('immediate','daily','weekly')")),
   check("notification_deliveries_status_check", sql.raw("status IN ('pending','processing','submitted','skipped','dead_letter')")),
   check("notification_deliveries_attempt_count_check", sql.raw("attempt_count >= 0")),
   check("notification_deliveries_lease_check", sql.raw("(status = 'processing' AND lease_owner IS NOT NULL AND lease_expires_at IS NOT NULL) OR (status <> 'processing' AND lease_owner IS NULL AND lease_expires_at IS NULL)"))

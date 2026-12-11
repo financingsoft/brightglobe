@@ -150,7 +150,7 @@ test("staff RBAC resolves only active, current server-side grants and protects a
     assert.equal(outsideWindow.ok, true);
     if (outsideWindow.ok) assert.equal(outsideWindow.staff.permissions.size, 0);
 
-    await db.transaction(async (tx) => appendTamperEvidentStaffAuditEvent(tx, testAuditKeyring, {
+    await appendTamperEvidentStaffAuditEvent(db, testAuditKeyring, {
       id: auditId,
       actorStaffId: principalId,
       subjectStaffId: principalId,
@@ -158,7 +158,7 @@ test("staff RBAC resolves only active, current server-side grants and protects a
       reason: "Verify append-only staff audit protection.",
       metadata: { test: true },
       now
-    }));
+    });
     // PostgreSQL aborts the current transaction after a trigger raises. Use
     // savepoints so both UPDATE and DELETE guards are independently exercised.
     await client.query("SAVEPOINT staff_audit_update_guard");

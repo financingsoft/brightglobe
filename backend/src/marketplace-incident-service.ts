@@ -221,7 +221,8 @@ export async function updateMarketplaceIncident(db: Database, input: {
   auditKeyring: StaffAuditKeyring | null;
   now?: Date;
 }) {
-  requireAuditKeyring(input.auditKeyring);
+  const auditKeyring = input.auditKeyring;
+  requireAuditKeyring(auditKeyring);
   validateCommon(input);
   if (!isUuidV7(input.incidentId) || !isUuidV7(input.actorStaffPrincipalId) ||
       (input.commanderStaffPrincipalId !== undefined && !isUuidV7(input.commanderStaffPrincipalId)) ||
@@ -345,7 +346,7 @@ export async function updateMarketplaceIncident(db: Database, input: {
     const action = eventType === "closed" ? "globe.play.incident.closed" :
       eventType === "resolved" ? "globe.play.incident.resolved" :
       eventType === "note_added" ? "globe.play.incident.note.added" : "globe.play.incident.updated";
-    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {
+    await appendTamperEvidentStaffAuditEvent(tx, auditKeyring, {
       actorStaffId: input.actorStaffPrincipalId,
       action,
       reason: input.reasonCode,

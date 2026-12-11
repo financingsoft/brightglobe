@@ -20,11 +20,26 @@ import {
 } from "../db/schema.js";
 import { createUuidV7 } from "../identity/ids.js";
 import {
-  approveBgTreasuryRecovery,
-  executeBgTreasuryRecovery,
-  proposeBgTreasuryRecovery,
-  TreasuryRecoveryWorkflowError
+  approveBgTreasuryRecovery as approveBgTreasuryRecoveryRaw,
+  executeBgTreasuryRecovery as executeBgTreasuryRecoveryRaw,
+  proposeBgTreasuryRecovery as proposeBgTreasuryRecoveryRaw,
+  TreasuryRecoveryWorkflowError,
+  type TreasuryRecoveryProposalInput
 } from "./bg-treasury-recovery-workflow.js";
+import { parseStaffAuditKeyring } from "../staff-audit-chain.js";
+
+const testAuditKeyring = parseStaffAuditKeyring(
+  JSON.stringify({ "integration-test": btoa("01234567890123456789012345678901") }),
+  "integration-test"
+)!;
+
+const proposeBgTreasuryRecovery = (db: Database, input: Omit<TreasuryRecoveryProposalInput, "auditKeyring">, now?: Date) =>
+  proposeBgTreasuryRecoveryRaw(db, { ...input, auditKeyring: testAuditKeyring }, now);
+const approveBgTreasuryRecovery = (db: Database, input: Omit<Parameters<typeof approveBgTreasuryRecoveryRaw>[1], "auditKeyring">, now?: Date) =>
+  approveBgTreasuryRecoveryRaw(db, { ...input, auditKeyring: testAuditKeyring }, now);
+const executeBgTreasuryRecovery = (db: Database, input: Omit<Parameters<typeof executeBgTreasuryRecoveryRaw>[1], "auditKeyring">, now?: Date) =>
+  executeBgTreasuryRecoveryRaw(db, { ...input, auditKeyring: testAuditKeyring }, now);
+
 
 const connectionString = process.env.BG_REWARD_TEST_DATABASE_URL ?? process.env.LOCAL_DATABASE_URL;
 

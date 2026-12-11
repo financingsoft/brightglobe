@@ -15,6 +15,11 @@ type GoRuntime = {
   run(instance: WebAssembly.Instance): Promise<void>;
 };
 
+type RuntimeState = {
+  instance: WebAssembly.Instance;
+  startupMs: number;
+};
+
 declare global {
   var Go: new () => GoRuntime;
   var GlobeApkVerifier: {
@@ -24,23 +29,31 @@ declare global {
 
 const MAX_APK_BYTES = 32 * 1024 * 1024;
 let runtimeFailure: string | null = null;
-const runtimeStartedAt = performance.now();
+let runtimePromise: Promise<RuntimeState> | undefined;
 
-const runtimeReady = (async () => {
-  const go = new globalThis.Go();
-  const { instance } = await WebAssembly.instantiate(wasmModule, go.importObject);
-  void go.run(instance).catch((error: unknown) => {
-    runtimeFailure = error instanceof Error ? error.message : String(error);
-  });
-  await new Promise<void>((resolve) => setTimeout(resolve, 0));
-  if (!globalThis.GlobeApkVerifier) {
-    throw new Error("Go/Wasm APK verifier did not initialize");
+function getRuntime(): Promise<RuntimeState> {
+  if (!runtimePromise) {
+    runtimePromise = (async () => {
+      // Cloudflare Workers disallow async I/O, timers and random generation in
+      // global scope. Initialize Go/Wasm lazily from the request handler.
+      const startedAt = performance.now();
+      const go = new globalThis.Go();
+      const { instance } = await WebAssembly.instantiate(wasmModule, go.importObject);
+      void go.run(instance).catch((error: unknown) => {
+        runtimeFailure = error instanceof Error ? error.message : String(error);
+      });
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      if (!globalThis.GlobeApkVerifier) {
+        throw new Error("Go/Wasm APK verifier did not initialize");
+      }
+      return {
+        instance,
+        startupMs: performance.now() - startedAt,
+      };
+    })();
   }
-  return {
-    instance,
-    startupMs: performance.now() - runtimeStartedAt,
-  };
-})();
+  return runtimePromise;
+}
 
 function json(body: unknown, status = 200): Response {
   return Response.json(body, {
@@ -54,7 +67,7 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === "/health" && request.method === "GET") {
       try {
-        const ready = await runtimeReady;
+        const ready = await getRuntime();
         const memory = (ready.instance.exports as Record<string, unknown>).mem;
         const wasmMemoryBytes = memory instanceof WebAssembly.Memory
           ? memory.buffer.byteLength
@@ -79,7 +92,12 @@ export default {
       return json({ error: "apk_too_large", maxBytes: MAX_APK_BYTES }, 413);
     }
 
-    const ready = await runtimeReady;
+    let ready: RuntimeState;
+    try {
+      ready = await getRuntime();
+    } catch (error) {
+      return json({ error: "verifier_runtime_failed", detail: error instanceof Error ? error.message : String(error) }, 503);
+    }
     if (runtimeFailure) return json({ error: "verifier_runtime_failed", detail: runtimeFailure }, 503);
 
     const body = await request.arrayBuffer();

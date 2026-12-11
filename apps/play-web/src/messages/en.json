@@ -222,6 +222,7 @@
       "support": "Support"
     },
     "privatePrompt": "Sign in with your existing BrightGlobe account to view your private notifications.",
-    "error": "Notifications could not be loaded. Please try again."
+    "error": "Notifications could not be loaded. Please try again.",
+    "eyebrow": "Your account"
   }
 }

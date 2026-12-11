@@ -35,7 +35,7 @@ echo "Android apksig fixture source: $(git -C "$TMP/apksig" rev-parse HEAD)"
 # signature verification does not use OS trust roots; mirror upstream's Unix
 # systemVerify behavior and return an empty pool for the isolated js/wasm build.
 cat > "$TMP/apkverifier/internal/x509andr/root_js_wasm.go" <<'GO'
- //go:build js && wasm
+//go:build js && wasm
 
 package x509andr
 

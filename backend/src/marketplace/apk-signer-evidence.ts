@@ -1,5 +1,5 @@
 const SHA256_PATTERN = /^[a-f0-9]{64}$/;
-const SIGNATURE_SCHEMES = new Set(["v1", "v2", "v3", "v3.1", "v4"]);
+const SIGNATURE_SCHEMES = new Set(["v1", "v2", "v3", "v3.1"]);
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === "object" && !Array.isArray(value)

@@ -2,6 +2,7 @@ import { createAuth } from "./auth.js";
 import { parseEnvironment, type WorkerBindings } from "./config/env.js";
 import { parseOrigins } from "./config/origins.js";
 import { createDatabase } from "./db/client.js";
+import { escalateOverdueSupportCases } from "./marketplace-support-sla-service.js";
 import { createStaffReviewApp, type StaffReviewRateLimitBinding } from "./marketplace-staff-review-app.js";
 
 interface StaffReviewBindings extends WorkerBindings {
@@ -24,6 +25,19 @@ function readConfiguration(bindings: StaffReviewBindings) {
 }
 
 const worker = {
+  async scheduled(_controller: { scheduledTime: number; cron: string; noRetry(): void }, bindings: StaffReviewBindings): Promise<void> {
+    const databaseUrl = bindings.DATABASE_URL?.trim() ?? "";
+    if (!databaseUrl) return;
+    const { db, pool } = createDatabase(databaseUrl);
+    try {
+      const outcome = await escalateOverdueSupportCases(db, { now: new Date(), batchSize: 50 });
+      if (outcome.examined > 0) console.info("[globe-play-staff-review] Support SLA sweep", outcome);
+    } catch (error) {
+      console.error("[globe-play-staff-review] Support SLA sweep failed", { errorType: error instanceof Error ? error.name : "unknown" });
+    } finally {
+      await pool.end().catch((error: unknown) => console.error("[globe-play-staff-review] SLA database cleanup failed", { errorType: error instanceof Error ? error.name : "unknown" }));
+    }
+  },
   async fetch(request: Request, bindings: StaffReviewBindings): Promise<Response> {
     let configuration: ReturnType<typeof readConfiguration>;
     try {

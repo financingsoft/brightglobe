@@ -10,6 +10,7 @@ import { reviewModerationAssignments, reviewRevisions, reviews, apps as marketpl
 import { claimReviewModeration, ReviewModerationAssignmentError, recordReviewModerationFinding, decideReviewModeration, ReviewModerationDecisionError, claimReviewAppeal, recordReviewAppealFinding, decideReviewAppeal, ReviewAppealError, requestReviewEnforcement, decideReviewEnforcement, ReviewEnforcementError, decidePublisherResponse } from "./marketplace-review-moderation-service.js";
 import { staffAuditEvents } from "./db/schema.js";
 import { createUuidV7, isUuidV7 } from "./identity/ids.js";
+import { appendStaffSupportMessage, assignStaffSupportCase, getStaffSupportCase, listStaffSupportCases, SupportCaseServiceError, transitionStaffSupportCase } from "./marketplace-support-case-service.js";
 import { claimListingReview, ListingReviewAssignmentError, recordListingReviewFinding, ListingReviewFindingError, requestListingChanges, ListingReviewChangesRequestedError, decideListingReview, ListingReviewDecisionError } from "./marketplace-listing-review-service.js";
 import { claimMarketplaceListingAppeal, decideMarketplaceListingAppeal, MarketplaceAppealError, recordMarketplaceListingAppealFinding } from "./services/marketplace-appeals.js";
 import {
@@ -146,6 +147,110 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
       return privateJson({ status: "ready", database: "reachable" });
     } catch {
       return privateJson({ status: "not_ready", database: "unavailable" }, 503);
+    }
+  });
+
+  const supportRoutes = new Hono<{ Variables: StaffAuthVariables }>();
+
+  supportRoutes.get("/support-cases", createRequireStaffPermission(options.db, options.auth, "globe.play.support.read"), async (context) => {
+    const rawLimit = context.req.query("limit");
+    const limit = rawLimit === undefined ? 50 : Number(rawLimit);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+      return privateJson({ error: { code: "INVALID_LIMIT", message: "Limit must be an integer between 1 and 100." } }, 400);
+    }
+    const status = context.req.query("status");
+    if (status && !["open", "in_progress", "waiting_requester", "waiting_internal", "escalated", "resolved", "closed"].includes(status)) {
+      return privateJson({ error: { code: "INVALID_STATUS", message: "The support case status is invalid." } }, 400);
+    }
+    const permissions = context.get("staffAuth").permissions;
+    const rawBefore = context.req.query("before");
+    const before = rawBefore ? new Date(rawBefore) : undefined;
+    if (before && Number.isNaN(before.getTime())) return privateJson({ error: { code: "INVALID_CURSOR", message: "The before cursor must be an ISO timestamp." } }, 400);
+    const data = await listStaffSupportCases(options.db, { limit, status: status as never, before, canReadRestricted: permissions.has("globe.play.evidence.read") });
+    return privateJson({ data });
+  });
+
+  supportRoutes.get("/support-cases/:caseId", createRequireStaffPermission(options.db, options.auth, "globe.play.support.read"), async (context) => {
+    try {
+      const data = await getStaffSupportCase(options.db, context.req.param("caseId"), context.get("staffAuth").permissions.has("globe.play.evidence.read"));
+      return privateJson({ data });
+    } catch (error) {
+      if (error instanceof SupportCaseServiceError) return privateJson({ error: { code: error.code, message: error.message } }, error.code === "NOT_FOUND" ? 404 : error.code === "FORBIDDEN" ? 403 : 400);
+      throw error;
+    }
+  });
+
+  supportRoutes.post("/support-cases/:caseId/messages", createRequireStaffPermission(options.db, options.auth, "globe.play.support.respond"), async (context) => {
+    const body = await context.req.json().catch(() => null) as { body?: unknown; visibility?: unknown } | null;
+    if (!body || typeof body.body !== "string" || (body.visibility !== "requester" && body.visibility !== "internal")) {
+      return privateJson({ error: { code: "INVALID_INPUT", message: "A message body and valid visibility are required." } }, 400);
+    }
+    try {
+      const result = await appendStaffSupportMessage(options.db, {
+        caseId: context.req.param("caseId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId,
+        body: body.body, visibility: body.visibility, idempotencyKey: context.req.header("Idempotency-Key") ?? "",
+        canReadRestricted: context.get("staffAuth").permissions.has("globe.play.evidence.read"),
+        requestId: context.req.header("CF-Ray") ?? undefined
+      });
+      return privateJson({ data: result }, result.replayed ? 200 : 201);
+    } catch (error) {
+      if (error instanceof SupportCaseServiceError) {
+        const status = error.code === "NOT_FOUND" ? 404 : error.code === "FORBIDDEN" ? 403 : error.code === "CONFLICT" ? 409 : 400;
+        return privateJson({ error: { code: error.code, message: error.message } }, status);
+      }
+      throw error;
+    }
+  });
+
+  supportRoutes.post("/support-cases/:caseId/assignment", createRequireStaffPermission(options.db, options.auth, "globe.play.support.assign"), async (context) => {
+    const body = await context.req.json().catch(() => null) as { assigneeStaffPrincipalId?: unknown; expectedVersion?: unknown } | null;
+    if (!body || typeof body.assigneeStaffPrincipalId !== "string" || typeof body.expectedVersion !== "number") {
+      return privateJson({ error: { code: "INVALID_INPUT", message: "An assignee staff principal and expectedVersion are required." } }, 400);
+    }
+    try {
+      const result = await assignStaffSupportCase(options.db, {
+        caseId: context.req.param("caseId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId,
+        assigneeStaffPrincipalId: body.assigneeStaffPrincipalId, expectedVersion: body.expectedVersion,
+        idempotencyKey: context.req.header("Idempotency-Key") ?? "",
+        requestId: context.req.header("CF-Ray") ?? undefined,
+        canReadRestricted: context.get("staffAuth").permissions.has("globe.play.evidence.read")
+      });
+      return privateJson({ data: result }, result.replayed ? 200 : 201);
+    } catch (error) {
+      if (error instanceof SupportCaseServiceError) {
+        const status = error.code === "NOT_FOUND" ? 404 : error.code === "FORBIDDEN" ? 403 : error.code === "CONFLICT" ? 409 : 400;
+        return privateJson({ error: { code: error.code, message: error.message } }, status);
+      }
+      throw error;
+    }
+  });
+
+  supportRoutes.post("/support-cases/:caseId/transitions", async (context, next) => {
+    const body = await context.req.json().catch(() => null) as { action?: unknown } | null;
+    if (body?.action === "start" || body?.action === "wait_for_requester" || body?.action === "wait_for_internal" || body?.action === "resolve") {
+      return createRequireStaffPermission(options.db, options.auth, "globe.play.support.respond")(context, next);
+    }
+    return createRequireStaffPermission(options.db, options.auth, "globe.play.support.assign")(context, next);
+  }, async (context) => {
+    const body = await context.req.json().catch(() => null) as { action?: unknown; expectedVersion?: unknown; reasonCode?: unknown } | null;
+    if (!body || typeof body.action !== "string" || typeof body.expectedVersion !== "number" || typeof body.reasonCode !== "string") {
+      return privateJson({ error: { code: "INVALID_INPUT", message: "Action, expectedVersion and reasonCode are required." } }, 400);
+    }
+    try {
+      const result = await transitionStaffSupportCase(options.db, {
+        caseId: context.req.param("caseId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId,
+        action: body.action as never, expectedVersion: body.expectedVersion,
+        permissions: context.get("staffAuth").permissions, reasonCode: body.reasonCode,
+        canReadRestricted: context.get("staffAuth").permissions.has("globe.play.evidence.read"),
+        idempotencyKey: context.req.header("Idempotency-Key") ?? "", requestId: context.req.header("CF-Ray") ?? undefined
+      });
+      return privateJson({ data: result });
+    } catch (error) {
+      if (error instanceof SupportCaseServiceError) {
+        const status = error.code === "NOT_FOUND" ? 404 : error.code === "FORBIDDEN" ? 403 : error.code === "CONFLICT" ? 409 : 400;
+        return privateJson({ error: { code: error.code, message: error.message } }, status);
+      }
+      throw error;
     }
   });
 
@@ -931,6 +1036,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     catch (error) { if (error instanceof ReviewEnforcementError) return privateJson({ error: { code: error.code, message: error.message } }, error.code === "NOT_FOUND" ? 404 : error.code === "INVALID_INPUT" ? 400 : 422); throw error; }
   });
 
+  app.route("/api/v1/staff/play", supportRoutes);
   app.route("/api/v1/staff/play", listingRoutes);
   app.route("/api/v1/staff/play", appealRoutes);
   app.route("/api/v1/staff/play", reviewRoutes);

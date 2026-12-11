@@ -153,3 +153,28 @@ test("first-party review appeal claim and decision routes fail closed without a 
     assert.equal(response.headers.get("Cache-Control"), "private, no-store, max-age=0");
   }
 });
+
+
+test("support case staff endpoints fail closed without a staff session", async () => {
+  const requests: Array<[string, string, string?]> = [
+    ["/api/v1/staff/play/support-cases", "GET"],
+    ["/api/v1/staff/play/support-cases/018f0000-0000-7000-8000-000000000001", "GET"],
+    ["/api/v1/staff/play/support-cases/018f0000-0000-7000-8000-000000000001/messages", "POST"],
+    ["/api/v1/staff/play/support-cases/018f0000-0000-7000-8000-000000000001/assignment", "POST"],
+    ["/api/v1/staff/play/support-cases/018f0000-0000-7000-8000-000000000001/transitions", "POST"]
+  ];
+  for (const [url, method] of requests) {
+    const response = await createApp().request(url, {
+      method,
+      headers: {
+        Origin: "https://staff.example.invalid",
+        "CF-Connecting-IP": "192.0.2.10",
+        "Content-Type": "application/json",
+        "Idempotency-Key": "support-route-test-0001"
+      },
+      ...(method === "POST" ? { body: JSON.stringify({ body: "Hello", visibility: "requester", action: "resolve", expectedVersion: 1, reasonCode: "resolved" }) } : {})
+    });
+    assert.equal(response.status, 401, url);
+    assert.equal(response.headers.get("Cache-Control"), "private, no-store, max-age=0");
+  }
+});

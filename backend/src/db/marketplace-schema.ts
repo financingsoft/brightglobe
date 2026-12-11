@@ -1126,6 +1126,72 @@ export const developerFollows = marketplace.table("developer_follows", {
   index("developer_follows_developer_created_idx").on(t.developerId, t.createdAt)
 ]);
 
+/** Round 10 support operations. The matching SQL migration remains draft-only. */
+export const supportCases = marketplace.table("support_cases", {
+  id: uuid("id").primaryKey(),
+  requesterCanonicalUserId: uuid("requester_canonical_user_id").notNull().references(() => canonicalUsers.id, { onDelete: "restrict" }),
+  developerId: uuid("developer_id").references(() => developers.id, { onDelete: "restrict" }),
+  appId: uuid("app_id").references(() => apps.id, { onDelete: "restrict" }),
+  category: varchar("category", { length: 40 }).notNull(),
+  priority: varchar("priority", { length: 16 }).notNull().default("normal"),
+  status: varchar("status", { length: 20 }).notNull().default("open"),
+  privacyClassification: varchar("privacy_classification", { length: 16 }).notNull().default("standard"),
+  assignedStaffPrincipalId: uuid("assigned_staff_principal_id").references(() => staffPrincipals.id, { onDelete: "restrict" }),
+  slaDueAt: timestamp("sla_due_at", { withTimezone: true }),
+  aggregateVersion: bigint("aggregate_version", { mode: "number" }).notNull().default(1),
+  subject: varchar("subject", { length: 180 }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  closedAt: timestamp("closed_at", { withTimezone: true })
+}, (t) => [
+  index("support_cases_queue_idx").on(t.status, t.priority, t.slaDueAt, t.createdAt),
+  index("support_cases_assignee_idx").on(t.assignedStaffPrincipalId, t.status, t.updatedAt),
+  index("support_cases_requester_idx").on(t.requesterCanonicalUserId, t.createdAt),
+  check("support_cases_priority_check", sql.raw("priority IN ('low','normal','high','urgent')")),
+  check("support_cases_status_check", sql.raw("status IN ('open','in_progress','waiting_requester','waiting_internal','escalated','resolved','closed')")),
+  check("support_cases_privacy_check", sql.raw("privacy_classification IN ('standard','restricted')")),
+  check("support_cases_version_check", sql.raw("aggregate_version > 0")),
+  check("support_cases_subject_check", sql.raw("length(trim(subject)) BETWEEN 1 AND 180")),
+  check("support_cases_app_developer_scope_check", sql.raw("app_id IS NULL OR developer_id IS NOT NULL"))
+]);
+
+export const supportCaseMessages = marketplace.table("support_case_messages", {
+  id: uuid("id").primaryKey(),
+  caseId: uuid("case_id").notNull().references(() => supportCases.id, { onDelete: "restrict" }),
+  authorKind: varchar("author_kind", { length: 12 }).notNull(),
+  authorCanonicalUserId: uuid("author_canonical_user_id").references(() => canonicalUsers.id, { onDelete: "restrict" }),
+  authorStaffPrincipalId: uuid("author_staff_principal_id").references(() => staffPrincipals.id, { onDelete: "restrict" }),
+  visibility: varchar("visibility", { length: 12 }).notNull(),
+  body: text("body").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
+}, (t) => [
+  index("support_case_messages_case_created_idx").on(t.caseId, t.createdAt, t.id),
+  check("support_case_messages_author_kind_check", sql.raw("author_kind IN ('requester','staff','system')")),
+  check("support_case_messages_visibility_check", sql.raw("visibility IN ('requester','internal')")),
+  check("support_case_messages_body_check", sql.raw("length(trim(body)) BETWEEN 1 AND 8000")),
+  check("support_case_messages_author_check", sql.raw("(author_kind = 'requester' AND author_canonical_user_id IS NOT NULL AND author_staff_principal_id IS NULL AND visibility = 'requester') OR (author_kind = 'staff' AND author_staff_principal_id IS NOT NULL AND author_canonical_user_id IS NULL) OR (author_kind = 'system' AND author_canonical_user_id IS NULL AND author_staff_principal_id IS NULL)"))
+]);
+
+export const supportCaseEvents = marketplace.table("support_case_events", {
+  id: uuid("id").primaryKey(),
+  caseId: uuid("case_id").notNull().references(() => supportCases.id, { onDelete: "restrict" }),
+  actorKind: varchar("actor_kind", { length: 12 }).notNull(),
+  actorCanonicalUserId: uuid("actor_canonical_user_id").references(() => canonicalUsers.id, { onDelete: "restrict" }),
+  actorStaffPrincipalId: uuid("actor_staff_principal_id").references(() => staffPrincipals.id, { onDelete: "restrict" }),
+  eventType: varchar("event_type", { length: 40 }).notNull(),
+  reasonCode: varchar("reason_code", { length: 48 }),
+  requestId: varchar("request_id", { length: 128 }),
+  idempotencyKey: varchar("idempotency_key", { length: 128 }),
+  fromVersion: bigint("from_version", { mode: "number" }),
+  toVersion: bigint("to_version", { mode: "number" }).notNull(),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
+}, (t) => [
+  uniqueIndex("support_case_events_idempotency_uidx").on(t.caseId, t.idempotencyKey).where(sql.raw("idempotency_key IS NOT NULL")),
+  index("support_case_events_case_created_idx").on(t.caseId, t.createdAt, t.id),
+  check("support_case_events_version_check", sql.raw("to_version > 0 AND (from_version IS NULL OR to_version > from_version)"))
+]);
+
 export const marketplaceSchema = {
   developers,
   developerMemberships,
@@ -1176,5 +1242,8 @@ export const marketplaceSchema = {
   auditEvents,
   domainOutbox,
   projectionEventReceipts,
-  projectionAggregateWatermarks
+  projectionAggregateWatermarks,
+  supportCases,
+  supportCaseMessages,
+  supportCaseEvents
 };

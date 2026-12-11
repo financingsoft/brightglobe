@@ -73,6 +73,18 @@
           "429": {
             "description": "User notification write rate limit exceeded"
           }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "maxProperties": 0
+              }
+            }
+          }
         }
       }
     },

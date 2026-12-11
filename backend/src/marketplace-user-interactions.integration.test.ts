@@ -6,7 +6,7 @@ import { asc, eq } from "drizzle-orm";
 import type { Database } from "./db/client.js";
 import { schema } from "./db/schema.js";
 import {
-  appBookmarks, appListingRevisions, apps, appRatingAggregates, auditEvents, domainOutbox, developerFollows, developerMemberships, developers, marketplaceSchema, moderationCases, publisherResponses,
+  appBookmarks, appListingRevisions, apps, appRatingAggregates, auditEvents, domainOutbox, developerFollows, developerMemberships, developers, marketplaceNotifications, marketplaceSchema, moderationCases, publisherResponses,
   reviewModerationAssignments, reviewRevisions, reviewVotes, reviews
 } from "./db/marketplace-schema.js";
 import { createUuidV7 } from "./identity/ids.js";
@@ -421,6 +421,16 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
       .where(eq(publisherResponses.id, publisherResponse.responseId)).limit(1);
     const originalResponseRevisionId = approvedPublisherResponse?.publishedRevisionId;
     assert.ok(originalResponseRevisionId);
+    const firstPublisherResponseNotifications = await db.select().from(marketplaceNotifications)
+      .where(eq(marketplaceNotifications.recipientCanonicalUserId, moderationAuthorId));
+    assert.equal(firstPublisherResponseNotifications.length, 1);
+    assert.equal(firstPublisherResponseNotifications[0]?.eventType, "review.publisher_response.published");
+    assert.equal(firstPublisherResponseNotifications[0]?.category, "review");
+    assert.equal(firstPublisherResponseNotifications[0]?.classification, "optional");
+    assert.equal(firstPublisherResponseNotifications[0]?.title, "A publisher responded to your review");
+    assert.equal(firstPublisherResponseNotifications[0]?.body, "A publisher response to your review is now available.");
+    assert.equal(firstPublisherResponseNotifications[0]?.idempotencyKey,
+      "publisher-response-published:" + publisherResponse.responseId + ":" + originalResponseRevisionId);
     const firstPublisherProjectionEvents = await db.select().from(domainOutbox)
       .where(eq(domainOutbox.aggregateId, moderationReview.reviewId)).orderBy(asc(domainOutbox.aggregateVersion));
     assert.equal(firstPublisherProjectionEvents.length, 3);
@@ -487,6 +497,9 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
     assert.equal(afterRejectedResponseEdit?.status, "published");
     assert.equal(afterRejectedResponseEdit?.publishedRevisionId, originalResponseRevisionId);
     assert.equal(afterRejectedResponseEdit?.pendingRevisionId, null);
+    const notificationsAfterRejectedEdit = await db.select().from(marketplaceNotifications)
+      .where(eq(marketplaceNotifications.recipientCanonicalUserId, moderationAuthorId));
+    assert.equal(notificationsAfterRejectedEdit.length, 1, "a rejected publisher-response edit must not notify the review author");
     const afterRejectedProjectionEvents = await db.select().from(domainOutbox)
       .where(eq(domainOutbox.aggregateId, moderationReview.reviewId)).orderBy(asc(domainOutbox.aggregateVersion));
     assert.equal(afterRejectedProjectionEvents.length, 3);
@@ -535,6 +548,16 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
     }).projection?.publisherResponse;
     assert.equal(finalPublicPublisherResponse?.body, "The publisher has supplied a final, owner-reviewed response.");
     assert.equal(finalPublicPublisherResponse?.publishedAt, new Date(now.getTime() + 5500).toISOString());
+    const finalPublisherResponseNotifications = await db.select().from(marketplaceNotifications)
+      .where(eq(marketplaceNotifications.recipientCanonicalUserId, moderationAuthorId));
+    assert.equal(finalPublisherResponseNotifications.length, 2, "each newly published response revision should notify exactly once");
+    assert.equal(new Set(finalPublisherResponseNotifications.map((item) => item.idempotencyKey)).size, 2);
+    assert.ok(finalPublisherResponseNotifications.some((item) =>
+      item.idempotencyKey === "publisher-response-published:" + publisherResponse.responseId + ":" + ownerEditedPublisherResponse.revisionId
+    ));
+    assert.ok(finalPublisherResponseNotifications.every((item) =>
+      !item.body.includes("The publisher has supplied a final") && !item.body.includes("Thank you for sharing")
+    ));
     const publisherResponseAudit = await db.select().from(auditEvents)
       .where(eq(auditEvents.targetId, publisherResponse.responseId)).orderBy(asc(auditEvents.createdAt));
     assert.equal(publisherResponseAudit.length, 3);

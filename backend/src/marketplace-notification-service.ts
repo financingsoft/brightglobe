@@ -1,11 +1,11 @@
-import { and, asc, count, desc, eq, inArray, isNull, lt } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNull, lt } from "drizzle-orm";
 import type { Database } from "./db/client.js";
 import {
   marketplaceNotificationDeliveries,
   marketplaceNotificationPreferences,
   marketplaceNotifications
 } from "./db/marketplace-schema.js";
-import { canonicalUsers, providerIdentities, user } from "./db/schema.js";
+import { providerIdentities, user } from "./db/schema.js";
 import { createUuidV7 } from "./identity/ids.js";
 
 type MarketplaceTransaction = Parameters<Parameters<Database["transaction"]>[0]>[0];

@@ -6,13 +6,13 @@
 
 ## 1. Recovery objectives
 
-**Proposed planning targets (not guarantees; pending owner approval and capability verification):** transactional Neon data RPO ≤ 15 minutes and RTO ≤ 4 hours. These are planning objectives only. They are not currently demonstrated: the active Neon plan/PITR retention, restore permissions and measured restore duration have not been verified. R2 artifact/object recovery has no numeric RPO/RTO target until its versioning, retention and recovery capabilities are confirmed. Do not publish these proposals as an SLA or promise them to customers.
+**Proposed planning targets (not guarantees; pending owner approval and capability verification):** transactional Neon data RPO ≤ 15 minutes and RTO ≤ 4 hours. These are planning objectives only. Read-only metadata inspection on 2026-12-11 found the connected Neon account's only project (project ID `plain-queen-39689119`; its association with this repository is inferred from the `production`/`staging` branch names and still requires explicit environment-binding confirmation) on the Free plan with `history_retention_seconds=21600` (6 hours), the Free-plan maximum. This confirms the configured six-hour PITR history window, not a 15-minute RPO guarantee or a measured restore capability. No PITR restore was performed; restore permissions and measured RTO remain unverified. R2 artifact/object recovery has no numeric RPO/RTO target until its versioning, retention and recovery capabilities are confirmed. Do not publish these proposals as an SLA or promise them to customers.
 
 ## 2. Before an incident
 
 Operations must maintain and periodically verify:
 
-- Neon project/branch identifiers, plan capabilities, PITR window and restore permissions in the approved secret store.
+- Neon project/branch identifiers, plan capabilities, PITR window and restore permissions in the approved secret store. Current read-only observation: the connected account's only project is on Free with a 6-hour history window; the `production` root/default branch and `staging` child branch were both `archived` and `protected=false` at observation time. Neon documents automatic archiving for branches older than 14 days and not accessed within 24 hours; first access automatically unarchives a branch, with possible slower first query. Archived does not mean deleted. Branch protection is a paid-plan feature and is unavailable on the current Free plan. Confirm this project is the intended Globe Play environment before any operational action.
 - A documented owner for database restore and a separate reviewer for production cutover.
 - R2 bucket names, object key conventions, lifecycle/retention settings and any available versioning or replication protection.
 - Worker configuration, bindings, migration inventory and rollback references without copying secret values into the runbook.
@@ -56,4 +56,4 @@ Do not manually edit audit hashes, ledger rows or idempotency records to make ch
 
 ## 6. Rehearsal status and blockers
 
-**Staging restore rehearsal: BLOCKED / NOT PERFORMED.** It requires confirmation of Neon PITR capability and retention, authorized recovery-branch creation, R2 access/protection details, a Staging Worker binding change and an approved test window. The proposed Neon RPO/RTO above remain unapproved and unmeasured until this rehearsal and owner review are complete. No Production restore, shared Neon migration, DNS change or Worker deployment was performed by this runbook work.
+**Staging restore rehearsal: BLOCKED / NOT PERFORMED.** The configured Neon history window is now observed as 6 hours (Free-plan maximum), but this is not proof of an achievable 15-minute RPO or 4-hour RTO. Production and Staging branch records were archived and unprotected at observation time; automatic unarchive on first access is documented, but no branch was accessed or awakened during this inspection. Branch protection requires a paid-plan decision. The repository-to-project binding still needs owner confirmation, as do R2 access/protection details, authorized recovery-branch creation, a Staging Worker binding change and an approved test window. The proposed Neon RPO/RTO remain unapproved and unmeasured until a controlled rehearsal and owner review are complete. No Production restore, shared Neon migration, DNS change or Worker deployment was performed by this runbook work.

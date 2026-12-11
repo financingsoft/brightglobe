@@ -142,7 +142,8 @@
     "myReviews": "My reviews",
     "signOut": "Sign out",
     "signIn": "Sign in",
-    "privatePrompt": "Sign in with your existing BrightGlobe account to view your private information."
+    "privatePrompt": "Sign in with your existing BrightGlobe account to view your private information.",
+    "notifications": "Notifications"
   },
   "library": {
     "checking": "Checking your BrightGlobe session…",
@@ -190,5 +191,37 @@
     "pendingNotice": "Your review was submitted and is awaiting moderation.",
     "moderationDisclosure": "Reviews are checked before publication.",
     "alreadySubmitted": "You have already submitted a review for this app."
+  },
+  "notifications": {
+    "checking": "Checking your BrightGlobe session…",
+    "title": "Notifications",
+    "description": "Private account, review and app updates for your BrightGlobe account.",
+    "unreadCount": "Unread",
+    "refresh": "Refresh",
+    "loading": "Loading notifications…",
+    "empty": "You're all caught up. New notifications will appear here.",
+    "markRead": "Mark as read",
+    "open": "Open",
+    "mandatory": "Required",
+    "optional": "Optional",
+    "emailTitle": "Optional email notifications",
+    "emailDescription": "Choose whether to receive optional notifications by email. Required account and security notices remain available and cannot be disabled here.",
+    "emailEnabled": "Send me optional notifications by email",
+    "frequency": "Email frequency",
+    "immediate": "Immediately",
+    "daily": "Daily digest",
+    "weekly": "Weekly digest",
+    "saving": "Saving…",
+    "saved": "Preferences saved.",
+    "categories": {
+      "security": "Security",
+      "account": "Account",
+      "app_update": "App updates",
+      "review": "Reviews",
+      "policy": "Policy",
+      "support": "Support"
+    },
+    "privatePrompt": "Sign in with your existing BrightGlobe account to view your private notifications.",
+    "error": "Notifications could not be loaded. Please try again."
   }
 }

@@ -500,3 +500,5 @@ Status: **ROUND_9_RELEASE_NOT_ACCEPTED / APP_UPDATE_NOTIFICATION_BLOCKED**. App-
 
 
 Mature-code reuse candidate identified for the missing signer verifier: [`avast/apkverifier`](https://github.com/avast/apkverifier), Go implementation with v1/v2 and source support for v3/v3.1, downgrade protection and signing lineage. LGPL-3.0; seekable-reader/`apkparser` dependency. Not integrated or approved: must pass license, Android conformance, hostile APK, Go/WASM, Worker memory/CPU and bundle-size feasibility checks before adoption. Do not build a parallel verifier until this source-level evaluation is complete. The release gate remains closed meanwhile.
+
+Cloudflare runtime feasibility note: Workers supports precompiled Wasm; no Wasm threads; WASI remains experimental; per-isolate memory is 128 MB (shared JS/Wasm) and uncompressed bundle size is capped at 64 MiB. A seekable R2 range-reader could avoid whole-APK buffering for `avast/apkverifier`, but this is only a hypothesis until CPU, range-subrequest, memory, bundle-size and malicious-archive tests prove feasibility. No new Worker/VPS is authorized.

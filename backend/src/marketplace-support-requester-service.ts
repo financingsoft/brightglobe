@@ -3,6 +3,7 @@ import type { Database } from "./db/client.js";
 import { apps, developers, supportCases, supportCaseEvents, supportCaseMessages } from "./db/marketplace-schema.js";
 import { createUuidV7 } from "./identity/ids.js";
 import { SupportCaseServiceError } from "./marketplace-support-case-service.js";
+import { getSupportCaseSlaDueAt } from "./marketplace-support-sla-service.js";
 
 const validIdempotencyKey = (value: string) => /^[A-Za-z0-9._:-]{16,128}$/.test(value);
 const categories = ["account_access", "listing_correction", "download_issue", "safety_report", "privacy_request", "copyright_complaint", "developer_dispute", "other"] as const;
@@ -51,14 +52,15 @@ export async function createRequesterSupportCase(db: Database, input: {
     const now = new Date();
     const caseId = createUuidV7();
     const privacyClassification = ["safety_report", "privacy_request", "copyright_complaint", "developer_dispute"].includes(input.category) ? "restricted" : "standard";
+    const slaDueAt = getSupportCaseSlaDueAt(now);
     const record = {
       id: caseId, requesterCanonicalUserId: input.canonicalUserId,
       developerId: input.developerId ?? null, appId: input.appId ?? null,
       category: input.category, priority: "normal", status: "open",
-      privacyClassification, assignedStaffPrincipalId: null, slaDueAt: null,
+      privacyClassification, assignedStaffPrincipalId: null, slaDueAt,
       aggregateVersion: 1, subject, createdAt: now, updatedAt: now, closedAt: null
     };
-    await tx.insert(supportCases).values({ id: caseId, requesterCanonicalUserId: input.canonicalUserId, developerId: input.developerId ?? null, appId: input.appId ?? null, category: input.category, privacyClassification, subject, createdAt: now, updatedAt: now });
+    await tx.insert(supportCases).values({ id: caseId, requesterCanonicalUserId: input.canonicalUserId, developerId: input.developerId ?? null, appId: input.appId ?? null, category: input.category, privacyClassification, slaDueAt, subject, createdAt: now, updatedAt: now });
     const messageId = createUuidV7();
     await tx.insert(supportCaseMessages).values({
       id: messageId, caseId, authorKind: "requester", authorCanonicalUserId: input.canonicalUserId,
@@ -68,7 +70,7 @@ export async function createRequesterSupportCase(db: Database, input: {
       id: createUuidV7(), caseId, actorKind: "requester", actorCanonicalUserId: input.canonicalUserId,
       eventType: "case_created", reasonCode: input.category,
       requestId: input.requestId ?? null, idempotencyKey: input.idempotencyKey,
-      fromVersion: null, toVersion: 1, metadata: { messageId }, createdAt: now
+      fromVersion: null, toVersion: 1, metadata: { messageId, slaDueAt: slaDueAt.toISOString() }, createdAt: now
     });
     return { case: record, replayed: false };
   });

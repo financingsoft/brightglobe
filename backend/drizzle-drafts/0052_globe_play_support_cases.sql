@@ -107,7 +107,7 @@ CREATE TRIGGER support_case_events_immutable_trigger
 GRANT SELECT (id, developer_id) ON TABLE marketplace.apps TO brightglobe_play_developer_app;
 GRANT SELECT ON TABLE marketplace.support_cases, marketplace.support_case_messages, marketplace.support_case_events TO brightglobe_play_developer_app;
 GRANT INSERT (
-  id, requester_canonical_user_id, developer_id, app_id, category, subject, created_at, updated_at
+  id, requester_canonical_user_id, developer_id, app_id, category, sla_due_at, subject, created_at, updated_at
 ) ON TABLE marketplace.support_cases TO brightglobe_play_developer_app;
 GRANT INSERT (
   id, case_id, author_kind, author_canonical_user_id, visibility, body, created_at

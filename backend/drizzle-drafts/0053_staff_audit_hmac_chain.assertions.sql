@@ -10,6 +10,15 @@ BEGIN
   END IF;
 
   IF NOT EXISTS (
+    SELECT 1 FROM pg_trigger
+    WHERE tgname = 'staff_audit_events_require_chain'
+      AND tgrelid = 'public.staff_audit_events'::regclass
+      AND NOT tgisinternal
+  ) THEN
+    RAISE EXCEPTION 'Staff audit HMAC chain insert guard is missing';
+  END IF;
+
+  IF NOT EXISTS (
     SELECT 1 FROM pg_indexes
     WHERE schemaname = 'public'
       AND tablename = 'staff_audit_events'

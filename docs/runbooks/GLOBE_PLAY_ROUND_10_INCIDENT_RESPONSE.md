@@ -50,9 +50,10 @@ The health endpoint currently aggregates:
 
 - open incidents by severity;
 - open and escalated support cases;
-- notification email deliveries in dead-letter state.
+- notification email deliveries in dead-letter state;
+- notification delivery leases that have expired while still marked processing.
 
-Its status is `critical` when any SEV1 is open, `degraded` when a SEV2, notification dead-letter or escalated support case exists, and otherwise `healthy`. This is an operational signal, not a substitute for external uptime monitoring, database alerts or security detection.
+Its status is `critical` when any SEV1 is open, `degraded` when a SEV2, notification dead-letter, expired notification lease or escalated support case exists, and otherwise `healthy`. This is an operational signal, not a substitute for external uptime monitoring, database alerts or security detection.
 
 ## 5. Communications and evidence
 

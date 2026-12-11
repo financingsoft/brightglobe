@@ -467,3 +467,9 @@ Status: **GLOBE_PLAY_R2_ARTIFACT_STORAGE_NOT_PROVISIONED / WORKERS_NOT_ACTIVATED
 Read-only Cloudflare account inspection found two enabled default alert policies only (image-resizing notification and billing-budget alert), no webhook destinations, no PagerDuty service, and no alert history. The generic default email destination is not a verified Globe Play on-call roster. No application-specific Worker error, R2 storage/quarantine, Neon recovery or incident-severity thresholds are configured. Evidence recorded in the backup/restore runbook (commit `d434e23106ea0d40abe08b36d5b294946094ccfa`) and Round 10 execution contract (commit `7dfee6cb69b0f31e2cfcb43b1068253d7dcbdea3`).
 
 Status: **INCIDENT_ESCALATION_ROSTER_OPEN / ALERT_THRESHOLDS_OPEN / TEST_DELIVERY_NOT_PERFORMED**. Owner decision required for on-call contacts, severity thresholds, acknowledgement/quiet-hours expectations and delivery channels. No alert policy, destination or test notification was created or changed.
+
+## Round 10 notification page localization correction — PR #181 merged (2026-12-11)
+
+PR #181 ([notification metadata localization](https://github.com/financingsoft/brightglobe/pull/181)) was squash-merged as `eb38a7b39170926468ae15b5b5b0fad9937d8340` from exact head `2b5dbd73141b50a4c76126a61ebee28f1a2c4a97`. All five exact-head checks passed: Backend CI, Globe Play Staff Review Console, Globe Play Developer Portal, Globe Play Public Read API, and Marketplace Contracts and Route Policies.
+
+The notification page eyebrow, title and description now come from the `notifications` locale namespace, and `generateMetadata` produces the localized title while preserving `noindex`. The route policy manifest note was updated in the same PR. Status: **MERGED / AUTOMATED_TESTS_PASSED / STAGING_NOT_VERIFIED**.

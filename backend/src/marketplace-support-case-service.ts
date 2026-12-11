@@ -6,6 +6,7 @@ import { createUuidV7 } from "./identity/ids.js";
 import { transitionSupportCase, type SupportCaseAction, type SupportCaseStatus } from "./marketplace/support-case-policy.js";
 import { getSupportCaseSlaDueAt } from "./marketplace-support-sla-service.js";
 import { appendTamperEvidentStaffAuditEvent, type StaffAuditKeyring } from "./staff-audit-chain.js";
+import { createMarketplaceNotificationInTransaction } from "./marketplace-notification-service.js";
 
 export class SupportCaseServiceError extends Error {
   constructor(readonly code: "NOT_FOUND" | "INVALID_INPUT" | "CONFLICT" | "IDEMPOTENCY_CONFLICT" | "FORBIDDEN", message: string) {
@@ -115,6 +116,18 @@ export async function appendStaffSupportMessage(db: Database, input: {
       metadata: { caseId: input.caseId, messageId, visibility: input.visibility },
       now
     });
+    if (input.visibility === "requester") {
+      await createMarketplaceNotificationInTransaction(tx, {
+        recipientCanonicalUserId: record.requesterCanonicalUserId,
+        eventType: "support.case.response",
+        category: "support",
+        classification: "optional",
+        title: "Your support case has a new response",
+        body: "A support agent has replied to your case. Open the support center to view the response.",
+        idempotencyKey: "support-response:" + input.caseId + ":" + messageId,
+        now
+      });
+    }
     return { message, replayed: false };
   });
 }

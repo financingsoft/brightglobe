@@ -174,14 +174,12 @@ export async function updateMarketplaceNotificationPreferences(db: Database, inp
       }
     });
 
-    const optionalNotifications = await tx.select({ id: marketplaceNotifications.id })
+    const optionalNotificationIds = tx.select({ id: marketplaceNotifications.id })
       .from(marketplaceNotifications)
       .where(and(
         eq(marketplaceNotifications.recipientCanonicalUserId, input.canonicalUserId),
         eq(marketplaceNotifications.classification, "optional")
       ));
-    const notificationIds = optionalNotifications.map((item) => item.id);
-    if (!notificationIds.length) return;
 
     if (!input.emailOptionalEnabled) {
       await tx.update(marketplaceNotificationDeliveries).set({
@@ -191,7 +189,7 @@ export async function updateMarketplaceNotificationPreferences(db: Database, inp
         lastErrorCode: "preference_disabled",
         updatedAt: now
       }).where(and(
-        inArray(marketplaceNotificationDeliveries.notificationId, notificationIds),
+        inArray(marketplaceNotificationDeliveries.notificationId, optionalNotificationIds),
         eq(marketplaceNotificationDeliveries.status, "pending")
       ));
       return;
@@ -202,7 +200,7 @@ export async function updateMarketplaceNotificationPreferences(db: Database, inp
       nextAttemptAt: nextNotificationEmailAt(now, input.emailFrequency),
       updatedAt: now
     }).where(and(
-      inArray(marketplaceNotificationDeliveries.notificationId, notificationIds),
+      inArray(marketplaceNotificationDeliveries.notificationId, optionalNotificationIds),
       eq(marketplaceNotificationDeliveries.status, "pending")
     ));
   });

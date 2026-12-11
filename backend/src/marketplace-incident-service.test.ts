@@ -4,7 +4,7 @@ import { canTransitionMarketplaceIncident } from "./marketplace-incident-service
 
 test("incident lifecycle only moves forward through investigation, identification, monitoring, resolution and closure", () => {
   assert.equal(canTransitionMarketplaceIncident("investigating", "identified"), true);
-  assert.equal(canTransitionMarketplaceIncident("investigating", "monitoring"), true);
+  assert.equal(canTransitionMarketplaceIncident("investigating", "monitoring"), false);
   assert.equal(canTransitionMarketplaceIncident("identified", "monitoring"), true);
   assert.equal(canTransitionMarketplaceIncident("monitoring", "resolved"), true);
   assert.equal(canTransitionMarketplaceIncident("resolved", "closed"), true);

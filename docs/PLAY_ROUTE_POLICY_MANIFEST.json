@@ -1347,7 +1347,7 @@
       "pattern": "/api/v1/play/me/notification-preferences",
       "methods": [
         "GET",
-        "PUT"
+        "PATCH"
       ],
       "notes": "Controls only optional email delivery, disabled by default, with immediate/daily/weekly UTC delivery windows. Mandatory security/account email notices cannot be disabled. Disabling optional email cancels pending optional deliveries; in-app notifications remain.",
       "implementationStatus": "implemented-module"

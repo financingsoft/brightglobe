@@ -15,6 +15,7 @@ import { createCommunityRoutes } from "./routes/community.js";
 import { createStaffStepUpRoutes } from "./routes/staff-step-up.js";
 import { createStaffTreasuryRecoveryRoutes } from "./routes/staff-treasury-recovery.js";
 import { createStaffAccessGovernanceRoutes } from "./routes/staff-access-governance.js";
+import { parseStaffAuditKeyring } from "./staff-audit-chain.js";
 import { createMarketplaceReportRoutes } from "./marketplace-report-routes.js";
 
 interface AppDependencies {
@@ -25,6 +26,7 @@ interface AppDependencies {
 
 export function createApp({ db, auth, env }: AppDependencies) {
   const app = new Hono();
+  const auditKeyring = parseStaffAuditKeyring(env.STAFF_AUDIT_HMAC_KEYS, env.STAFF_AUDIT_HMAC_ACTIVE_KEY_ID);
 
   app.use("*", cors({
     origin: (origin) => isAllowedOrigin(origin, env.APP_ORIGINS, env.NODE_ENV) ? origin : "",
@@ -64,7 +66,7 @@ export function createApp({ db, auth, env }: AppDependencies) {
   app.route("/api/v1/play/reports", createMarketplaceReportRoutes(db, auth));
   app.route("/api/v1/staff/step-up", createStaffStepUpRoutes(db, auth));
   app.route("/api/v1/staff/treasury/recovery", createStaffTreasuryRecoveryRoutes(db, auth));
-  app.route("/api/v1/staff/access", createStaffAccessGovernanceRoutes(db, auth));
+  app.route("/api/v1/staff/access", createStaffAccessGovernanceRoutes(db, auth, auditKeyring));
 
   app.notFound((context) => context.json({
     error: { code: "NOT_FOUND", message: "The requested endpoint does not exist." }

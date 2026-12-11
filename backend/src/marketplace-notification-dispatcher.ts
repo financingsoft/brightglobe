@@ -188,14 +188,15 @@ export async function dispatchMarketplaceNotificationEmails(db: Database, input:
           submitted += chunk.length;
         } catch (error) {
           const errorCode = providerErrorCode(error);
+          const attempts = Math.max(...chunk.map((row) => row.attemptCount)) + 1;
+          const permanent = isPermanentMarketplaceNotificationFailure(error);
+          const exhausted = permanent || attempts >= MAX_ATTEMPTS;
+          const nextAttemptAt = marketplaceNotificationRetryAt(now, attempts);
           for (const row of chunk) {
-            const attempts = row.attemptCount + 1;
-            const permanent = isPermanentMarketplaceNotificationFailure(error);
-            const exhausted = permanent || attempts >= MAX_ATTEMPTS;
             await db.update(marketplaceNotificationDeliveries).set({
               status: exhausted ? "dead_letter" : "pending",
-              attemptCount: attempts,
-              nextAttemptAt: marketplaceNotificationRetryAt(now, attempts),
+              attemptCount: row.attemptCount + 1,
+              nextAttemptAt,
               leaseOwner: null,
               leaseExpiresAt: null,
               lastErrorCode: errorCode,

@@ -152,6 +152,8 @@ jobs:
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle-drafts/0052_globe_play_support_cases.assertions.sql
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle-drafts/0053_staff_audit_hmac_chain.sql
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle-drafts/0053_staff_audit_hmac_chain.assertions.sql
+          psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle-drafts/0054_marketplace_notifications.sql
+          psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle-drafts/0054_marketplace_notifications.assertions.sql
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle-drafts/0043_marketplace_analytics_events.sql
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle-drafts/0043_marketplace_analytics_events.assertions.sql
           psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'SET ROLE brightglobe_play_staff_review_app; BEGIN; SELECT id, status, takedown_report_id FROM marketplace.apps; SELECT id, status, report_type FROM marketplace.app_listing_reports; SELECT id, event_type FROM marketplace.app_listing_report_events; ROLLBACK;'

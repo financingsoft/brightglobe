@@ -288,6 +288,9 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     if (rows.length > 10000) {
       return privateJson({ error: { code: "AUDIT_CHAIN_TOO_LARGE", message: "The audit chain exceeds the bounded online verification window." } }, 413);
     }
+    const legacyRows = await options.db.select({ count: sql<number>`count(*)::int` }).from(staffAuditEvents)
+      .where(isNull(staffAuditEvents.chainSequence));
+    const legacyUnchainedEvents = legacyRows[0]?.count ?? 0;
     const verification = await verifyStaffAuditChain(rows, auditKeyring);
     if (!verification.valid) {
       return privateJson({ data: { valid: false, checked: verification.checked, lastSequence: verification.lastSequence, failure: verification.failure } }, 409);
@@ -298,10 +301,10 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
       action: "globe.play.audit.chain.verified",
       reason: "Staff audit chain integrity verification completed.",
       requestId: context.req.header("CF-Ray") ?? undefined,
-      metadata: { verifiedThroughSequence: verification.lastSequence, checkedEvents: verification.checked },
+      metadata: { verifiedThroughSequence: verification.lastSequence, checkedEvents: verification.checked, legacyUnchainedEvents },
       now: new Date()
     }));
-    return privateJson({ data: { valid: true, checked: verification.checked, verifiedThroughSequence: verification.lastSequence, failure: null } });
+    return privateJson({ data: { valid: true, checked: verification.checked, verifiedThroughSequence: verification.lastSequence, legacyUnchainedEvents, failure: null } });
   });
 
   const listingRoutes = new Hono<{ Variables: StaffAuthVariables }>();

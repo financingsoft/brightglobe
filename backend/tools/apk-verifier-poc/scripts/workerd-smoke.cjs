@@ -27,6 +27,7 @@ const child = spawn("npx", [
 });
 
 let stderr = "";
+child.stdout.on("data", () => {});
 child.stderr.on("data", (chunk) => { stderr += chunk.toString(); });
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

@@ -22,7 +22,7 @@ test("notification email safely escapes content and resolves only same-origin re
   assert.match(message.html, /&lt;Account update&gt;/);
   assert.match(message.html, /support has a new response &amp; an update/);
   assert.match(message.html, /https://open\.globeapps\.com\/play\/support/);
-  assert.equal(message.html.includes(digest.notifications[0].title), false);
+  assert.equal(message.html.includes("<Account update>"), false);
 });
 
 test("mandatory notification email is clearly classified and does not expose private payload fields", () => {

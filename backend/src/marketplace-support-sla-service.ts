@@ -3,7 +3,7 @@ import type { Database } from "./db/client.js";
 import { supportCases, supportCaseEvents } from "./db/marketplace-schema.js";
 import { createUuidV7 } from "./identity/ids.js";
 
-const overdueStatuses = ["open", "in_progress", "waiting_requester", "waiting_internal"] as const;
+const overdueStatuses = ["open", "in_progress", "waiting_internal"] as const;
 const MAX_BATCH_SIZE = 100;
 
 export function getSupportCaseSlaDueAt(createdAt: Date, slaHours = 24): Date {

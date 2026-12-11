@@ -105,7 +105,8 @@ export function createMarketplaceIncidentRoutes(options: {
     async (context) => {
       if (!options.auditKeyring) return privateJson({ error: { code: "AUDIT_SIGNING_UNAVAILABLE", message: "Staff audit signing is not configured." } }, 503);
       const body = await context.req.json().catch(() => null) as Record<string, unknown> | null;
-      if (!body || typeof body.title !== "string" || typeof body.summary !== "string" ||
+      const allowedKeys = new Set(["title", "summary", "incidentType", "severity", "reasonCode", "commanderStaffPrincipalId", "impactSummary", "note"]);
+      if (!body || Array.isArray(body) || Object.keys(body).some((key) => !allowedKeys.has(key)) || typeof body.title !== "string" || typeof body.summary !== "string" ||
           typeof body.incidentType !== "string" || typeof body.severity !== "string" ||
           typeof body.reasonCode !== "string" ||
           (body.commanderStaffPrincipalId !== undefined && typeof body.commanderStaffPrincipalId !== "string") ||
@@ -143,7 +144,8 @@ export function createMarketplaceIncidentRoutes(options: {
       const incidentId = context.req.param("incidentId");
       if (!isUuidV7(incidentId)) return privateJson({ error: { code: "NOT_FOUND", message: "The incident was not found." } }, 404);
       const body = await context.req.json().catch(() => null) as Record<string, unknown> | null;
-      if (!body || typeof body.expectedVersion !== "number" || typeof body.reasonCode !== "string" ||
+      const allowedKeys = new Set(["expectedVersion", "status", "severity", "commanderStaffPrincipalId", "title", "summary", "impactSummary", "reasonCode", "note"]);
+      if (!body || Array.isArray(body) || Object.keys(body).some((key) => !allowedKeys.has(key)) || typeof body.expectedVersion !== "number" || typeof body.reasonCode !== "string" ||
           (body.status !== undefined && typeof body.status !== "string") ||
           (body.severity !== undefined && typeof body.severity !== "string") ||
           (body.commanderStaffPrincipalId !== undefined && typeof body.commanderStaffPrincipalId !== "string") ||

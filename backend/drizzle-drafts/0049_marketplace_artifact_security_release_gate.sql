@@ -26,6 +26,8 @@ BEGIN
     ON current_version.id = p_app_version_id
   WHERE previous_version.app_id = current_version.app_id
     AND previous_artifact.id <> p_artifact_id
+    AND previous_artifact.approval_status = 'approved'
+    AND previous_artifact.scan_status = 'clean'
     AND previous_artifact.signer_fingerprint IS NOT NULL
   ORDER BY previous_artifact.created_at DESC, previous_artifact.id DESC
   LIMIT 1;

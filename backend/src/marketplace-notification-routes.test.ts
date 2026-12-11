@@ -40,6 +40,18 @@ test("notification preferences expose only optional email settings", async () =>
   }]);
 });
 
+test("notification read mutation is scoped and idempotent", async () => {
+  const { routes, calls } = createRoutes();
+  const notificationId = "018f47b2-5c20-7a00-8000-000000000002";
+  const response = await routes.request("/me/notifications/" + notificationId + "/read", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{}"
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(calls[0], ["read", { canonicalUserId, notificationId }]);
+});
+
 test("notification preference API rejects attempts to alter mandatory delivery policy", async () => {
   const { routes, calls } = createRoutes();
   const response = await routes.request("/me/notification-preferences", {

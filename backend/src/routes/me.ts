@@ -4,8 +4,42 @@ import { profileUpdateSchema } from "../domain/profile.js";
 import { canRevokeSession } from "../domain/session-revocation.js";
 import type { Database } from "../db/client.js";
 import type { BetterAuthInstance } from "../auth.js";
-import { session as sessions, user, userProfile } from "../db/schema.js";
+import { providerIdentities, session as sessions, user, userProfile } from "../db/schema.js";
+import { createMarketplaceNotificationInTransaction } from "../marketplace-notification-service.js";
 import { createRequireAuth, type AuthVariables } from "../middleware/require-auth.js";
+
+
+type MeTransaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+async function notifySessionRevocation(
+  transaction: MeTransaction,
+  canonicalUserId: string,
+  revokedSessionIds: string[],
+  now: Date
+) {
+  if (!revokedSessionIds.length) return;
+  const stableIds = [...revokedSessionIds].sort().join("|");
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(stableIds)
+  );
+  const fingerprint = Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, "0")
+  ).join("");
+
+  await createMarketplaceNotificationInTransaction(transaction, {
+    recipientCanonicalUserId: canonicalUserId,
+    eventType: "account.sessions_revoked",
+    category: "security",
+    classification: "mandatory",
+    title: "Sign-in sessions revoked",
+    body: revokedSessionIds.length === 1
+      ? "A sign-in session was revoked from your account."
+      : "Other sign-in sessions were revoked from your account.",
+    idempotencyKey: "security.sessions.revoked:" + fingerprint,
+    now
+  });
+}
 
 export function createMeRoutes(db: Database, auth: BetterAuthInstance) {
   const routes = new Hono<{ Variables: AuthVariables }>();
@@ -154,9 +188,27 @@ routes.delete("/sessions/:sessionId", async (context) => {
     }, 409);
   }
 
-  const deleted = await db.delete(sessions)
-    .where(and(eq(sessions.id, sessionId), eq(sessions.userId, current.user.id)))
-    .returning({ id: sessions.id });
+  const now = new Date();
+  const deleted = await db.transaction(async (transaction) => {
+    const [identity] = await transaction.select({
+      canonicalUserId: providerIdentities.canonicalUserId
+    }).from(providerIdentities).where(and(
+      eq(providerIdentities.provider, "better_auth_email"),
+      eq(providerIdentities.providerSubject, current.user.id)
+    )).limit(1);
+    const revoked = await transaction.delete(sessions)
+      .where(and(eq(sessions.id, sessionId), eq(sessions.userId, current.user.id)))
+      .returning({ id: sessions.id });
+    if (identity && revoked.length) {
+      await notifySessionRevocation(
+        transaction,
+        identity.canonicalUserId,
+        revoked.map((record) => record.id),
+        now
+      );
+    }
+    return revoked;
+  });
   if (deleted.length === 0) {
     return context.json({
       error: { code: "SESSION_NOT_FOUND", message: "The session was not found." }
@@ -167,9 +219,27 @@ routes.delete("/sessions/:sessionId", async (context) => {
 
 routes.post("/sessions/revoke-others", async (context) => {
   const current = context.get("authSession");
-  const deleted = await db.delete(sessions)
-    .where(and(eq(sessions.userId, current.user.id), ne(sessions.id, current.session.id)))
-    .returning({ id: sessions.id });
+  const now = new Date();
+  const deleted = await db.transaction(async (transaction) => {
+    const [identity] = await transaction.select({
+      canonicalUserId: providerIdentities.canonicalUserId
+    }).from(providerIdentities).where(and(
+      eq(providerIdentities.provider, "better_auth_email"),
+      eq(providerIdentities.providerSubject, current.user.id)
+    )).limit(1);
+    const revoked = await transaction.delete(sessions)
+      .where(and(eq(sessions.userId, current.user.id), ne(sessions.id, current.session.id)))
+      .returning({ id: sessions.id });
+    if (identity && revoked.length) {
+      await notifySessionRevocation(
+        transaction,
+        identity.canonicalUserId,
+        revoked.map((record) => record.id),
+        now
+      );
+    }
+    return revoked;
+  });
   return context.json({ revokedCount: deleted.length });
 });
 

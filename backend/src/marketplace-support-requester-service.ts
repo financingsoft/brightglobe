@@ -19,6 +19,7 @@ export async function createRequesterSupportCase(db: Database, input: {
     throw new SupportCaseServiceError("INVALID_INPUT", "A valid idempotency key, category, subject and message are required.");
   }
   return db.transaction(async (tx) => {
+    await tx.execute(sql`select set_config('app.canonical_user_id', ${input.canonicalUserId}, true)`);
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.canonicalUserId}), hashtext(${input.idempotencyKey}))`);
     const [existing] = await tx.select().from(supportCaseEvents).where(and(
       eq(supportCaseEvents.actorCanonicalUserId, input.canonicalUserId),
@@ -75,27 +76,33 @@ export async function createRequesterSupportCase(db: Database, input: {
 
 export async function listRequesterSupportCases(db: Database, input: { canonicalUserId: string; limit?: number; before?: Date }) {
   const limit = Math.max(1, Math.min(input.limit ?? 20, 50));
-  return db.select().from(supportCases).where(and(
-    eq(supportCases.requesterCanonicalUserId, input.canonicalUserId),
-    ...(input.before ? [lt(supportCases.createdAt, input.before)] : [])
-  )).orderBy(desc(supportCases.createdAt), desc(supportCases.id)).limit(limit);
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select set_config('app.canonical_user_id', ${input.canonicalUserId}, true)`);
+    return tx.select().from(supportCases).where(and(
+      eq(supportCases.requesterCanonicalUserId, input.canonicalUserId),
+      ...(input.before ? [lt(supportCases.createdAt, input.before)] : [])
+    )).orderBy(desc(supportCases.createdAt), desc(supportCases.id)).limit(limit);
+  });
 }
 
 export async function getRequesterSupportCase(db: Database, input: { caseId: string; canonicalUserId: string }) {
-  const [record] = await db.select().from(supportCases).where(and(
-    eq(supportCases.id, input.caseId),
-    eq(supportCases.requesterCanonicalUserId, input.canonicalUserId)
-  )).limit(1);
-  if (!record) throw new SupportCaseServiceError("NOT_FOUND", "The support case does not exist.");
-  const messages = await db.select({
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select set_config('app.canonical_user_id', ${input.canonicalUserId}, true)`);
+    const [record] = await tx.select().from(supportCases).where(and(
+      eq(supportCases.id, input.caseId),
+      eq(supportCases.requesterCanonicalUserId, input.canonicalUserId)
+    )).limit(1);
+    if (!record) throw new SupportCaseServiceError("NOT_FOUND", "The support case does not exist.");
+    const messages = await tx.select({
     id: supportCaseMessages.id, authorKind: supportCaseMessages.authorKind,
     visibility: supportCaseMessages.visibility, body: supportCaseMessages.body,
     createdAt: supportCaseMessages.createdAt
-  }).from(supportCaseMessages).where(and(
-    eq(supportCaseMessages.caseId, input.caseId),
-    eq(supportCaseMessages.visibility, "requester")
-  )).orderBy(supportCaseMessages.createdAt, supportCaseMessages.id);
-  return { ...record, messages };
+    }).from(supportCaseMessages).where(and(
+      eq(supportCaseMessages.caseId, input.caseId),
+      eq(supportCaseMessages.visibility, "requester")
+    )).orderBy(supportCaseMessages.createdAt, supportCaseMessages.id);
+    return { ...record, messages };
+  });
 }
 
 export async function appendRequesterSupportMessage(db: Database, input: {
@@ -106,6 +113,7 @@ export async function appendRequesterSupportMessage(db: Database, input: {
     throw new SupportCaseServiceError("INVALID_INPUT", "A valid idempotency key and message body are required.");
   }
   return db.transaction(async (tx) => {
+    await tx.execute(sql`select set_config('app.canonical_user_id', ${input.canonicalUserId}, true)`);
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.caseId}), hashtext(${input.idempotencyKey}))`);
     const [existing] = await tx.select().from(supportCaseEvents).where(and(
       eq(supportCaseEvents.caseId, input.caseId),

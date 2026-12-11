@@ -306,3 +306,8 @@ The private scanner already buffers APK bytes in a JavaScript ArrayBuffer up to 
 Avast apkverifier is the primary POC candidate (mature AOSP apksig test coverage, v1/v2/v3/v3.1 and rotation lineage), but LGPL-3.0 needs legal review and source review found a v3 max-SDK comparison typo that must be patched. apksig-go is rejected for production due v2 public-key mismatch comparison, ignored v3 lineage decode errors/current-signer binding, incomplete v4 Merkle-root verification, missing committed APK fixtures and unbounded ZIP entry allocation. droidsaw-apk is a BSD-3-Clause research fallback with fuzz/Kani coverage but broad YARA-X dependencies, whole-APK memory use, RSA-only v1 and no demonstrated Worker Wasm build. Android's official apksig remains the test oracle.
 
 Next step is an isolated Avast Wasm POC with a JS-backed bounded ReadSeeker, official AOSP fixture tests, patched max-SDK regression and measured memory/CPU/bundle size. No production integration, new Worker or v4 acceptance is authorized by this audit.
+
+
+## Isolated Avast verifier Wasm POC — 2026-12-12
+
+The experiment-only harness lives at `backend/tools/apk-verifier-poc/`. Its CI pins Avast source, applies the exact v3 max-SDK correction in a temporary checkout, runs upstream Android apksig fixtures, builds Go js/wasm and smoke-tests a v3 rotation APK from Node. The JS-backed ReadSeeker caps input at 32 MiB and copies only requested slices. Cloudflare workerd compatibility, full Worker bundle size, CPU, peak isolate memory, concurrency and malformed ZIP resource ceilings remain unverified. The POC is not a runtime dependency and cannot emit production signer evidence. LGPL legal review is required before any shipped use.

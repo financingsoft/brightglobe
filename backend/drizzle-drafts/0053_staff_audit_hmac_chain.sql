@@ -34,5 +34,23 @@ COMMENT ON COLUMN public.staff_audit_events.event_hash IS
 COMMENT ON COLUMN public.staff_audit_events.key_id IS
   'Identifier of the HMAC key used; key material is held only in Worker secrets.';
 
+CREATE OR REPLACE FUNCTION public.require_staff_audit_hmac_chain()
+RETURNS trigger LANGUAGE plpgsql AS $
+BEGIN
+  IF NEW.chain_sequence IS NULL
+     OR NEW.previous_hash IS NULL
+     OR NEW.event_hash IS NULL
+     OR NEW.key_id IS NULL THEN
+    RAISE EXCEPTION 'New staff audit events must be HMAC chained' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$;
+
+DROP TRIGGER IF EXISTS staff_audit_events_require_chain ON public.staff_audit_events;
+CREATE TRIGGER staff_audit_events_require_chain
+  BEFORE INSERT ON public.staff_audit_events
+  FOR EACH ROW EXECUTE FUNCTION public.require_staff_audit_hmac_chain();
+
 -- The existing staff_audit_events_append_only trigger remains in force.
 COMMIT;

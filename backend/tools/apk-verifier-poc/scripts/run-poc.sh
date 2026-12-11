@@ -24,6 +24,10 @@ if source.count(bug) != 1:
 path.write_text(source.replace(bug, fixed, 1))
 PY
 
+# The upstream legacy file name is not selected as a Linux source file by current Go.
+# Copy it to a neutral filename while retaining its explicit legacy platform build tag.
+cp "$TMP/apkverifier/internal/x509andr/root_unix.go" "$TMP/apkverifier/internal/x509andr/root_posix.go"
+
 git clone --depth=1 --branch "$APK_SIG_REF" https://android.googlesource.com/platform/tools/apksig "$TMP/apksig"
 echo "Android apksig fixture source: $(git -C "$TMP/apksig" rev-parse HEAD)"
 (

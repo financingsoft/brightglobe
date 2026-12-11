@@ -36,5 +36,7 @@ jobs:
         with:
           distribution: "temurin"
           java-version: "21"
+      - name: Install existing backend Wrangler toolchain
+        run: npm install --no-audit --no-fund --prefix backend
       - name: Run upstream conformance tests and Wasm smoke test
         run: bash backend/tools/apk-verifier-poc/scripts/run-poc.sh

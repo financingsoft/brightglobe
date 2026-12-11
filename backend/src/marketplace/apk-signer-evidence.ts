@@ -14,6 +14,7 @@ export interface VerifiedApkSignerEvidenceInput {
   artifactStorageObjectVersionId: string;
   artifactSignerFingerprint: string | null;
   scanSignerFingerprint: string | null;
+  previousSignerFingerprint?: string | null;
   now?: Date;
 }
 
@@ -56,13 +57,22 @@ export function hasVerifiedApkSignerEvidence(input: VerifiedApkSignerEvidenceInp
   const now = input.now ?? new Date();
   if (!Number.isFinite(verifiedAt) || verifiedAt > now.getTime() + 5 * 60_000) return false;
 
+  let lineage: string[] = [];
   if (verification.proofOfRotationVerified === true) {
     if (!Array.isArray(verification.signerLineage) || verification.signerLineage.length < 2 ||
         !verification.signerLineage.every((item) => typeof item === "string" && SHA256_PATTERN.test(item)) ||
         !verification.signerLineage.includes(fingerprint)) return false;
+    lineage = verification.signerLineage as string[];
   } else if (verification.proofOfRotationVerified !== undefined &&
       verification.proofOfRotationVerified !== false) {
     return false;
+  }
+
+  const previousSigner = input.previousSignerFingerprint;
+  if (previousSigner !== undefined && previousSigner !== null) {
+    if (!SHA256_PATTERN.test(previousSigner)) return false;
+    if (previousSigner !== fingerprint &&
+        (verification.proofOfRotationVerified !== true || !lineage.includes(previousSigner))) return false;
   }
 
   return true;

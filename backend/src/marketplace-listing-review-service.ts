@@ -488,7 +488,8 @@ export async function decideListingReview(
     const [submission] = await tx.select({
       id: appListingSubmissions.id,
       appId: appListingSubmissions.appId,
-      status: appListingSubmissions.status
+      status: appListingSubmissions.status,
+      submittedByCanonicalUserId: appListingSubmissions.submittedByCanonicalUserId
     }).from(appListingSubmissions)
       .where(eq(appListingSubmissions.id, input.submissionId))
       .limit(1)

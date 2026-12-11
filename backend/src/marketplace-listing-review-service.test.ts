@@ -3,15 +3,30 @@ import test from "node:test";
 import type { Database } from "./db/client.js";
 import { createUuidV7 } from "./identity/ids.js";
 import {
-  claimListingReview,
+  claimListingReview as claimListingReviewRaw,
   ListingReviewAssignmentError,
-  recordListingReviewFinding,
+  recordListingReviewFinding as recordListingReviewFindingRaw,
   ListingReviewFindingError,
-  requestListingChanges,
+  requestListingChanges as requestListingChangesRaw,
   ListingReviewChangesRequestedError,
-  decideListingReview,
+  decideListingReview as decideListingReviewRaw,
   ListingReviewDecisionError
 } from "./marketplace-listing-review-service.js";
+import { parseStaffAuditKeyring } from "./staff-audit-chain.js";
+
+const testAuditKeyring = parseStaffAuditKeyring(
+  JSON.stringify({ "unit-test": btoa("01234567890123456789012345678901") }),
+  "unit-test"
+)!;
+
+const claimListingReview = (db: Database, input: Omit<Parameters<typeof claimListingReviewRaw>[1], "auditKeyring">) =>
+  claimListingReviewRaw(db, { ...input, auditKeyring: testAuditKeyring });
+const recordListingReviewFinding = (db: Database, input: Omit<Parameters<typeof recordListingReviewFindingRaw>[1], "auditKeyring">) =>
+  recordListingReviewFindingRaw(db, { ...input, auditKeyring: testAuditKeyring });
+const requestListingChanges = (db: Database, input: Omit<Parameters<typeof requestListingChangesRaw>[1], "auditKeyring">) =>
+  requestListingChangesRaw(db, { ...input, auditKeyring: testAuditKeyring });
+const decideListingReview = (db: Database, input: Omit<Parameters<typeof decideListingReviewRaw>[1], "auditKeyring">) =>
+  decideListingReviewRaw(db, { ...input, auditKeyring: testAuditKeyring });
 
 test("listing review claim rejects malformed identifiers before opening a transaction", async () => {
   await assert.rejects(

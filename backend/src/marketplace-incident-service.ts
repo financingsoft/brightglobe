@@ -301,7 +301,25 @@ export async function updateMarketplaceIncident(db: Database, input: {
       eq(marketplaceIncidents.id, input.incidentId),
       eq(marketplaceIncidents.version, input.expectedVersion)
     )).returning();
-    if (!incident) throw new MarketplaceIncidentError("CONFLICT");
+    if (!incident) {
+      const [racedEvent] = await tx.select({
+        reasonCode: marketplaceIncidentEvents.reasonCode,
+        note: marketplaceIncidentEvents.note,
+        metadata: marketplaceIncidentEvents.metadata
+      }).from(marketplaceIncidentEvents).where(and(
+        eq(marketplaceIncidentEvents.incidentId, input.incidentId),
+        eq(marketplaceIncidentEvents.actorStaffPrincipalId, input.actorStaffPrincipalId),
+        eq(marketplaceIncidentEvents.idempotencyKey, input.idempotencyKey)
+      )).limit(1);
+      const racedHash = (racedEvent?.metadata as Record<string, unknown> | undefined)?.requestFingerprintHash;
+      if (racedEvent && racedEvent.reasonCode === input.reasonCode &&
+          racedEvent.note === (input.note?.trim() || null) && racedHash === requestFingerprintHash) {
+        const [latest] = await tx.select().from(marketplaceIncidents)
+          .where(eq(marketplaceIncidents.id, input.incidentId)).limit(1);
+        if (latest) return { incident: latest, replayed: true };
+      }
+      throw new MarketplaceIncidentError("CONFLICT");
+    }
 
     const eventType = statusChanged && nextStatus === "closed" ? "closed" : statusChanged && nextStatus === "resolved" ? "resolved" :
       (input.note?.trim() && nextStatus === current.status && nextSeverity === current.severity &&

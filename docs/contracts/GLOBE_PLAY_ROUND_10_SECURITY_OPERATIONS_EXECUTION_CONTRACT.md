@@ -190,3 +190,15 @@ The earlier branch-only status above is historical and is superseded by this exa
 - Distribution audit integration must be completed with the actual Round 9 release/distribution state machine, not simulated against artifact-upload intake. Round 9 remains NOT ACCEPTED; do not create a parallel distribution workflow in Round 10.
 
 **Round 10 status: implementation tranche merged; overall round remains IN_PROGRESS / NOT ACCEPTED until remaining code, Staging and owner gates are evidenced.**
+
+## Notification source-boundary audit — 2026-12-11
+
+A source inspection of the current `main` tree confirms the remaining notification catalog must stay conservative:
+
+- `backend/src/auth.ts` configures Better Auth email/password reset and verification delivery callbacks, the optional phone-number plugin (`SMS_ENABLED`), and the two-factor plugin. It does not configure Better Auth endpoint hooks or database hooks, and these outbound delivery callbacks are not successful password/email/phone/2FA lifecycle events. Do not treat a reset-email request or OTP send as proof that a credential or factor changed.
+- Better Auth's documented database `after` hooks run after the database transaction commits; endpoint `after` hooks run after endpoint execution. They therefore do not provide the same transaction handle needed by `createMarketplaceNotificationInTransaction`. A post-commit best-effort callback is not an atomic producer and is not sufficient to close this contract gate. Any future adapter-boundary design must prove event coverage, idempotency, failure/retry behavior and transaction semantics without modifying Better Auth core.
+- `backend/src/services/marketplace-artifacts.ts` creates app versions in `draft` and records `app.version.created`; upload completion records `artifact.upload.quarantined` and emits only `artifact.upload.quarantined.v1` to the existing outbox. `backend/src/marketplace/developer-artifact-routes.ts` explicitly reports `distributionEligible: false` after quarantine. These are not release publication or distribution activation events.
+- `distributionSources` exists as a schema model, but the current `backend/src` tree has no release/distribution transition service or route. The outbox allowlist contains no release-published/distribution-activated event. Do not send app-update notifications from version creation, upload, quarantine or scan intake.
+- The current backend source tree has no policy-version lifecycle producer or corresponding policy-change outbox event. Do not fabricate affected recipients or infer policy notices from static contract edits.
+
+**Disposition:** password reset/change, email/phone change, two-factor lifecycle, suspicious-login, policy-change and app-update notification producers remain **OPEN / BLOCKED ON REAL EVENT SOURCE AND APPROVED TRANSACTIONAL INTEGRATION**. No code was added for these unsupported events. This source audit does not change the already implemented session-revocation producer, notification dispatch default, or Staging/Production approval boundaries.

@@ -221,6 +221,7 @@ test("Round 10 notification tables enforce preferences, safe content and deliver
   assert.ok(preferences.checks.some((entry) => entry.name === "notification_preferences_frequency_check"));
   assert.ok(notifications.checks.some((entry) => entry.name === "marketplace_notifications_target_path_check"));
   assert.ok(deliveries.checks.some((entry) => entry.name === "notification_deliveries_lease_check"));
+  assert.ok(deliveries.checks.some((entry) => entry.name === "notification_deliveries_frequency_check"));
   const migration = readFileSync(new URL("../../drizzle-drafts/0054_marketplace_notifications.sql", import.meta.url), "utf8");
   const assertions = readFileSync(new URL("../../drizzle-drafts/0054_marketplace_notifications.assertions.sql", import.meta.url), "utf8");
   assert.match(migration, /CREATE TABLE marketplace\.notifications/i);

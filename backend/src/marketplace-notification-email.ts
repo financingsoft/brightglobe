@@ -68,7 +68,7 @@ export function buildMarketplaceNotificationEmail(
     html: '<!doctype html><html><body style="margin:0;padding:32px;background:#071225;color:#eaf2ff;font-family:Arial,sans-serif"><main style="max-width:560px;margin:0 auto;padding:32px;background:#101e35;border:1px solid #263a5b;border-radius:16px"><p style="color:#9eb4d7;font-size:12px;letter-spacing:2px">BRIGHTGLOBE</p><h1 style="font-size:22px">' +
       (mandatory ? "Important account notice" : "Your updates") +
       '</h1><ul style="padding-left:20px">' + htmlItems +
-      '</ul><p style="color:#9eb0cc;font-size:12px">You can manage optional email notifications in your BrightGlobe notification preferences. Mandatory security and account notices are sent regardless of optional email preferences.</p></main></body></html>'
+      '</ul><p style="color:#9eb0cc;font-size:12px">You can manage optional email notifications in your BrightGlobe notification preferences. Mandatory security, account and policy notices are sent regardless of optional email preferences.</p></main></body></html>'
   };
 }
 

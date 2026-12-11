@@ -423,3 +423,16 @@ First-party references:
 - Android APK Signature Scheme v3: https://source.android.com/docs/security/features/apksigning/v3
 - apk-info-parser source: https://github.com/xiaoliang943/apk-info-parser
 - node-apk source: https://github.com/xdevl/node-apk
+
+
+
+### Signer verifier candidate source audit — 2026-12-11
+
+The existing scanner reads each quarantine APK into a JavaScript ArrayBuffer (32 MiB hard cap) before provider submission. A local verifier must reuse that buffer without a second full copy if possible and pass the 128 MB isolate memory / 64 MiB uncompressed bundle limits with measured headroom.
+
+- Avast apkverifier is the strongest maturity/test-corpus candidate for v1/v2/v3/v3.1 and proof-of-rotation, but LGPL-3.0 needs legal review, v4 is unsupported, and source review found a v3 max-SDK comparison typo that must be patched and regression-tested.
+- apksig-go is not accepted: source review found a v2 signer-record public-key mismatch check that compares the certificate key to itself, ignored v3 lineage decode errors/current-signer binding, incomplete v4 APK Merkle-root verification, no committed APK fixture corpus for optional cross-validation, and unbounded ZIP entry allocations.
+- droidsaw-apk is a BSD-3-Clause research candidate with fuzz/Kani work, but the full crate has a broad YARA-X analysis dependency stack, whole-APK memory use, RSA-only v1 verification and no demonstrated Worker Wasm build.
+- Android's official apksig remains the conformance oracle, not a runtime dependency.
+
+Next: isolated Avast Wasm POC over a bounded JS-backed ReadSeeker, official Android fixture matrix, patched max-SDK regression, malformed ZIP tests and CPU/memory/bundle measurements. This is not approval to integrate, provision or activate a Worker. Keep v4 blocked until the .idsig sidecar and APK Merkle root are verified together.

@@ -40,7 +40,7 @@ function getRuntime(): Promise<RuntimeState> {
       const startedAt = performance.now();
       let resolveReady!: () => void;
       let rejectReady!: (error: unknown) => void;
-      let readyTimer: ReturnType<typeof setTimeout>;
+      let readyTimer: ReturnType<typeof setTimeout> | undefined;
       const goReady = new Promise<void>((resolve, reject) => {
         resolveReady = resolve;
         rejectReady = reject;
@@ -58,7 +58,7 @@ function getRuntime(): Promise<RuntimeState> {
           readyTimer = setTimeout(() => reject(new Error("Go/Wasm readiness handshake timed out")), 5000);
         });
         await Promise.race([goReady, readyTimeout]);
-        clearTimeout(readyTimer!);
+        if (readyTimer !== undefined) clearTimeout(readyTimer);
         if (!globalThis.GlobeApkVerifier) {
           throw new Error("Go/Wasm APK verifier did not publish its API after readiness");
         }

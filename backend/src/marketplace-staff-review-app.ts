@@ -173,8 +173,16 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
   });
 
   supportRoutes.get("/support-cases/:caseId", createRequireStaffPermission(options.db, options.auth, "globe.play.support.read"), async (context) => {
+    const auditKeyring = options.auditKeyring;
+    if (!auditKeyring) return privateJson({ error: { code: "AUDIT_SIGNING_UNAVAILABLE", message: "Staff audit signing is not configured." } }, 503);
     try {
-      const data = await getStaffSupportCase(options.db, context.req.param("caseId"), context.get("staffAuth").permissions.has("globe.play.evidence.read"));
+      const staff = context.get("staffAuth");
+      const data = await getStaffSupportCase(options.db, context.req.param("caseId"), {
+        canReadRestricted: staff.permissions.has("globe.play.evidence.read"),
+        staffPrincipalId: staff.staffPrincipalId,
+        auditKeyring,
+        requestId: context.req.header("CF-Ray") ?? undefined
+      });
       return privateJson({ data });
     } catch (error) {
       if (error instanceof SupportCaseServiceError) return privateJson({ error: { code: error.code, message: error.message } }, error.code === "NOT_FOUND" ? 404 : error.code === "FORBIDDEN" ? 403 : 400);

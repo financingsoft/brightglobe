@@ -156,7 +156,7 @@ type AuditExecutor = Pick<Database, "execute" | "select" | "insert">;
  * lock serializes chain writers across Worker isolates and overlapping requests.
  */
 export async function appendTamperEvidentStaffAuditEvent(
-  db: AuditExecutor,
+  db: unknown,
   keyring: StaffAuditKeyring,
   input: StaffAuditInput
 ): Promise<{ id: string; chainSequence: number; eventHash: string; keyId: string }> {
@@ -168,8 +168,9 @@ export async function appendTamperEvidentStaffAuditEvent(
   const activeKey = keyring.keys[keyring.activeKeyId];
   if (!activeKey) throw new Error("The active staff audit HMAC key is unavailable.");
 
-  await db.execute(sql`SELECT pg_advisory_xact_lock(${STAFF_AUDIT_LOCK_ID})`);
-  const [head] = await db.select({
+  const executor = db as AuditExecutor;
+  await executor.execute(sql`SELECT pg_advisory_xact_lock(${STAFF_AUDIT_LOCK_ID})`);
+  const [head] = await executor.select({
     chainSequence: staffAuditEvents.chainSequence,
     eventHash: staffAuditEvents.eventHash
   }).from(staffAuditEvents)
@@ -196,7 +197,7 @@ export async function appendTamperEvidentStaffAuditEvent(
     }
   };
   const eventHash = await hmacSha256(activeKey, canonicalizeStaffAuditPayload(row));
-  await db.insert(staffAuditEvents).values({
+  await executor.insert(staffAuditEvents).values({
     ...row.event,
     chainSequence,
     previousHash,

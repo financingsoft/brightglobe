@@ -179,3 +179,6 @@ Cloudflare's current Workers documentation confirms precompiled WebAssembly modu
 This is **NOT APPROVED / NOT INTEGRATED**. Before adoption, evaluate license obligations, supported APK algorithms and SDK-version behavior against Android's official `apksig` test vectors, malicious ZIP/size limits, Go/WASM compatibility with the existing Cloudflare Worker runtime, bundle size, CPU and memory use, and whether the verifier can operate within the existing Worker limits without buffering an unbounded APK. Do not add a new Worker, VPS, paid service or external execution dependency without a separate architecture amendment. If the existing Worker cannot safely host the verifier, keep Globe-hosted distribution blocked rather than downgrade the check.
 
 Until all gates above are implemented and verified on the current mainline, status remains **ROUND_9_RELEASE_NOT_ACCEPTED / APP_UPDATE_NOTIFICATION_BLOCKED**. No Staging or Production migration, Worker activation, R2 provisioning or release dispatch is authorized by this contract amendment.
+
+
+The verifier must currently report only APK Signature Schemes v1, v2, v3 or v3.1. Scheme v4 is explicitly rejected until a separately evaluated verifier validates its external `.idsig` evidence and binds it to the exact APK; do not accept a claimed v4 result from a verifier that does not implement it.

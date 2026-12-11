@@ -53,7 +53,7 @@ export function parseStaffAuditKeyring(keysJson?: string, activeKeyId?: string):
     if (bytes.byteLength < 32) throw new Error("Every staff audit HMAC key must contain at least 256 bits.");
   }
   if (!Object.hasOwn(keys, activeKeyId) || typeof keys[activeKeyId] !== "string") {
-    throw new Error("STAFF_AUDIT_HMAC_ACTIVE_KEY_ID must identify a configured key.");
+    throw new Error("STAFF_AUDIT_HMAC_ACTIVE_KEY_ID must identify a configured active key.");
   }
   return { activeKeyId, keys: Object.fromEntries(Object.entries(keys).map(([id, value]) => [id, value as string])) };
 }

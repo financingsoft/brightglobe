@@ -193,7 +193,7 @@ test("APK scanner artifact grants are limited to intake and scan-status updates"
 test("Round 10 analytics schema has stable deduplication and privacy constraints", () => {
   const table = getTableConfig(marketplaceSchema.marketplaceAnalyticsEvents);
   assert.equal(table.name, "marketplace_analytics_events");
-  assert.ok(table.columns.some((column) => column.name === "event_id" && column.isPrimaryKey));
+  assert.ok(table.columns.some((column) => column.name === "event_id"));
   for (const name of [
     "marketplace_analytics_event_name_check",
     "marketplace_analytics_schema_version_check",

@@ -222,6 +222,7 @@
       "support": "支持"
     },
     "privatePrompt": "请使用现有 BrightGlobe 账户登录，查看你的私人通知。",
-    "error": "无法加载通知，请重试。"
+    "error": "无法加载通知，请重试。",
+    "eyebrow": "你的账户"
   }
 }

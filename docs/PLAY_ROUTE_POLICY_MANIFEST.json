@@ -1299,6 +1299,58 @@
       "invalidationTags": [],
       "notes": "Accepts a bounded batch of 1-50 client-observable events only (impression, detail view, search, search-result click and outbound-store click). Canonical identity, receipt time and bot classification are server-assigned; event UUIDs deduplicate retries. Bookmarks, follows, download lifecycle, verified installs, reviews, reports and releases must be emitted by trusted server-side domain workflows. No precise location, raw IP or device fingerprint is accepted.",
       "implementationStatus": "implemented"
+    },
+    {
+      "surface": "marketplace-private-api",
+      "access": "authenticated",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "id": "user-marketplace-notifications-api",
+      "pattern": "/api/v1/play/me/notifications",
+      "methods": [
+        "GET"
+      ],
+      "notes": "Private canonical-user notification inbox with bounded pagination and unread count. In-app notifications are always available and never disabled by email preferences.",
+      "implementationStatus": "implemented-module"
+    },
+    {
+      "surface": "marketplace-private-api",
+      "access": "authenticated",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "id": "user-marketplace-notification-read-api",
+      "pattern": "/api/v1/play/me/notifications/{notificationId}/read",
+      "methods": [
+        "POST"
+      ],
+      "notes": "Marks only the authenticated canonical user's own notification as read; user-scoped idempotent update, private no-store.",
+      "implementationStatus": "implemented-module"
+    },
+    {
+      "surface": "marketplace-private-api",
+      "access": "authenticated",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "id": "user-marketplace-notification-preferences-api",
+      "pattern": "/api/v1/play/me/notification-preferences",
+      "methods": [
+        "GET",
+        "PUT"
+      ],
+      "notes": "Controls only optional email delivery, disabled by default, with immediate/daily/weekly UTC delivery windows. Mandatory security/account email notices cannot be disabled. Disabling optional email cancels pending optional deliveries; in-app notifications remain.",
+      "implementationStatus": "implemented-module"
     }
   ]
 }

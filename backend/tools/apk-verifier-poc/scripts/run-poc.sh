@@ -66,13 +66,47 @@ FIXTURE="$TMP/apksig/src/test/resources/com/android/apksig/v3-rsa-2048_2-tgt-dev
 test -s "$FIXTURE"
 WASM="$TMP/apk-verifier.wasm" WASM_EXEC="$TMP/wasm_exec.js" FIXTURE="$FIXTURE" node "$ROOT/scripts/wasm-smoke.cjs"
 
+# Generate a large, valid v1-signed JAR/APK-shaped ZIP to exercise bounded
+# streaming reads through the actual local Cloudflare workerd runtime.
+mkdir -p "$TMP/large-apk"
+dd if=/dev/urandom of="$TMP/large-apk/payload.bin" bs=1M count=16 status=none
+jar --create --file "$TMP/large-unsigned.apk" --no-compress -C "$TMP/large-apk" .
+keytool -genkeypair -alias globe-poc -keyalg RSA -keysize 2048 \
+  -keystore "$TMP/globe-poc.p12" -storetype PKCS12 \
+  -storepass changeit -keypass changeit -dname "CN=Globe Play APK Verifier POC" \
+  -validity 3650 -noprompt
+jarsigner -keystore "$TMP/globe-poc.p12" -storetype PKCS12 \
+  -storepass changeit -keypass changeit -digestalg SHA-256 \
+  -sigalg SHA256withRSA -signedjar "$TMP/large-v1.apk" \
+  "$TMP/large-unsigned.apk" globe-poc
+
+WORKER_DIR="$ROOT/worker"
+BACKEND_ROOT="$(cd "$ROOT/../.." && pwd)"
+mkdir -p "$WORKER_DIR/src"
+cp "$TMP/apk-verifier.wasm" "$WORKER_DIR/src/apk-verifier.wasm"
+cp "$TMP/wasm_exec.js" "$WORKER_DIR/src/wasm_exec.js"
+
+(
+  cd "$BACKEND_ROOT"
+  npx --no-install wrangler deploy --dry-run \
+    --outdir "$TMP/workerd-bundle" \
+    --config "$WORKER_DIR/wrangler.jsonc"
+)
+BUNDLE_BYTES="$(find "$TMP/workerd-bundle" -type f -printf '%s\n' | awk '{ total += $1 } END { print total + 0 }')"
+echo "Complete local POC Worker bundle bytes: $BUNDLE_BYTES"
+if (( BUNDLE_BYTES >= 64 * 1024 * 1024 )); then
+  echo "POC Worker bundle exceeds Cloudflare's 64 MiB size limit" >&2
+  exit 1
+fi
+
+BACKEND_ROOT="$BACKEND_ROOT" \
+WRANGLER_CONFIG="$WORKER_DIR/wrangler.jsonc" \
+SMALL_FIXTURE="$FIXTURE" LARGE_FIXTURE="$TMP/large-v1.apk" \
+node "$ROOT/scripts/workerd-smoke.cjs"
+
 WASM_BYTES="$(wc -c < "$TMP/apk-verifier.wasm")"
 RUNTIME_BYTES="$(wc -c < "$TMP/wasm_exec.js")"
 TOTAL_BYTES="$((WASM_BYTES + RUNTIME_BYTES))"
 echo "POC Wasm bytes: $WASM_BYTES"
 echo "Go JS runtime bytes: $RUNTIME_BYTES"
 echo "Combined raw Wasm + runtime bytes: $TOTAL_BYTES"
-if (( TOTAL_BYTES >= 64 * 1024 * 1024 )); then
-  echo "POC exceeds Cloudflare's 64 MiB Worker size limit" >&2
-  exit 1
-fi

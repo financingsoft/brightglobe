@@ -114,7 +114,7 @@ export async function createMarketplaceNotificationInTransaction(
         eq(providerIdentities.canonicalUserId, input.recipientCanonicalUserId),
         eq(providerIdentities.provider, "better_auth_email"),
         eq(user.emailVerified, true)
-      )).orderBy(desc(providerIdentities.verifiedAt), desc(providerIdentities.createdAt)).limit(1);
+      )).orderBy(desc(providerIdentities.createdAt)).limit(1);
     const verified = identity?.emailVerified === true;
     await tx.insert(marketplaceNotificationDeliveries).values({
       id: createUuidV7(now.getTime() + 1),

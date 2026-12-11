@@ -69,3 +69,16 @@ CREATE TABLE marketplace.incident_events (
 
 CREATE INDEX marketplace_incident_events_incident_created_idx
   ON marketplace.incident_events(incident_id, created_at);
+
+CREATE OR REPLACE FUNCTION marketplace.prevent_incident_event_mutation()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  RAISE EXCEPTION 'marketplace incident events are append-only';
+END;
+$$;
+
+CREATE TRIGGER marketplace_incident_events_append_only
+BEFORE UPDATE OR DELETE ON marketplace.incident_events
+FOR EACH ROW EXECUTE FUNCTION marketplace.prevent_incident_event_mutation();

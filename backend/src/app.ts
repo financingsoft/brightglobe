@@ -15,18 +15,18 @@ import { createCommunityRoutes } from "./routes/community.js";
 import { createStaffStepUpRoutes } from "./routes/staff-step-up.js";
 import { createStaffTreasuryRecoveryRoutes } from "./routes/staff-treasury-recovery.js";
 import { createStaffAccessGovernanceRoutes } from "./routes/staff-access-governance.js";
-import { parseStaffAuditKeyring } from "./staff-audit-chain.js";
+import type { StaffAuditKeyring } from "./staff-audit-chain.js";
 import { createMarketplaceReportRoutes } from "./marketplace-report-routes.js";
 
 interface AppDependencies {
   db: Database;
   auth: BetterAuthInstance;
   env: AppEnvironment;
+  auditKeyring: StaffAuditKeyring | null;
 }
 
-export function createApp({ db, auth, env }: AppDependencies) {
+export function createApp({ db, auth, env, auditKeyring }: AppDependencies) {
   const app = new Hono();
-  const auditKeyring = parseStaffAuditKeyring(env.STAFF_AUDIT_HMAC_KEYS, env.STAFF_AUDIT_HMAC_ACTIVE_KEY_ID);
 
   app.use("*", cors({
     origin: (origin) => isAllowedOrigin(origin, env.APP_ORIGINS, env.NODE_ENV) ? origin : "",

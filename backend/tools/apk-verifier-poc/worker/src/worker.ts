@@ -24,7 +24,8 @@ declare global {
   var Go: new () => GoRuntime;
   var GlobeApkVerifier: {
     verify(bytes: Uint8Array): ApkVerificationResult;
-  };
+  } | undefined;
+  var __GlobeApkVerifierReady: (() => void) | undefined;
 }
 
 const MAX_APK_BYTES = 32 * 1024 * 1024;
@@ -37,19 +38,32 @@ function getRuntime(): Promise<RuntimeState> {
       // Cloudflare Workers disallow async I/O, timers and random generation in
       // global scope. Initialize Go/Wasm lazily from the request handler.
       const startedAt = performance.now();
-      const go = new globalThis.Go();
-      const { instance } = await WebAssembly.instantiate(wasmModule, go.importObject);
-      void go.run(instance).catch((error: unknown) => {
-        runtimeFailure = error instanceof Error ? error.message : String(error);
+      let resolveReady!: () => void;
+      let rejectReady!: (error: unknown) => void;
+      const goReady = new Promise<void>((resolve, reject) => {
+        resolveReady = resolve;
+        rejectReady = reject;
       });
-      await new Promise<void>((resolve) => setTimeout(resolve, 0));
-      if (!globalThis.GlobeApkVerifier) {
-        throw new Error("Go/Wasm APK verifier did not initialize");
+      globalThis.__GlobeApkVerifierReady = resolveReady;
+
+      try {
+        const go = new globalThis.Go();
+        const { instance } = await WebAssembly.instantiate(wasmModule, go.importObject);
+        void go.run(instance).catch((error: unknown) => {
+          runtimeFailure = error instanceof Error ? error.message : String(error);
+          rejectReady(error);
+        });
+        await goReady;
+        if (!globalThis.GlobeApkVerifier) {
+          throw new Error("Go/Wasm APK verifier did not publish its API after readiness");
+        }
+        return {
+          instance,
+          startupMs: performance.now() - startedAt,
+        };
+      } finally {
+        globalThis.__GlobeApkVerifierReady = undefined;
       }
-      return {
-        instance,
-        startupMs: performance.now() - startedAt,
-      };
     })();
   }
   return runtimePromise;
@@ -79,7 +93,7 @@ export default {
           runtimeFailure,
         });
       } catch (error) {
-        return json({ ready: false, error: error instanceof Error ? error.message : String(error) }, 503);
+        return json({ ready: false, error: error instanceof Error ? error.message : String(error), runtimeFailure }, 503);
       }
     }
 
@@ -98,7 +112,9 @@ export default {
     } catch (error) {
       return json({ error: "verifier_runtime_failed", detail: error instanceof Error ? error.message : String(error) }, 503);
     }
-    if (runtimeFailure) return json({ error: "verifier_runtime_failed", detail: runtimeFailure }, 503);
+    if (runtimeFailure || !globalThis.GlobeApkVerifier) {
+      return json({ error: "verifier_runtime_failed", detail: runtimeFailure ?? "verifier API unavailable" }, 503);
+    }
 
     const body = await request.arrayBuffer();
     if (body.byteLength === 0 || body.byteLength > MAX_APK_BYTES) {

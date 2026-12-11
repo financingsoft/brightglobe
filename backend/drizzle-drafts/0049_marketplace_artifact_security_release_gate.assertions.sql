@@ -1,6 +1,8 @@
 -- DRAFT ASSERTIONS ONLY. Run after 0049 in a disposable database.
 DO $ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='marketplace' AND p.proname='is_artifact_signer_continuous') THEN RAISE EXCEPTION 'missing signer continuity verifier gate'; END IF;
+  IF position('p_signer_fingerprint = previous_signer_fingerprint' IN pg_get_functiondef('marketplace.is_artifact_signer_continuous(uuid,uuid,character varying,jsonb)'::regprocedure)) = 0 THEN RAISE EXCEPTION 'signer continuity must accept an unchanged signer without rotation proof'; END IF;
+  IF position('proofOfRotationVerified' IN pg_get_functiondef('marketplace.is_artifact_signer_continuous(uuid,uuid,character varying,jsonb)'::regprocedure)) = 0 THEN RAISE EXCEPTION 'signer continuity must require verified rotation evidence when signer changes'; END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='distribution_sources_artifact_security_gate' AND NOT tgisinternal) THEN RAISE EXCEPTION 'missing artifact publication security gate'; END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='app_artifacts_security_regression_revoke' AND NOT tgisinternal) THEN RAISE EXCEPTION 'missing artifact regression revocation trigger'; END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='app_artifact_scan_runs_security_reconciliation' AND NOT tgisinternal) THEN RAISE EXCEPTION 'missing scan-run reconciliation trigger'; END IF;

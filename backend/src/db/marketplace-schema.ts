@@ -1188,6 +1188,7 @@ export const supportCaseEvents = marketplace.table("support_case_events", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
 }, (t) => [
   uniqueIndex("support_case_events_idempotency_uidx").on(t.caseId, t.idempotencyKey).where(sql.raw("idempotency_key IS NOT NULL")),
+  uniqueIndex("support_case_events_requester_create_idempotency_uidx").on(t.actorCanonicalUserId, t.idempotencyKey).where(sql.raw("actor_kind = 'requester' AND event_type = 'case_created' AND idempotency_key IS NOT NULL")),
   index("support_case_events_case_created_idx").on(t.caseId, t.createdAt, t.id),
   check("support_case_events_version_check", sql.raw("to_version > 0 AND (from_version IS NULL OR to_version > from_version)"))
 ]);

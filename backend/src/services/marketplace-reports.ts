@@ -11,6 +11,7 @@ import {
   domainOutbox
 } from "../db/marketplace-schema.js";
 import { canonicalUsers, staffAuditEvents } from "../db/schema.js";
+import { appendTamperEvidentStaffAuditEvent, type StaffAuditKeyring } from "../staff-audit-chain.js";
 import { createUuidV7, isUuidV7 } from "../identity/ids.js";
 
 export type MarketplaceListingReportType =
@@ -307,20 +308,19 @@ async function requireReportFinding(
 
 async function appendStaffAudit(tx: Parameters<Parameters<Database["transaction"]>[0]>[0], input: {
   staffPrincipalId: string; action: string; reportId: string; appId: string; reason: string; now: Date;
-}) {
-  await tx.insert(staffAuditEvents).values({
-    id: createUuidV7(input.now.getTime() + 2),
+}, keyring: StaffAuditKeyring) {
+  await appendTamperEvidentStaffAuditEvent(tx, keyring, {
     actorStaffId: input.staffPrincipalId,
     action: input.action,
     reason: input.reason,
     metadata: { reportId: input.reportId, appId: input.appId },
-    createdAt: input.now
+    now: input.now
   });
 }
 
 export async function claimMarketplaceListingReport(
   db: Database,
-  input: { reportId: string; staffPrincipalId: string; idempotencyKey: string; now?: Date }
+  input: { reportId: string; staffPrincipalId: string; idempotencyKey: string; now?: Date; auditKeyring: StaffAuditKeyring }
 ) {
   const now = input.now ?? new Date();
   validateStaffInput(input.reportId, input.staffPrincipalId, now);
@@ -352,14 +352,14 @@ export async function claimMarketplaceListingReport(
     await appendStaffAudit(tx, {
       staffPrincipalId: input.staffPrincipalId, action: "globe.play.report.claim",
       reportId: report.id, appId: report.appId, reason: "Claimed a Globe Play user report.", now
-    });
+    }, input.auditKeyring);
     return { reportId: report.id, status: "in_review" as const, assignedToStaffPrincipalId: input.staffPrincipalId, replayed: false };
   });
 }
 
 export async function recordMarketplaceListingReportFinding(
   db: Database,
-  input: { reportId: string; staffPrincipalId: string; idempotencyKey: string; reasonCode: string; note: string; evidence?: Record<string, unknown>; now?: Date }
+  input: { reportId: string; staffPrincipalId: string; idempotencyKey: string; reasonCode: string; note: string; evidence?: Record<string, unknown>; now?: Date; auditKeyring: StaffAuditKeyring }
 ) {
   const now = input.now ?? new Date();
   validateStaffInput(input.reportId, input.staffPrincipalId, now);
@@ -382,14 +382,14 @@ export async function recordMarketplaceListingReportFinding(
     await appendStaffAudit(tx, {
       staffPrincipalId: input.staffPrincipalId, action: "globe.play.report.finding",
       reportId: report.id, appId: report.appId, reason: decision.note, now
-    });
+    }, input.auditKeyring);
     return { reportId: report.id, eventId, replayed: false };
   });
 }
 
 export async function dismissMarketplaceListingReport(
   db: Database,
-  input: { reportId: string; staffPrincipalId: string; idempotencyKey: string; reasonCode: string; note: string; now?: Date }
+  input: { reportId: string; staffPrincipalId: string; idempotencyKey: string; reasonCode: string; note: string; now?: Date; auditKeyring: StaffAuditKeyring }
 ) {
   const now = input.now ?? new Date();
   validateStaffInput(input.reportId, input.staffPrincipalId, now);
@@ -416,14 +416,14 @@ export async function dismissMarketplaceListingReport(
     await appendStaffAudit(tx, {
       staffPrincipalId: input.staffPrincipalId, action: "globe.play.report.dismiss",
       reportId: report.id, appId: report.appId, reason: decision.note, now
-    });
+    }, input.auditKeyring);
     return { reportId: report.id, status: "dismissed" as const, replayed: false };
   });
 }
 
 export async function executeMarketplaceListingTakedown(
   db: Database,
-  input: { reportId: string; staffPrincipalId: string; idempotencyKey: string; reasonCode: string; note: string; now?: Date }
+  input: { reportId: string; staffPrincipalId: string; idempotencyKey: string; reasonCode: string; note: string; now?: Date; auditKeyring: StaffAuditKeyring }
 ) {
   const now = input.now ?? new Date();
   validateStaffInput(input.reportId, input.staffPrincipalId, now);
@@ -495,7 +495,7 @@ export async function executeMarketplaceListingTakedown(
     await appendStaffAudit(tx, {
       staffPrincipalId: input.staffPrincipalId, action: "globe.play.listing.takedown",
       reportId: report.id, appId: app.id, reason: decision.note, now
-    });
+    }, input.auditKeyring);
     return { reportId: report.id, appId: app.id, status: "actioned" as const, aggregateVersion: nextVersion, replayed: false };
   });
 }

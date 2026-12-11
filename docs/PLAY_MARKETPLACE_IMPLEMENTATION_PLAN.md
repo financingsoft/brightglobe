@@ -84,6 +84,11 @@ V1 must deliver a trustworthy, complete marketplace operating loop, not a thin c
 - [ ] Implement notification preferences, app update alerts, review responses and policy notices.
 - [ ] Implement SEO, sitemap, localized URLs, structured metadata and share/deep links.
 
+**Round 10 implementation evidence (partial; Phase 6 remains OPEN):**
+- PR #170 merged: private bounded analytics ingestion, privacy-minimized event schema, UUID deduplication, server-assigned identity/receipt time and client-event trust boundary.
+- PR #171 merged: private notification inbox, optional email preferences, durable Resend delivery state/retries/dead-lettering, and requester-visible support-response notifications.
+- Remaining Phase 6 work: trusted server-side producers for downloads/verified installs/reviews/reports/releases and account/security/policy/app-update notifications; bot filtering, retention, metric reconciliation/aggregates, developer/admin dashboards and exports; app/H5 notification UI; Staging email-send rehearsal. Notification dispatch remains disabled by default. Neither PR applied shared Neon migrations or deployed Production.
+
 ## Phase 7 — CMS and editorial experience
 
 - [ ] Run Payload compatibility spike against current Next.js/runtime/Postgres adapter.

@@ -73,6 +73,8 @@ WASM="$TMP/apk-verifier.wasm" WASM_EXEC="$TMP/wasm_exec.js" FIXTURE="$FIXTURE" n
 # Generate a large, valid v1-signed JAR/APK-shaped ZIP to exercise bounded
 # streaming reads through the actual local Cloudflare workerd runtime.
 mkdir -p "$TMP/large-apk"
+unzip -p "$FIXTURE" AndroidManifest.xml > "$TMP/large-apk/AndroidManifest.xml"
+test -s "$TMP/large-apk/AndroidManifest.xml"
 dd if=/dev/urandom of="$TMP/large-apk/payload.bin" bs=1M count=16 status=none
 jar --create --file "$TMP/large-unsigned.apk" --no-compress -C "$TMP/large-apk" .
 keytool -genkeypair -alias globe-poc -keyalg RSA -keysize 2048 \

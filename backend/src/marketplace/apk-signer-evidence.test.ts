@@ -6,22 +6,23 @@ const HASH = "a".repeat(64);
 const OTHER_HASH = "b".repeat(64);
 const OBJECT_VERSION = "019b9d40-7c00-7000-8000-000000000001";
 const NOW = new Date("2026-12-11T12:00:00.000Z");
+const BASE_SIGNER_VERIFICATION: Record<string, unknown> = {
+  verified: true,
+  verifierVersion: "avast-apkverifier@d0e1a791",
+  signatureScheme: "v3",
+  signerFingerprint: HASH,
+  artifactSha256: HASH,
+  quarantineStorageObjectVersionId: OBJECT_VERSION,
+  evidenceSha256: OTHER_HASH,
+  verifiedAt: "2026-12-11T11:59:00.000Z",
+  proofOfRotationVerified: false
+};
 
-function input(overrides: Partial<Parameters<typeof hasVerifiedApkSignerEvidence>[0]> = {}) {
+function input(overrides: Partial<Parameters<typeof hasVerifiedApkSignerEvidence>[0]> = {}): Parameters<typeof hasVerifiedApkSignerEvidence>[0] {
   return {
     provenance: {
       uploadSessionId: "019b9d40-7c00-7000-8000-000000000002",
-      signerVerification: {
-        verified: true,
-        verifierVersion: "avast-apkverifier@d0e1a791",
-        signatureScheme: "v3",
-        signerFingerprint: HASH,
-        artifactSha256: HASH,
-        quarantineStorageObjectVersionId: OBJECT_VERSION,
-        evidenceSha256: OTHER_HASH,
-        verifiedAt: "2026-12-11T11:59:00.000Z",
-        proofOfRotationVerified: false
-      }
+      signerVerification: { ...BASE_SIGNER_VERIFICATION }
     },
     artifactSha256: HASH,
     quarantineStorageObjectVersionId: OBJECT_VERSION,
@@ -49,7 +50,7 @@ test("rejects evidence for a different APK hash", () => {
   assert.equal(hasVerifiedApkSignerEvidence(input({
     provenance: {
       signerVerification: {
-        ...input().provenance.signerVerification as Record<string, unknown>,
+        ...BASE_SIGNER_VERIFICATION,
         artifactSha256: OTHER_HASH
       }
     }
@@ -60,7 +61,7 @@ test("rejects evidence for a different quarantine object version", () => {
   assert.equal(hasVerifiedApkSignerEvidence(input({
     provenance: {
       signerVerification: {
-        ...input().provenance.signerVerification as Record<string, unknown>,
+        ...BASE_SIGNER_VERIFICATION,
         quarantineStorageObjectVersionId: "019b9d40-7c00-7000-8000-000000000003"
       }
     }
@@ -77,7 +78,7 @@ test("resolves the original quarantine object after approved-storage promotion",
     provenance: {
       approvedStoragePromotion: { sourceStorageObjectVersionId: OBJECT_VERSION },
       signerVerification: {
-        ...input().provenance.signerVerification as Record<string, unknown>
+        ...BASE_SIGNER_VERIFICATION
       }
     }
   });
@@ -88,7 +89,7 @@ test("rejects malformed or future-dated verification metadata", () => {
   assert.equal(hasVerifiedApkSignerEvidence(input({
     provenance: {
       signerVerification: {
-        ...input().provenance.signerVerification as Record<string, unknown>,
+        ...BASE_SIGNER_VERIFICATION,
         verifiedAt: "not-a-date"
       }
     }
@@ -96,7 +97,7 @@ test("rejects malformed or future-dated verification metadata", () => {
   assert.equal(hasVerifiedApkSignerEvidence(input({
     provenance: {
       signerVerification: {
-        ...input().provenance.signerVerification as Record<string, unknown>,
+        ...BASE_SIGNER_VERIFICATION,
         verifiedAt: "2026-12-11T12:10:00.000Z"
       }
     }
@@ -107,7 +108,7 @@ test("requires a valid lineage when proof of rotation is claimed", () => {
   assert.equal(hasVerifiedApkSignerEvidence(input({
     provenance: {
       signerVerification: {
-        ...input().provenance.signerVerification as Record<string, unknown>,
+        ...BASE_SIGNER_VERIFICATION,
         proofOfRotationVerified: true,
         signerLineage: [OTHER_HASH, HASH]
       }
@@ -116,7 +117,7 @@ test("requires a valid lineage when proof of rotation is claimed", () => {
   assert.equal(hasVerifiedApkSignerEvidence(input({
     provenance: {
       signerVerification: {
-        ...input().provenance.signerVerification as Record<string, unknown>,
+        ...BASE_SIGNER_VERIFICATION,
         proofOfRotationVerified: true,
         signerLineage: [OTHER_HASH, "invalid"]
       }
@@ -130,7 +131,7 @@ test("requires verified previous-signer lineage when the approved signer changes
     scanSignerFingerprint: OTHER_HASH,
     provenance: {
       signerVerification: {
-        ...input().provenance.signerVerification as Record<string, unknown>,
+        ...BASE_SIGNER_VERIFICATION,
         signerFingerprint: OTHER_HASH,
         proofOfRotationVerified: true,
         signerLineage: [HASH, OTHER_HASH]
@@ -143,7 +144,7 @@ test("requires verified previous-signer lineage when the approved signer changes
     ...rotated,
     provenance: {
       signerVerification: {
-        ...rotated.provenance.signerVerification as Record<string, unknown>,
+        ...BASE_SIGNER_VERIFICATION,
         signerLineage: [OTHER_HASH]
       }
     }
@@ -152,7 +153,7 @@ test("requires verified previous-signer lineage when the approved signer changes
     ...rotated,
     provenance: {
       signerVerification: {
-        ...rotated.provenance.signerVerification as Record<string, unknown>,
+        ...BASE_SIGNER_VERIFICATION,
         proofOfRotationVerified: false,
         signerLineage: []
       }

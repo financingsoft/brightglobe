@@ -32,3 +32,5 @@ The script clones the pinned verifier source, applies the single-line regression
 - No POC result may be written into marketplace scan records or treated as production signerVerification evidence.
 
 A passing POC is a candidate-selection milestone only, not approval for integration or release.
+
+The temporary checkout also copies Avast's legacy Unix root helper to a neutral Go filename so the Linux conformance build includes its platform-tagged implementation; this compatibility copy is confined to CI's temporary directory and is not committed or shipped.

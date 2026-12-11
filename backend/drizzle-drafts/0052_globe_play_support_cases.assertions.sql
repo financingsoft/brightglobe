@@ -46,6 +46,10 @@ BEGIN
     RAISE EXCEPTION 'Requester and staff support RLS policies are incomplete';
   END IF;
 
+  IF NOT has_column_privilege('brightglobe_play_developer_app', 'marketplace.support_cases', 'sla_due_at', 'INSERT') THEN
+    RAISE EXCEPTION 'Requester Worker must insert only the server-computed SLA due date';
+  END IF;
+
   IF NOT has_table_privilege('brightglobe_play_developer_app', 'marketplace.support_cases', 'SELECT')
      OR NOT has_any_column_privilege('brightglobe_play_developer_app', 'marketplace.support_case_messages', 'INSERT')
      OR NOT has_any_column_privilege('brightglobe_play_developer_app', 'marketplace.support_case_events', 'INSERT')

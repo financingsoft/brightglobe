@@ -22,14 +22,20 @@ const child = spawn("npx", [
 ], {
   cwd: backendRoot,
   env: process.env,
-  stdio: "ignore",
+  detached: true,
+  stdio: ["ignore", "pipe", "pipe"],
 });
+
+let stderr = "";
+child.stderr.on("data", (chunk) => { stderr += chunk.toString(); });
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function waitForWorker() {
   for (let attempt = 0; attempt < 120; attempt += 1) {
-    if (child.exitCode !== null) throw new Error("wrangler dev exited before becoming ready");
+    if (child.exitCode !== null) {
+      throw new Error("wrangler dev exited before becoming ready:\n" + stderr);
+    }
     try {
       const response = await fetch(baseUrl + "/health");
       if (response.ok) return response.json();
@@ -38,7 +44,7 @@ async function waitForWorker() {
     }
     await delay(250);
   }
-  throw new Error("Timed out waiting for local workerd");
+  throw new Error("Timed out waiting for local workerd:\n" + stderr);
 }
 
 async function verify(bytes) {
@@ -51,6 +57,16 @@ async function verify(bytes) {
   assert.equal(response.status, 200, JSON.stringify(body));
   assert.equal(body.result.verified, true, JSON.stringify(body));
   return body;
+}
+
+async function stopWorker() {
+  if (child.pid && child.exitCode === null) {
+    try { process.kill(-child.pid, "SIGTERM"); } catch {}
+    await delay(750);
+    if (child.exitCode === null) {
+      try { process.kill(-child.pid, "SIGKILL"); } catch {}
+    }
+  }
 }
 
 async function main() {
@@ -80,11 +96,10 @@ async function main() {
         wasmMemoryBytes: large.wasmMemoryBytes,
       },
       concurrency: 2,
+      note: "wasmMemoryBytes measures Wasm linear memory only, not total isolate memory",
     }, null, 2) + "\n");
   } finally {
-    child.kill("SIGTERM");
-    await delay(500);
-    if (child.exitCode === null) child.kill("SIGKILL");
+    await stopWorker();
   }
 }
 

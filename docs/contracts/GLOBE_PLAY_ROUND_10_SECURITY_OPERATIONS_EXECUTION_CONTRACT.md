@@ -173,3 +173,18 @@ Passing a documentation-only change does not satisfy Round 10. Production deploy
 - The incident runbook now includes the ten minimum scenario playbooks and role-based escalation ownership. The backup/restore runbook proposes Neon RPO ≤15 minutes and RTO ≤4 hours strictly as planning targets pending approval and capability verification; R2 recovery targets remain unassigned.
 - **OPEN/BLOCKED:** distribution HMAC audit integration; verified escalation roster; Neon PITR/retention and R2 protection; approved RPO/RTO; Staging restore/tabletop rehearsal; service-specific alert thresholds and external monitoring integration; exact-head CI results and authorization/idempotency integration tests.
 - No shared Neon migration, Staging migration/deploy, Production deployment, secret change, DNS change, R2 exposure or external provider activation was performed.
+
+
+## Post-merge evidence reconciliation — PR #172 (2026-12-11)
+
+The earlier branch-only status above is historical and is superseded by this exact-head result:
+
+- PR #172 was squash-merged to `main` at `98734ace5f49bcde388969b4031e72bb8392b792` on 2026-12-11.
+- Exact PR head: `b323ae200911d810f4500c72416363c61096eb81`.
+- All six required checks passed on that exact head: backend CI (including PostgreSQL migration validation, unit/integration tests, Drizzle draft generation, OpenAPI validation and three Worker dry-runs), contract/route-policy guard, public API validation, developer portal build/browser parity, staff console build/browser tests, and backend validation.
+- This proves merged source and automated CI only. It does not prove Staging or Production readiness, migration application to shared Neon, Worker deployment, secret provisioning, R2 protection, alerting, or recovery capability.
+- Incident create/update mutations now use the shared HMAC staff-audit chain in the same transaction. Incident event rows are database-enforced append-only.
+- Still OPEN/BLOCKED: distribution state transitions do not yet use the HMAC staff-audit chain; external signed checkpoints/off-database immutable retention; Neon PITR/retention and R2 protection verification; approved escalation roster and alert thresholds; approved/measured RPO/RTO and Staging restore/tabletop rehearsal; key provisioning/rotation and Staging audit-chain rehearsal; and any owner-dependent privilege assignments.
+- Distribution audit integration must be completed with the actual Round 9 release/distribution state machine, not simulated against artifact-upload intake. Round 9 remains NOT ACCEPTED; do not create a parallel distribution workflow in Round 10.
+
+**Round 10 status: implementation tranche merged; overall round remains IN_PROGRESS / NOT ACCEPTED until remaining code, Staging and owner gates are evidenced.**

@@ -83,7 +83,8 @@ export async function createMarketplaceIncident(db: Database, input: {
   auditKeyring: StaffAuditKeyring | null;
   now?: Date;
 }) {
-  requireAuditKeyring(input.auditKeyring);
+  const auditKeyring = input.auditKeyring;
+  requireAuditKeyring(auditKeyring);
   validateCommon(input);
   if (!isUuidV7(input.actorStaffPrincipalId) ||
       (input.commanderStaffPrincipalId !== undefined && !isUuidV7(input.commanderStaffPrincipalId))) {
@@ -163,7 +164,7 @@ export async function createMarketplaceIncident(db: Database, input: {
       idempotencyKey: input.idempotencyKey,
       createdAt: now
     });
-    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {
+    await appendTamperEvidentStaffAuditEvent(tx, auditKeyring, {
       actorStaffId: input.actorStaffPrincipalId,
       action: "globe.play.incident.created",
       reason: input.reasonCode,

@@ -57,23 +57,9 @@ export async function createMarketplaceNotificationInTransaction(
     throw new TypeError("Marketplace notification input is invalid.");
   }
 
-  const [existing] = await tx.select({ id: marketplaceNotifications.id })
-    .from(marketplaceNotifications)
-    .where(eq(marketplaceNotifications.idempotencyKey, input.idempotencyKey))
-    .limit(1);
-  if (existing) return { id: existing.id, replayed: true };
-
   const now = input.now ?? new Date();
-  const [preference] = await tx.select().from(marketplaceNotificationPreferences)
-    .where(eq(marketplaceNotificationPreferences.canonicalUserId, input.recipientCanonicalUserId))
-    .limit(1);
-  const frequency: NotificationEmailFrequency = input.classification === "mandatory"
-    ? "immediate"
-    : (preference?.emailFrequency ?? "immediate") as NotificationEmailFrequency;
-  const shouldCreateEmailDelivery = input.classification === "mandatory" || preference?.emailOptionalEnabled === true;
-
   const notificationId = createUuidV7(now.getTime());
-  await tx.insert(marketplaceNotifications).values({
+  const [inserted] = await tx.insert(marketplaceNotifications).values({
     id: notificationId,
     recipientCanonicalUserId: input.recipientCanonicalUserId,
     eventType: input.eventType,
@@ -84,7 +70,24 @@ export async function createMarketplaceNotificationInTransaction(
     targetPath: input.targetPath ?? null,
     idempotencyKey: input.idempotencyKey,
     createdAt: now
-  });
+  }).onConflictDoNothing({ target: marketplaceNotifications.idempotencyKey })
+    .returning({ id: marketplaceNotifications.id });
+  if (!inserted) {
+    const [existing] = await tx.select({ id: marketplaceNotifications.id })
+      .from(marketplaceNotifications)
+      .where(eq(marketplaceNotifications.idempotencyKey, input.idempotencyKey))
+      .limit(1);
+    if (!existing) throw new Error("Notification idempotency conflict could not be reconciled.");
+    return { id: existing.id, replayed: true };
+  }
+
+  const [preference] = await tx.select().from(marketplaceNotificationPreferences)
+    .where(eq(marketplaceNotificationPreferences.canonicalUserId, input.recipientCanonicalUserId))
+    .limit(1);
+  const frequency: NotificationEmailFrequency = input.classification === "mandatory"
+    ? "immediate"
+    : (preference?.emailFrequency ?? "immediate") as NotificationEmailFrequency;
+  const shouldCreateEmailDelivery = input.classification === "mandatory" || preference?.emailOptionalEnabled === true;
 
   if (shouldCreateEmailDelivery) {
     const [identity] = await tx.select({
@@ -116,7 +119,6 @@ export async function createMarketplaceNotificationInTransaction(
 
   return { id: notificationId, replayed: false };
 }
-
 export async function createMarketplaceNotification(db: Database, input: CreateMarketplaceNotificationInput) {
   return db.transaction((tx) => createMarketplaceNotificationInTransaction(tx, input));
 }

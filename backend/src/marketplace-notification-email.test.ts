@@ -21,7 +21,7 @@ test("notification email safely escapes content and resolves only same-origin re
   const message = buildMarketplaceNotificationEmail(digest, { linkOrigin: "https://open.globeapps.com" });
   assert.match(message.html, /&lt;Account update&gt;/);
   assert.match(message.html, /support has a new response &amp; an update/);
-  assert.match(message.html, /https://open\.globeapps\.com\/play\/support/);
+  assert.ok(message.html.includes("https://open.globeapps.com/play/support"));
   assert.equal(message.html.includes("<Account update>"), false);
 });
 

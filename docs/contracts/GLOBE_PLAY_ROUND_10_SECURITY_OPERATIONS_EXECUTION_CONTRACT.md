@@ -47,6 +47,7 @@ Do not create a second identity provider, parallel staff principal, duplicate qu
 - Staff access governance, treasury recovery, support mutations, restricted evidence access, and audit-read/verification events use the shared chained writer. Business mutation and audit append share one transaction.
 - Verification is bounded to 10,000 chained events per online request. Legacy rows predating the chain remain visible as `legacyUnchainedEvents` and are explicitly excluded from the verified count.
 - A database-only HMAC chain does not detect truncation of the entire tail if a privileged database operator can delete rows. External signed checkpoints or immutable off-database retention remain required before stronger tamper-evidence/retention claims. Do not call this WORM.
+- This tranche chains staff access governance, treasury recovery, support mutations, restricted evidence access, and audit-read/verification events. Marketplace listing review decisions, moderation/enforcement, distribution changes, and incident-management actions still use their domain event records and remain OPEN for HMAC-chain integration.
 
 ### 2.3 Support cases
 

@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNotNull, lte } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, lte, ne } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import {
   appArtifactScanProviderEvidence, appArtifactScanProviderHealth, appArtifactScanProviderJobs,
@@ -83,6 +83,17 @@ async function aggregateRun(input: {
     eq(appArtifacts.appVersionId, run.appVersionId),
     eq(appArtifacts.sha256, run.sha256)
   )).limit(1);
+  const [version] = await input.database.select({ appId: appVersions.appId })
+    .from(appVersions).where(eq(appVersions.id, run.appVersionId)).limit(1);
+  const [previousArtifact] = artifact && version ? await input.database.select({
+    signerFingerprint: appArtifacts.signerFingerprint
+  }).from(appArtifacts).innerJoin(appVersions, eq(appVersions.id, appArtifacts.appVersionId)).where(and(
+    eq(appVersions.appId, version.appId),
+    ne(appArtifacts.id, artifact.id),
+    eq(appArtifacts.approvalStatus, "approved"),
+    eq(appArtifacts.scanStatus, "clean"),
+    isNotNull(appArtifacts.signerFingerprint)
+  )).orderBy(desc(appArtifacts.createdAt), desc(appArtifacts.id)).limit(1) : [];
   const signerVerified = hasVerifiedApkSignerEvidence({
     provenance: artifact?.provenance,
     artifactSha256: run.sha256,
@@ -90,6 +101,7 @@ async function aggregateRun(input: {
     artifactStorageObjectVersionId: artifact?.storageObjectVersionId ?? "",
     artifactSignerFingerprint: artifact?.signerFingerprint ?? null,
     scanSignerFingerprint: run.signerFingerprint,
+    previousSignerFingerprint: previousArtifact?.signerFingerprint ?? null,
     now: input.now
   });
   const verdict = hasMalicious ? "malicious" : evaluation.verdict === "clean" && signerVerified ? "clean" : allFailed ? "error" : "suspicious";

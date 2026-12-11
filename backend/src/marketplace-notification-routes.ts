@@ -103,7 +103,7 @@ export function createMarketplaceNotificationRoutes(dependencies: MarketplaceNot
     }
   });
 
-  routes.put("/me/notification-preferences", async (context) => {
+  routes.patch("/me/notification-preferences", async (context) => {
     const user = await actor(context, dependencies);
     if (!user) return respond(context, { error: { code: "UNAUTHORIZED", message: "A valid BrightGlobe session is required." } }, 401);
     const rate = await limited(context, dependencies, user.canonicalUserId, "preferences-write");

@@ -59,11 +59,9 @@ function validateCommon(input: {
   if (input.idempotencyKey !== undefined && !/^[A-Za-z0-9._:-]{16,128}$/.test(input.idempotencyKey)) throw new MarketplaceIncidentError("INVALID_INPUT");
 }
 
-function sameFingerprint(recorded: unknown, expected: Record<string, unknown>): boolean {
-  if (!recorded || typeof recorded !== "object" || Array.isArray(recorded)) return false;
-  const source = recorded as Record<string, unknown>;
-  return Object.keys(source).length === Object.keys(expected).length &&
-    Object.entries(expected).every(([key, value]) => source[key] === value);
+async function fingerprintHash(value: Record<string, unknown>): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(value)));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 function requireAuditKeyring(keyring: StaffAuditKeyring | null | undefined): asserts keyring is StaffAuditKeyring {
@@ -236,18 +234,19 @@ export async function updateMarketplaceIncident(db: Database, input: {
     throw new MarketplaceIncidentError("INVALID_INPUT");
   }
   const now = input.now ?? new Date();
+  const requestFingerprint = {
+    expectedVersion: input.expectedVersion,
+    status: input.status ?? null,
+    severity: input.severity ?? null,
+    commanderStaffPrincipalId: input.commanderStaffPrincipalId ?? null,
+    title: input.title?.trim() ?? null,
+    summary: input.summary?.trim() ?? null,
+    impactSummary: input.impactSummary === undefined ? "unchanged" : input.impactSummary?.trim() || null,
+    reasonCode: input.reasonCode,
+    note: input.note?.trim() || null
+  };
+  const requestFingerprintHash = await fingerprintHash(requestFingerprint);
   return db.transaction(async (tx) => {
-    const requestFingerprint = {
-      expectedVersion: input.expectedVersion,
-      status: input.status ?? null,
-      severity: input.severity ?? null,
-      commanderStaffPrincipalId: input.commanderStaffPrincipalId ?? null,
-      title: input.title?.trim() ?? null,
-      summary: input.summary?.trim() ?? null,
-      impactSummary: input.impactSummary === undefined ? "unchanged" : input.impactSummary?.trim() || null,
-      reasonCode: input.reasonCode,
-      note: input.note?.trim() || null
-    };
     const [existingEvent] = await tx.select({
       id: marketplaceIncidentEvents.id,
       reasonCode: marketplaceIncidentEvents.reasonCode,
@@ -262,9 +261,9 @@ export async function updateMarketplaceIncident(db: Database, input: {
       .where(eq(marketplaceIncidents.id, input.incidentId)).limit(1);
     if (!current) throw new MarketplaceIncidentError("NOT_FOUND");
     if (existingEvent) {
-      const recorded = (existingEvent.metadata as Record<string, unknown>).requestFingerprint;
+      const recordedHash = (existingEvent.metadata as Record<string, unknown>).requestFingerprintHash;
       if (existingEvent.reasonCode !== input.reasonCode || existingEvent.note !== (input.note?.trim() || null) ||
-          !sameFingerprint(recorded, requestFingerprint)) throw new MarketplaceIncidentError("CONFLICT");
+          recordedHash !== requestFingerprintHash) throw new MarketplaceIncidentError("CONFLICT");
       return { incident: current, replayed: true };
     }
     if (current.version !== input.expectedVersion) throw new MarketplaceIncidentError("CONFLICT");
@@ -326,7 +325,7 @@ export async function updateMarketplaceIncident(db: Database, input: {
       eventType,
       reasonCode: input.reasonCode,
       note: input.note?.trim() || null,
-      metadata: { ...metadata, requestFingerprint },
+      metadata: { ...metadata, requestFingerprintHash },
       idempotencyKey: input.idempotencyKey,
       createdAt: now
     });

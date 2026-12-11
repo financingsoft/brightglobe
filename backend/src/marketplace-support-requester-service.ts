@@ -127,7 +127,7 @@ export async function appendRequesterSupportMessage(db: Database, input: {
         eq(supportCaseMessages.caseId, input.caseId),
         eq(supportCaseMessages.authorCanonicalUserId, input.canonicalUserId)
       )).limit(1) : [];
-      if (!message || message.body !== body || existing.actorCanonicalUserId !== input.canonicalUserId) {
+      if (!message || message.body !== body || existing.actorCanonicalUserId !== input.canonicalUserId || existing.eventType !== "message_added") {
         throw new SupportCaseServiceError("IDEMPOTENCY_CONFLICT", "The idempotency key was already used for a different request.");
       }
       return { message, replayed: true };

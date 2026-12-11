@@ -28,7 +28,16 @@ export function createMarketplaceAnalyticsRoutes(db: Database, auth: BetterAuthI
   routes.use("*", createRequireCanonicalAuth(db, auth));
 
   routes.post("/events", async (context) => {
-    const body = await context.req.json().catch(() => null) as { events?: unknown } | null;
+    const rawBody = await context.req.text();
+    if (new TextEncoder().encode(rawBody).byteLength > 64 * 1024) {
+      return privateJson({ error: { code: "PAYLOAD_TOO_LARGE", message: "Analytics request bodies are limited to 64 KiB." } }, 413);
+    }
+    let body: { events?: unknown } | null = null;
+    try {
+      body = JSON.parse(rawBody) as { events?: unknown };
+    } catch {
+      body = null;
+    }
     if (!body || !Array.isArray(body.events)) {
       return privateJson({ error: { code: "INVALID_INPUT", message: "An analytics events array is required." } }, 400);
     }

@@ -85,5 +85,10 @@ func main() {
 	api := js.Global().Get("Object").New()
 	api.Set("verify", js.FuncOf(verify))
 	js.Global().Set("GlobeApkVerifier", api)
+	ready := js.Global().Get("__GlobeApkVerifierReady")
+	if ready.Type() == js.TypeFunction {
+		ready.Invoke()
+		js.Global().Set("__GlobeApkVerifierReady", js.Undefined())
+	}
 	select {}
 }

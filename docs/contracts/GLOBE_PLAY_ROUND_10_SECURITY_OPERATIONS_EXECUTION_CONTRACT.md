@@ -311,3 +311,8 @@ Next step is an isolated Avast Wasm POC with a JS-backed bounded ReadSeeker, off
 ## Isolated Avast verifier Wasm POC — 2026-12-12
 
 The experiment-only harness lives at `backend/tools/apk-verifier-poc/`. Its CI pins Avast source, applies the exact v3 max-SDK correction in a temporary checkout, runs upstream Android apksig fixtures, builds Go js/wasm and smoke-tests a v3 rotation APK from Node. The JS-backed ReadSeeker caps input at 32 MiB and copies only requested slices. Cloudflare workerd compatibility, full Worker bundle size, CPU, peak isolate memory, concurrency and malformed ZIP resource ceilings remain unverified. The POC is not a runtime dependency and cannot emit production signer evidence. LGPL legal review is required before any shipped use.
+
+
+## Local workerd verifier experiment — PR #185 scope
+
+The isolated verifier POC is being extended with a local-only Wrangler/workerd fixture, not a deployed Worker. CI will run concurrent v3 rotation verification and a generated 16 MiB v1-signed sample, recording startup time, verification duration, Wasm linear-memory allocation and full dry-run bundle size. Wasm linear memory excludes JS heap/request buffers and does not prove the 128 MB isolate limit; local timing is not production CPU evidence. No runtime integration, deployment or provider activation is included.

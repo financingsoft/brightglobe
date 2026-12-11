@@ -6,8 +6,19 @@ async function main() {
   const go = new globalThis.Go();
   const wasm = fs.readFileSync(process.env.WASM);
   const { instance } = await WebAssembly.instantiate(wasm, go.importObject);
-  go.run(instance).catch((error) => process.stderr.write(String(error) + "\n"));
-  await new Promise((resolve) => setImmediate(resolve));
+  let resolveReady;
+  let rejectReady;
+  let readyTimer;
+  const ready = new Promise((resolve, reject) => {
+    resolveReady = resolve;
+    rejectReady = reject;
+    readyTimer = setTimeout(() => reject(new Error("Go/Wasm readiness handshake timed out")), 5000);
+  });
+  globalThis.__GlobeApkVerifierReady = () => resolveReady();
+  go.run(instance).catch(rejectReady);
+  await ready;
+  if (readyTimer) clearTimeout(readyTimer);
+  globalThis.__GlobeApkVerifierReady = undefined;
   assert.ok(globalThis.GlobeApkVerifier, "Go/Wasm verifier API was not initialized");
   const apk = fs.readFileSync(process.env.FIXTURE);
   const bytes = new Uint8Array(apk.buffer, apk.byteOffset, apk.byteLength);

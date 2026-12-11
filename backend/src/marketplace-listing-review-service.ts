@@ -14,6 +14,7 @@ import {
 import { staffAuditEvents } from "./db/schema.js";
 import { appendTamperEvidentStaffAuditEvent, type StaffAuditKeyring } from "./staff-audit-chain.js";
 import { createUuidV7, isUuidV7 } from "./identity/ids.js";
+import { createMarketplaceNotificationInTransaction } from "./marketplace-notification-service.js";
 
 export type ListingReviewAssignmentErrorCode =
   | "INVALID_INPUT"
@@ -55,7 +56,8 @@ export async function claimListingReview(
   return db.transaction(async (tx) => {
     const [submission] = await tx.select({
       id: appListingSubmissions.id,
-      status: appListingSubmissions.status
+      status: appListingSubmissions.status,
+      submittedByCanonicalUserId: appListingSubmissions.submittedByCanonicalUserId
     }).from(appListingSubmissions)
       .where(eq(appListingSubmissions.id, input.submissionId))
       .limit(1)
@@ -270,7 +272,8 @@ export async function requestListingChanges(
     const [submission] = await tx.select({
       id: appListingSubmissions.id,
       appId: appListingSubmissions.appId,
-      status: appListingSubmissions.status
+      status: appListingSubmissions.status,
+      submittedByCanonicalUserId: appListingSubmissions.submittedByCanonicalUserId
     }).from(appListingSubmissions)
       .where(eq(appListingSubmissions.id, input.submissionId))
       .limit(1)
@@ -485,7 +488,8 @@ export async function decideListingReview(
     const [submission] = await tx.select({
       id: appListingSubmissions.id,
       appId: appListingSubmissions.appId,
-      status: appListingSubmissions.status
+      status: appListingSubmissions.status,
+      submittedByCanonicalUserId: appListingSubmissions.submittedByCanonicalUserId
     }).from(appListingSubmissions)
       .where(eq(appListingSubmissions.id, input.submissionId))
       .limit(1)
@@ -587,6 +591,18 @@ export async function decideListingReview(
       reason: note.slice(0, 1000),
       metadata: { submissionId: submission.id, reasonCode, revisionIds },
       now: now
+    });
+    await createMarketplaceNotificationInTransaction(tx, {
+      recipientCanonicalUserId: submission.submittedByCanonicalUserId,
+      eventType: "listing.review." + input.decision,
+      category: "review",
+      classification: "optional",
+      title: input.decision === "approved" ? "Your app listing was approved" : "Your app listing was not approved",
+      body: input.decision === "approved"
+        ? "Your app listing passed its review. Continue in the developer console for the next steps."
+        : "Your app listing review is complete. Open the developer console to review the decision and next steps.",
+      idempotencyKey: "listing-review-decision:" + submission.id,
+      now
     });
     return { submissionId: submission.id, status: input.decision, eventId, replayed: false };
   });

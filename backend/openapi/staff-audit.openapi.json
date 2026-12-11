@@ -150,7 +150,7 @@
       "get": {
         "operationId": "getGlobePlayOperationsHealth",
         "summary": "Read Globe Play operational health signals",
-        "description": "Requires an authenticated active staff principal with globe.play.incident.read. Returns aggregate open incidents by severity, support backlog and notification email dead-letter counts; it does not expose customer content.",
+        "description": "Requires an authenticated active staff principal with globe.play.incident.read. Returns aggregate incident, support SLA and notification delivery signals; private no-store.",
         "responses": {
           "200": {
             "description": "Operational health signals",
@@ -197,7 +197,10 @@
                               "type": "integer"
                             },
                             "incidentsBySeverity": {
-                              "type": "object"
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "integer"
+                              }
                             },
                             "openSupportCases": {
                               "type": "integer"
@@ -205,16 +208,14 @@
                             "escalatedSupportCases": {
                               "type": "integer"
                             },
+                            "overdueSupportCases": {
+                              "type": "integer"
+                            },
                             "deadLetterNotifications": {
                               "type": "integer"
                             },
                             "expiredNotificationLeases": {
-                              "type": "integer",
-                              "minimum": 0
-                            },
-                            "overdueSupportCases": {
-                              "type": "integer",
-                              "minimum": 0
+                              "type": "integer"
                             }
                           }
                         }
@@ -327,7 +328,6 @@
           {
             "name": "limit",
             "in": "query",
-            "required": false,
             "schema": {
               "type": "integer",
               "minimum": 1,
@@ -338,7 +338,6 @@
           {
             "name": "status",
             "in": "query",
-            "required": false,
             "schema": {
               "type": "string",
               "enum": [
@@ -353,7 +352,6 @@
           {
             "name": "severity",
             "in": "query",
-            "required": false,
             "schema": {
               "type": "string",
               "enum": [
@@ -367,7 +365,6 @@
           {
             "name": "before",
             "in": "query",
-            "required": false,
             "schema": {
               "type": "string",
               "format": "date-time"
@@ -396,7 +393,8 @@
                     "data": {
                       "type": "array",
                       "items": {
-                        "type": "object"
+                        "type": "object",
+                        "description": "Incident record; detail responses also include the bounded event timeline."
                       }
                     }
                   }
@@ -469,7 +467,7 @@
       "post": {
         "operationId": "createGlobePlayIncident",
         "summary": "Create an incident",
-        "description": "Requires globe.play.incident.manage and a fresh session-bound step-up grant. Requires Idempotency-Key and configured HMAC audit signing. Creation and audit-chain append are one transaction.",
+        "description": "Requires globe.play.incident.manage and a fresh session-bound step-up grant. Requires Idempotency-Key and configured HMAC audit signing; incident creation and audit append are one transaction.",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -583,7 +581,8 @@
                   ],
                   "properties": {
                     "data": {
-                      "type": "object"
+                      "type": "object",
+                      "description": "Incident record; detail responses also include the bounded event timeline."
                     }
                   }
                 }
@@ -609,7 +608,8 @@
                   ],
                   "properties": {
                     "data": {
-                      "type": "object"
+                      "type": "object",
+                      "description": "Incident record; detail responses also include the bounded event timeline."
                     }
                   }
                 }
@@ -787,7 +787,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Incident detail",
+            "description": "Incident detail and event timeline",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -805,7 +805,8 @@
                   ],
                   "properties": {
                     "data": {
-                      "type": "object"
+                      "type": "object",
+                      "description": "Incident record; detail responses also include the bounded event timeline."
                     }
                   }
                 }
@@ -907,7 +908,7 @@
       "patch": {
         "operationId": "updateGlobePlayIncident",
         "summary": "Update incident severity, commander, summary or lifecycle",
-        "description": "Requires globe.play.incident.manage and a fresh session-bound step-up grant. Lifecycle transitions are forward-only. Requires expectedVersion, Idempotency-Key and HMAC audit signing; the update and audit-chain append are one transaction.",
+        "description": "Requires globe.play.incident.manage and a fresh session-bound step-up grant. Lifecycle transitions are sequential and forward-only. Requires expectedVersion, Idempotency-Key and HMAC audit signing; mutation and audit append are one transaction.",
         "parameters": [
           {
             "name": "incidentId",
@@ -1029,7 +1030,8 @@
                   ],
                   "properties": {
                     "data": {
-                      "type": "object"
+                      "type": "object",
+                      "description": "Incident record; detail responses also include the bounded event timeline."
                     }
                   }
                 }

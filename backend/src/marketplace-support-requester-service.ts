@@ -57,15 +57,15 @@ export async function createRequesterSupportCase(db: Database, input: {
       privacyClassification, assignedStaffPrincipalId: null, slaDueAt: null,
       aggregateVersion: 1, subject, createdAt: now, updatedAt: now, closedAt: null
     };
-    await tx.insert(supportCases).values(record);
+    await tx.insert(supportCases).values({ id: caseId, requesterCanonicalUserId: input.canonicalUserId, developerId: input.developerId ?? null, appId: input.appId ?? null, category: input.category, privacyClassification, subject, createdAt: now, updatedAt: now });
     const messageId = createUuidV7();
     await tx.insert(supportCaseMessages).values({
       id: messageId, caseId, authorKind: "requester", authorCanonicalUserId: input.canonicalUserId,
-      authorStaffPrincipalId: null, visibility: "requester", body, createdAt: now
+      visibility: "requester", body, createdAt: now
     });
     await tx.insert(supportCaseEvents).values({
       id: createUuidV7(), caseId, actorKind: "requester", actorCanonicalUserId: input.canonicalUserId,
-      actorStaffPrincipalId: null, eventType: "case_created", reasonCode: input.category,
+      eventType: "case_created", reasonCode: input.category,
       requestId: input.requestId ?? null, idempotencyKey: input.idempotencyKey,
       fromVersion: null, toVersion: 1, metadata: { messageId }, createdAt: now
     });
@@ -133,13 +133,13 @@ export async function appendRequesterSupportMessage(db: Database, input: {
     const now = new Date();
     const message = {
       id: createUuidV7(), caseId: input.caseId, authorKind: "requester" as const,
-      authorCanonicalUserId: input.canonicalUserId, authorStaffPrincipalId: null,
+      authorCanonicalUserId: input.canonicalUserId,
       visibility: "requester" as const, body, createdAt: now
     };
     await tx.insert(supportCaseMessages).values(message);
     await tx.insert(supportCaseEvents).values({
       id: createUuidV7(), caseId: input.caseId, actorKind: "requester",
-      actorCanonicalUserId: input.canonicalUserId, actorStaffPrincipalId: null,
+      actorCanonicalUserId: input.canonicalUserId,
       eventType: "message_added", reasonCode: "requester_reply", requestId: input.requestId ?? null,
       idempotencyKey: input.idempotencyKey, fromVersion: record.aggregateVersion,
       toVersion: record.aggregateVersion, metadata: { messageId: message.id }, createdAt: now

@@ -526,3 +526,13 @@ PR #183 ([fail closed without bound APK signer evidence](https://github.com/fina
 The scan poller no longer treats a fingerprint-shaped string as verified signer identity. A clean verdict now requires structured evidence bound to the exact APK SHA-256, original quarantine object version, artifact signer fingerprint and scan-run signer fingerprint, with verifier version, supported scheme, evidence digest and timestamp. Signer rotation is checked against the latest prior artifact that is both approved and clean, and must include the prior signer in a validated lineage. PostgreSQL 0049 gate/reconciliation/revocation logic enforces the same provenance binding, including after approved-storage promotion. Only APK schemes v1/v2/v3/v3.1 are accepted; v4 remains blocked pending .idsig verification support.
 
 Status: **MERGED / EXACT_HEAD_CI_PASSED / FAIL_CLOSED_PATH_VERIFIED**. This is evidence validation hardening only; no production-grade APK signature verifier has yet been integrated, and hosted APK release remains blocked.
+
+
+
+## APK signer verifier source audit and next POC — 2026-12-11
+
+The private scanner buffers each APK into a JavaScript ArrayBuffer (32 MiB cap). Any verifier must avoid another full-file copy where possible and demonstrate headroom under Cloudflare's 128 MB isolate-memory and 64 MiB uncompressed-bundle limits.
+
+Source review does not approve apksig-go for production: its v2 public-key mismatch check compares the certificate key to itself; v3 lineage decode errors are ignored and the latest lineage signer is not bound to the active signer; v4 does not recompute the APK Merkle root; no committed APK fixture corpus is present for optional cross-validation; and ZIP entry allocations are not strictly bounded. droidsaw-apk is a BSD-3-Clause research candidate with fuzz/Kani coverage but has broad YARA-X dependencies, whole-APK memory use, RSA-only v1 and no demonstrated Worker Wasm build.
+
+Avast apkverifier is the primary POC candidate because of its mature Android apksig test corpus and v1/v2/v3/v3.1 + rotation support. It is LGPL-3.0 and source review found a v3 max-SDK comparison typo that must be patched and regression-tested. Next: isolated Go/Wasm POC using a bounded JS-backed ReadSeeker, official Android fixture matrix, malformed ZIP tests, and measured CPU/memory/bundle size. Legal review is required before shipping. No new Worker or production activation. v4 remains blocked until .idsig and APK Merkle-root verification are both implemented.

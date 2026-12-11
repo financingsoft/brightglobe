@@ -112,6 +112,8 @@ export interface WorkerBindings {
   BG_PAYOUT_RECONCILIATION_ENABLED?: string;
   BG_PAYOUT_ARCHIVE_HISTORY_ENABLED?: string;
   BG_PAYOUT_RECONCILIATION_BATCH_SIZE?: string;
+  STAFF_AUDIT_HMAC_KEYS?: string;
+  STAFF_AUDIT_HMAC_ACTIVE_KEY_ID?: string;
 }
 
 export function parseEnvironment(bindings: WorkerBindings): AppEnvironment {

@@ -202,3 +202,8 @@ Source-level comparison:
 ### 11.3 Isolated verifier Wasm POC — 2026-12-12
 
 An experiment-only harness is implemented at `backend/tools/apk-verifier-poc/`. It pins Avast source, applies the one-line v3 max-SDK correction only when the exact vulnerable expression occurs once, runs upstream Android apksig tests, builds Go js/wasm and smoke-tests a v3 rotation fixture from Node using a bounded JS-backed ReadSeeker. It is not imported by the backend Worker and writes no marketplace scan evidence. Cloudflare workerd, full Worker size, CPU, peak isolate memory, concurrency, malformed ZIP limits and LGPL legal approval remain open. No production integration, migration, Worker deployment or provider activation is authorized.
+
+
+### 11.4 Local workerd runtime validation experiment — PR #185 scope
+
+A local-only Wrangler/workerd fixture is being added to the isolated verifier POC. It is not a deployed Worker and does not alter the marketplace private Worker. CI will test Wasm initialization, concurrent v3 fixture verification and a generated 16 MiB v1-signed APK, while recording startup time, verification duration, Wasm linear-memory bytes and complete local bundle size. Wasm linear memory is not total isolate memory; local timings do not establish production CPU or memory limits. No deployment, production integration or signer-evidence activation is authorized.

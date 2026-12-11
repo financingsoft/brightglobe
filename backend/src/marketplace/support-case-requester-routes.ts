@@ -81,7 +81,7 @@ export function createMarketplaceSupportCaseRoutes(dependencies: MarketplaceSupp
     if (!parsed.success) return respond(context, { error: { code: "INVALID_INPUT", message: "Support case fields are invalid or exceed their limits." } }, 400);
     try {
       const result = await dependencies.cases.create({ canonicalUserId: user.canonicalUserId, ...parsed.data, idempotencyKey: idempotencyKey(context), requestId: requestId(context) });
-      return respond(context, { data: result }, 201);
+      return respond(context, { data: result }, result.replayed ? 200 : 201);
     } catch (error) { return errorResponse(context, error); }
   });
   routes.get("/support-cases/:caseId", async (context) => {

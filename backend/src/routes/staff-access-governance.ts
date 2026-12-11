@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, isNotNull, like, lte } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNotNull, isNull, like, lte, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import type { BetterAuthInstance } from "../auth.js";
 import type { Database } from "../db/client.js";

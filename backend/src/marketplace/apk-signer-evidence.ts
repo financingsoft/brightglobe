@@ -25,6 +25,7 @@ export interface VerifiedApkSignerEvidenceInput {
  * to agree on the signer identity.
  */
 export function hasVerifiedApkSignerEvidence(input: VerifiedApkSignerEvidenceInput): boolean {
+  if (!SHA256_PATTERN.test(input.artifactSha256) || !input.quarantineStorageObjectVersionId || !input.artifactStorageObjectVersionId) return false;
   const provenance = asRecord(input.provenance);
   const verification = asRecord(provenance?.signerVerification);
   if (!verification) return false;

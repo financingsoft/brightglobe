@@ -27,5 +27,13 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'incident event idempotency constraint is missing';
   END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_trigger
+    WHERE tgrelid = 'marketplace.incident_events'::regclass
+      AND tgname = 'marketplace_incident_events_append_only'
+      AND NOT tgisinternal
+  ) THEN
+    RAISE EXCEPTION 'incident event append-only trigger is missing';
+  END IF;
 END;
 $$;

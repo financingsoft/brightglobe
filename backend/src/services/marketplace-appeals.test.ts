@@ -4,11 +4,24 @@ import type { Database } from "../db/client.js";
 import { createUuidV7 } from "../identity/ids.js";
 import {
   MarketplaceAppealError,
-  claimMarketplaceListingAppeal,
-  recordMarketplaceListingAppealFinding,
+  claimMarketplaceListingAppeal as claimMarketplaceListingAppealRaw,
+  recordMarketplaceListingAppealFinding as recordMarketplaceListingAppealFindingRaw,
   submitMarketplaceListingAppeal,
-  decideMarketplaceListingAppeal
+  decideMarketplaceListingAppeal as decideMarketplaceListingAppealRaw
 } from "./marketplace-appeals.js";
+import { parseStaffAuditKeyring } from "../staff-audit-chain.js";
+
+const testAuditKeyring = parseStaffAuditKeyring(
+  JSON.stringify({ "unit-test": btoa("01234567890123456789012345678901") }),
+  "unit-test"
+)!;
+
+const claimMarketplaceListingAppeal = (db: Database, input: Omit<Parameters<typeof claimMarketplaceListingAppealRaw>[1], "auditKeyring">) =>
+  claimMarketplaceListingAppealRaw(db, { ...input, auditKeyring: testAuditKeyring });
+const recordMarketplaceListingAppealFinding = (db: Database, input: Omit<Parameters<typeof recordMarketplaceListingAppealFindingRaw>[1], "auditKeyring">) =>
+  recordMarketplaceListingAppealFindingRaw(db, { ...input, auditKeyring: testAuditKeyring });
+const decideMarketplaceListingAppeal = (db: Database, input: Omit<Parameters<typeof decideMarketplaceListingAppealRaw>[1], "auditKeyring">) =>
+  decideMarketplaceListingAppealRaw(db, { ...input, auditKeyring: testAuditKeyring });
 
 test("listing appeal rejects malformed identities before opening a transaction", async () => {
   await assert.rejects(

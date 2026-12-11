@@ -89,5 +89,12 @@ Support-case domain events remain separately append-only and continue to carry c
 - No Worker deployment or Production secret provisioning has been performed.
 - A successful Staging migration, secret provisioning, append/verify rehearsal, key-rotation rehearsal, and authorization-negative tests are required before marking this control VERIFIED.
 - External signed checkpoints or immutable off-database retention remain OPEN. The HMAC chain alone is not WORM and does not prevent privileged deletion of the entire tail.
-- Distribution changes and incident-management actions still have their own domain event records and are not yet HMAC-chained by this tranche; they remain OPEN for a later integration pass.
+- Incident-management mutations are now HMAC-chained by Round 10 PR #172 (merged 2026-12-11); distribution state transitions remain OPEN until the actual Round 9 release/distribution lifecycle is implemented and integrated with the shared writer.
 - Audit rows contain minimal metadata only. Never add message bodies, raw APK/evidence, access tokens, identity documents, or unrestricted personal data to audit metadata.
+
+
+## Incident-chain integration update — PR #172 (2026-12-11)
+
+Incident create/update actions now append to this shared HMAC chain in the same database transaction as the incident mutation and incident event append. This code is merged in PR #172 (`98734ace5f49bcde388969b4031e72bb8392b792`) and passed exact-head CI, including PostgreSQL integration tests and Worker dry-runs. It remains **implemented but not Staging-verified** until the shared Neon migration is separately approved/applied, both Worker keyrings are provisioned in Staging, and append/verify/rotation plus authorization-negative rehearsals pass.
+
+Distribution state transitions remain OPEN. Do not treat artifact upload/quarantine intake as distribution; integrate the shared writer when Round 9's actual release/distribution state machine exists. External signed checkpoints/off-database immutable retention also remain OPEN.

@@ -403,3 +403,11 @@ PR #163 implements the first code foundation for Phase 4: draft schema reconcili
 Still open before Round 9 can close: qualify at least a second independent commercial multi-engine malware provider; wire all enabled providers through durable submission/polling and policy aggregation; extract and reconcile APK manifest package/version metadata (implemented through OPSWAT APK-manifest lookup), and implement signing-certificate extraction/continuity; complete separate security approval and quarantine promotion; implement signed downloads, release tracks, CDN/update metadata, takedown, withdrawal and rollback; and complete full lifecycle/E2E verification. APKs above the 32 MiB Worker-safe limit remain in manual review.
 
 All new SQL remains draft-only. No shared Neon migration, production secret, paid vendor activation, real APK submission or production deployment is authorized by this implementation PR.
+
+## Round 10 evidence update — PR #172 merged (2026-12-11)
+
+PR #172 was squash-merged to `main` as `98734ace5f49bcde388969b4031e72bb8392b792` from exact head `b323ae200911d810f4500c72416363c61096eb81`. All six required exact-head checks passed, including backend PostgreSQL integration/migration validation, API/OpenAPI and route-policy checks, three Worker dry-runs, and developer/staff web build plus browser tests.
+
+The incident-command and operational-health implementation is now **MERGED / AUTOMATED_TESTS_PASSED**. It is not Staging-verified or production-ready. Shared Neon migration, Worker deployment, HMAC key provisioning, R2/backup protection verification and operational drills were not performed.
+
+Round 10 remains **IN_PROGRESS / NOT ACCEPTED**. Remaining gates include distribution state-transition HMAC audit integration (dependent on the actual Round 9 distribution lifecycle, which is not yet accepted), audit key provisioning and Staging append/verify/rotation rehearsal, external signed checkpoints or immutable off-database retention, Neon PITR/retention and R2 protection evidence, verified escalation roster/alert thresholds, approved and measured recovery objectives, and Staging restore/tabletop rehearsal. Keep each owner-dependent item OPEN/BLOCKED; do not infer acceptance from the merge.

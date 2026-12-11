@@ -17,6 +17,7 @@ export interface StaffAuditKeyring {
 }
 
 export interface StaffAuditInput {
+  id?: string;
   actorStaffId: string;
   subjectStaffId?: string | null;
   action: string;
@@ -234,7 +235,7 @@ export async function appendTamperEvidentStaffAuditEvent(
   }
   const chainSequence = (head?.chainSequence ?? 0) + 1;
   const previousHash = head?.eventHash ?? STAFF_AUDIT_GENESIS_HASH;
-  const id = createUuidV7(now.getTime());
+  const id = input.id ?? createUuidV7(now.getTime());
   const row = {
     chainSequence,
     previousHash,

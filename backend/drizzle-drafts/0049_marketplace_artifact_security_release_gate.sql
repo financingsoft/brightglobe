@@ -26,6 +26,8 @@ BEGIN
     ON current_version.id = p_app_version_id
   WHERE previous_version.app_id = current_version.app_id
     AND previous_artifact.id <> p_artifact_id
+    AND previous_artifact.approval_status = 'approved'
+    AND previous_artifact.scan_status = 'clean'
     AND previous_artifact.signer_fingerprint IS NOT NULL
   ORDER BY previous_artifact.created_at DESC, previous_artifact.id DESC
   LIMIT 1;
@@ -72,8 +74,13 @@ BEGIN
      OR artifact_record.signer_fingerprint !~ '^[a-f0-9]{64}$'
      OR COALESCE(artifact_record.provenance #>> '{signerVerification,verified}', 'false') <> 'true'
      OR NULLIF(artifact_record.provenance #>> '{signerVerification,verifierVersion}', '') IS NULL
-     OR COALESCE(artifact_record.provenance #>> '{signerVerification,signatureScheme}', '') NOT IN ('v1','v2','v3','v3.1','v4')
+     OR COALESCE(artifact_record.provenance #>> '{signerVerification,signatureScheme}', '') NOT IN ('v1','v2','v3','v3.1')
      OR COALESCE(artifact_record.provenance #>> '{signerVerification,evidenceSha256}', '') !~ '^[a-f0-9]{64}$'
+     OR COALESCE(artifact_record.provenance #>> '{signerVerification,artifactSha256}', '') <> artifact_record.sha256
+     OR COALESCE(artifact_record.provenance #>> '{signerVerification,signerFingerprint}', '') <> artifact_record.signer_fingerprint
+     OR COALESCE(artifact_record.provenance #>> '{signerVerification,quarantineStorageObjectVersionId}', '') <>
+       COALESCE(NULLIF(artifact_record.provenance #>> '{approvedStoragePromotion,sourceStorageObjectVersionId}', '')::uuid, artifact_record.storage_object_version_id)::text
+     OR NULLIF(artifact_record.provenance #>> '{signerVerification,verifiedAt}', '') IS NULL
      OR NOT marketplace.is_artifact_signer_continuous(
        artifact_record.id, artifact_record.app_version_id,
        artifact_record.signer_fingerprint, artifact_record.provenance
@@ -123,8 +130,13 @@ BEGIN
      OR NEW.signer_fingerprint !~ '^[a-f0-9]{64}$'
      OR COALESCE(NEW.provenance #>> '{signerVerification,verified}', 'false') <> 'true'
      OR NULLIF(NEW.provenance #>> '{signerVerification,verifierVersion}', '') IS NULL
-     OR COALESCE(NEW.provenance #>> '{signerVerification,signatureScheme}', '') NOT IN ('v1','v2','v3','v3.1','v4')
+     OR COALESCE(NEW.provenance #>> '{signerVerification,signatureScheme}', '') NOT IN ('v1','v2','v3','v3.1')
      OR COALESCE(NEW.provenance #>> '{signerVerification,evidenceSha256}', '') !~ '^[a-f0-9]{64}$'
+     OR COALESCE(NEW.provenance #>> '{signerVerification,artifactSha256}', '') <> NEW.sha256
+     OR COALESCE(NEW.provenance #>> '{signerVerification,signerFingerprint}', '') <> NEW.signer_fingerprint
+     OR COALESCE(NEW.provenance #>> '{signerVerification,quarantineStorageObjectVersionId}', '') <>
+       COALESCE(NULLIF(NEW.provenance #>> '{approvedStoragePromotion,sourceStorageObjectVersionId}', '')::uuid, NEW.storage_object_version_id)::text
+     OR NULLIF(NEW.provenance #>> '{signerVerification,verifiedAt}', '') IS NULL
      OR NOT marketplace.is_artifact_signer_continuous(NEW.id, NEW.app_version_id, NEW.signer_fingerprint, NEW.provenance)
      OR NOT EXISTS (
        SELECT 1
@@ -168,8 +180,12 @@ BEGIN
          AND NEW.signer_fingerprint ~ '^[a-f0-9]{64}$'
          AND COALESCE(artifact.provenance #>> '{signerVerification,verified}', 'false') = 'true'
          AND NULLIF(artifact.provenance #>> '{signerVerification,verifierVersion}', '') IS NOT NULL
-         AND COALESCE(artifact.provenance #>> '{signerVerification,signatureScheme}', '') IN ('v1','v2','v3','v3.1','v4')
+         AND COALESCE(artifact.provenance #>> '{signerVerification,signatureScheme}', '') IN ('v1','v2','v3','v3.1')
          AND COALESCE(artifact.provenance #>> '{signerVerification,evidenceSha256}', '') ~ '^[a-f0-9]{64}$'
+         AND COALESCE(artifact.provenance #>> '{signerVerification,artifactSha256}', '') = artifact.sha256
+         AND COALESCE(artifact.provenance #>> '{signerVerification,signerFingerprint}', '') = NEW.signer_fingerprint
+         AND COALESCE(artifact.provenance #>> '{signerVerification,quarantineStorageObjectVersionId}', '') = NEW.quarantine_storage_object_version_id::text
+         AND NULLIF(artifact.provenance #>> '{signerVerification,verifiedAt}', '') IS NOT NULL
          AND marketplace.is_artifact_signer_continuous(
            artifact.id, artifact.app_version_id, NEW.signer_fingerprint, artifact.provenance
          )
@@ -180,7 +196,7 @@ BEGIN
         WHEN NEW.signer_fingerprint IS NOT NULL THEN NEW.signer_fingerprint
         ELSE artifact.signer_fingerprint
       END
-  WHERE artifact.storage_object_version_id = NEW.quarantine_storage_object_version_id
+   WHERE COALESCE(NULLIF(artifact.provenance #>> '{approvedStoragePromotion,sourceStorageObjectVersionId}', '')::uuid, artifact.storage_object_version_id) = NEW.quarantine_storage_object_version_id
     AND artifact.sha256 = NEW.sha256;
   RETURN NEW;
 END;

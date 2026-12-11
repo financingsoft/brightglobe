@@ -1,14 +1,15 @@
-import { and, asc, eq, inArray, isNotNull, lte } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, lte, ne } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import {
   appArtifactScanProviderEvidence, appArtifactScanProviderHealth, appArtifactScanProviderJobs,
-  appArtifactScanRuns, appVersions
+  appArtifactScanRuns, appArtifacts, appVersions
 } from "../db/marketplace-schema.js";
 import { createUuidV7 } from "../identity/ids.js";
 import {
   evaluateScanCoverage, SCAN_POLICIES,
   type NormalizedScanEvidence, type ScanPolicyName, type ScanProvider
 } from "./apk-scan-providers.js";
+import { hasVerifiedApkSignerEvidence } from "./apk-signer-evidence.js";
 
 const POLL_LEASE_MS = 90_000;
 const MAX_POLL_ATTEMPTS = 12;
@@ -74,7 +75,36 @@ async function aggregateRun(input: {
   const hasMalicious = evidence.some((item) => item.verdict === "malicious");
   const allFailed = jobs.every((job) => job.status === "failed" || job.status === "expired" ||
     (job.status === "manual_review" && (job.verdict === "error" || job.verdict === "unsupported")));
-  const signerVerified = /^[a-f0-9]{64}$/.test(run.signerFingerprint ?? "");
+  const [artifact] = await input.database.select({
+    id: appArtifacts.id,
+    storageObjectVersionId: appArtifacts.storageObjectVersionId,
+    signerFingerprint: appArtifacts.signerFingerprint,
+    provenance: appArtifacts.provenance
+  }).from(appArtifacts).where(and(
+    eq(appArtifacts.appVersionId, run.appVersionId),
+    eq(appArtifacts.sha256, run.sha256)
+  )).limit(1);
+  const [version] = await input.database.select({ appId: appVersions.appId })
+    .from(appVersions).where(eq(appVersions.id, run.appVersionId)).limit(1);
+  const [previousArtifact] = artifact && version ? await input.database.select({
+    signerFingerprint: appArtifacts.signerFingerprint
+  }).from(appArtifacts).innerJoin(appVersions, eq(appVersions.id, appArtifacts.appVersionId)).where(and(
+    eq(appVersions.appId, version.appId),
+    ne(appArtifacts.id, artifact.id),
+    eq(appArtifacts.approvalStatus, "approved"),
+    eq(appArtifacts.scanStatus, "clean"),
+    isNotNull(appArtifacts.signerFingerprint)
+  )).orderBy(desc(appArtifacts.createdAt), desc(appArtifacts.id)).limit(1) : [];
+  const signerVerified = hasVerifiedApkSignerEvidence({
+    provenance: artifact?.provenance,
+    artifactSha256: run.sha256,
+    quarantineStorageObjectVersionId: run.quarantineStorageObjectVersionId,
+    artifactStorageObjectVersionId: artifact?.storageObjectVersionId ?? "",
+    artifactSignerFingerprint: artifact?.signerFingerprint ?? null,
+    scanSignerFingerprint: run.signerFingerprint,
+    previousSignerFingerprint: previousArtifact?.signerFingerprint ?? null,
+    now: input.now
+  });
   const verdict = hasMalicious ? "malicious" : evaluation.verdict === "clean" && signerVerified ? "clean" : allFailed ? "error" : "suspicious";
   const findings = [
     "policy=" + policyName,

@@ -286,3 +286,13 @@ The owner roles above are not substitutes for named accountable individuals. Unt
 Source-level reuse candidate: [`avast/apkverifier`](https://github.com/avast/apkverifier), a maintained Go APK signature verifier with v1/v2 verification, v3/v3.1 implementation, downgrade protection and v3 signing-lineage support. It is LGPL-3.0 and uses a seekable APK reader plus `apkparser`. This is not integrated or approved. License obligations, Android conformance vectors, hostile ZIP handling, Go/WASM runtime compatibility, Worker CPU/memory limits and bundle size must be evaluated before adoption. No unbounded APK buffering and no new Worker/VPS/provider dependency without a contract amendment. The release gate stays closed until a production-grade verifier is proven within the approved runtime boundary.
 
 Cloudflare runtime check: official Workers docs state that Wasm is supported through precompiled modules, threading is unavailable, WASI remains experimental, isolate memory is 128 MB (shared by JS/Wasm), and the uncompressed Worker bundle cap is 64 MiB. Do not confuse the bundle-size cap with memory. A seekable R2 range-reader for `avast/apkverifier` may be evaluated, but no APK may be buffered wholesale; prove range request count, CPU, memory, bundle and hostile-archive behavior before approval.
+
+
+## Signer evidence binding hardening — 2026-12-11
+
+A clean provider verdict or 64-character signer fingerprint is not cryptographic APK signature verification. The poller must not mark a scan run clean unless a structured `signerVerification` object is verified and bound to the exact APK SHA-256, original quarantine storage-object version, artifact signer fingerprint and scan-run signer fingerprint. Required fields: `verified`, `verifierVersion`, `signatureScheme`, `signerFingerprint`, `artifactSha256`, `quarantineStorageObjectVersionId`, `evidenceSha256`, and valid `verifiedAt`. A claimed signer rotation additionally requires `proofOfRotationVerified=true` and a validated `signerLineage` containing the previous approved signer and current signer.
+
+Signer continuity must compare against the latest previous artifact that is both `approval_status='approved'` and `scan_status='clean'`; rejected/pending uploads must not poison the publisher's signing lineage. The 0049 SQL gate, scan-run reconciliation trigger and application poller must enforce the same binding. Until the production-grade verifier is integrated, the result remains fail-closed/manual review; do not synthesize verified evidence.
+
+
+The current gate accepts only APK Signature Schemes v1, v2, v3 and v3.1. APK Signature Scheme v4 is excluded until a verifier that validates its separate `.idsig` evidence is reviewed and integrated.

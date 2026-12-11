@@ -169,7 +169,13 @@ test("Globe-hosted artifact publication requires approval, clean scan and verifi
   assert.match(migration, /proofOfRotationVerified/i);
   assert.match(migration, /signerLineage/i);
   assert.match(migration, /previous_artifact\.signer_fingerprint IS NOT NULL/i);
-  assert.doesNotMatch(migration, /previous_artifact\.approval_status = 'approved'/i);
+  assert.match(migration, /previous_artifact\.approval_status = 'approved'/i);
+  assert.match(migration, /previous_artifact\.scan_status = 'clean'/i);
+  assert.match(migration, /signerVerification,artifactSha256/i);
+  assert.match(migration, /signerVerification,quarantineStorageObjectVersionId/i);
+  assert.match(migration, /signerVerification,signerFingerprint/i);
+  assert.match(migration, /signerVerification,verifiedAt/i);
+  assert.doesNotMatch(migration, /'v1','v2','v3','v3\.1','v4'/i);
   assert.match(migration, /REVOKE ALL ON FUNCTION marketplace\.is_artifact_signer_continuous[^;]+FROM PUBLIC/i);
   assert.match(migration, /signerVerification,verifierVersion/i);
   assert.match(migration, /signerVerification,evidenceSha256/i);

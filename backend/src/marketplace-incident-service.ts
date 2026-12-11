@@ -90,27 +90,30 @@ export async function createMarketplaceIncident(db: Database, input: {
     throw new MarketplaceIncidentError("INVALID_INPUT");
   }
   const now = input.now ?? new Date();
+  const commanderStaffPrincipalId = input.commanderStaffPrincipalId ?? input.actorStaffPrincipalId;
+  const createFingerprintHash = await fingerprintHash({
+    actorStaffPrincipalId: input.actorStaffPrincipalId,
+    commanderStaffPrincipalId,
+    title: input.title.trim(),
+    summary: input.summary.trim(),
+    incidentType: input.incidentType,
+    severity: input.severity,
+    impactSummary: input.impactSummary?.trim() || null,
+    reasonCode: input.reasonCode,
+    note: input.note?.trim() || null
+  });
   return db.transaction(async (tx) => {
-    const commanderStaffPrincipalId = input.commanderStaffPrincipalId ?? input.actorStaffPrincipalId;
     const [existing] = await tx.select().from(marketplaceIncidents)
       .where(eq(marketplaceIncidents.idempotencyKey, input.idempotencyKey)).limit(1);
     if (existing) {
-      const [createEvent] = await tx.select({
-        reasonCode: marketplaceIncidentEvents.reasonCode,
-        note: marketplaceIncidentEvents.note
-      }).from(marketplaceIncidentEvents).where(and(
-        eq(marketplaceIncidentEvents.incidentId, existing.id),
-        eq(marketplaceIncidentEvents.actorStaffPrincipalId, input.actorStaffPrincipalId),
-        eq(marketplaceIncidentEvents.idempotencyKey, input.idempotencyKey)
-      )).limit(1);
-      if (existing.createdByStaffPrincipalId !== input.actorStaffPrincipalId ||
-          existing.commanderStaffPrincipalId !== commanderStaffPrincipalId ||
-          existing.title !== input.title.trim() || existing.summary !== input.summary.trim() ||
-          existing.incidentType !== input.incidentType || existing.severity !== input.severity ||
-          existing.impactSummary !== (input.impactSummary?.trim() || null) ||
-          createEvent?.reasonCode !== input.reasonCode || createEvent?.note !== (input.note?.trim() || null)) {
-        throw new MarketplaceIncidentError("CONFLICT");
-      }
+      const [createEvent] = await tx.select({ metadata: marketplaceIncidentEvents.metadata })
+        .from(marketplaceIncidentEvents).where(and(
+          eq(marketplaceIncidentEvents.incidentId, existing.id),
+          eq(marketplaceIncidentEvents.actorStaffPrincipalId, input.actorStaffPrincipalId),
+          eq(marketplaceIncidentEvents.idempotencyKey, input.idempotencyKey)
+        )).limit(1);
+      const recordedHash = (createEvent?.metadata as Record<string, unknown> | undefined)?.requestFingerprintHash;
+      if (recordedHash !== createFingerprintHash) throw new MarketplaceIncidentError("CONFLICT");
       return { incident: existing, replayed: true };
     }
 
@@ -139,22 +142,14 @@ export async function createMarketplaceIncident(db: Database, input: {
     if (!incident) {
       const [raced] = await tx.select().from(marketplaceIncidents)
         .where(eq(marketplaceIncidents.idempotencyKey, input.idempotencyKey)).limit(1);
-      const [raceEvent] = raced ? await tx.select({
-        reasonCode: marketplaceIncidentEvents.reasonCode,
-        note: marketplaceIncidentEvents.note
-      }).from(marketplaceIncidentEvents).where(and(
-        eq(marketplaceIncidentEvents.incidentId, raced.id),
-        eq(marketplaceIncidentEvents.actorStaffPrincipalId, input.actorStaffPrincipalId),
-        eq(marketplaceIncidentEvents.idempotencyKey, input.idempotencyKey)
-      )).limit(1) : [];
-      if (!raced || raced.createdByStaffPrincipalId !== input.actorStaffPrincipalId ||
-          raced.commanderStaffPrincipalId !== commanderStaffPrincipalId ||
-          raced.title !== input.title.trim() || raced.summary !== input.summary.trim() ||
-          raced.incidentType !== input.incidentType || raced.severity !== input.severity ||
-          raced.impactSummary !== (input.impactSummary?.trim() || null) ||
-          raceEvent?.reasonCode !== input.reasonCode || raceEvent?.note !== (input.note?.trim() || null)) {
-        throw new MarketplaceIncidentError("CONFLICT");
-      }
+      const [raceEvent] = raced ? await tx.select({ metadata: marketplaceIncidentEvents.metadata })
+        .from(marketplaceIncidentEvents).where(and(
+          eq(marketplaceIncidentEvents.incidentId, raced.id),
+          eq(marketplaceIncidentEvents.actorStaffPrincipalId, input.actorStaffPrincipalId),
+          eq(marketplaceIncidentEvents.idempotencyKey, input.idempotencyKey)
+        )).limit(1) : [];
+      const recordedHash = (raceEvent?.metadata as Record<string, unknown> | undefined)?.requestFingerprintHash;
+      if (!raced || recordedHash !== createFingerprintHash) throw new MarketplaceIncidentError("CONFLICT");
       return { incident: raced, replayed: true };
     }
     await tx.insert(marketplaceIncidentEvents).values({
@@ -164,7 +159,7 @@ export async function createMarketplaceIncident(db: Database, input: {
       eventType: "created",
       reasonCode: input.reasonCode,
       note: input.note?.trim() || null,
-      metadata: { severity: input.severity, incidentType: input.incidentType, commanderStaffPrincipalId },
+      metadata: { severity: input.severity, incidentType: input.incidentType, commanderStaffPrincipalId, requestFingerprintHash: createFingerprintHash },
       idempotencyKey: input.idempotencyKey,
       createdAt: now
     });
@@ -179,7 +174,6 @@ export async function createMarketplaceIncident(db: Database, input: {
     return { incident, replayed: false };
   });
 }
-
 export async function listMarketplaceIncidents(db: Database, input: {
   limit?: number;
   status?: MarketplaceIncidentStatus;

@@ -84,6 +84,10 @@ Do not create a second identity provider, parallel staff principal, duplicate qu
 
 - This session-revocation producer is intentionally limited to the existing explicit session-management actions. Password reset, password/email/phone changes, two-factor enrollment/removal, suspicious-login detection and other Better Auth lifecycle events remain OPEN: do not add Better Auth core hooks or infer events from read-only session state. They require a separately reviewed integration boundary that preserves the Better Auth core constraint and transactional delivery semantics.
 
+### Private notification inbox UI
+
+The Globe Play web account surface consumes the existing authenticated notification APIs at `/[locale]/notifications` for both supported locales (`en`, `zh-CN`). The page is dynamic and noindex, uses the existing Better Auth client session and `playUserApi`, displays the canonical user's private inbox and unread count, supports marking only owned notifications as read, and exposes only optional-email preferences (enabled/disabled and immediate/daily/weekly frequency). Required account/security notices are clearly described as non-disableable. Requests are no-store; stale responses are ignored after account switches. This UI does not enable provider dispatch or change server-side notification classification, authorization or delivery rules.
+
 ## 2.6 Incidents and recovery
 
 - Severity levels have explicit impact criteria, accountable incident commander, escalation contacts, containment steps, evidence preservation, communication approval, recovery verification, and post-incident review.

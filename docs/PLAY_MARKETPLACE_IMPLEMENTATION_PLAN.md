@@ -541,3 +541,10 @@ Avast apkverifier is the primary POC candidate because of its mature Android apk
 ## Round 10 isolated APK verifier Wasm POC — 2026-12-12
 
 A non-runtime Go/js-wasm experiment now exists at `backend/tools/apk-verifier-poc/` with a dedicated CI workflow. It pins Avast apkverifier, applies the exact v3 max-SDK source correction in a temporary checkout, runs the upstream Android apksig fixture suite, builds the verifier as js/wasm and smoke-tests a known v3 rotation fixture from Node using a bounded JS-backed ReadSeeker. This does not integrate the verifier into the backend Worker and cannot produce marketplace signer evidence. Cloudflare workerd, complete Worker bundle size, CPU, peak isolate memory, concurrency, malformed ZIP limits and LGPL legal approval remain open gates. v4 remains blocked pending `.idsig` and APK Merkle-root verification.
+
+
+### PR #184 isolated verifier POC verification evidence — 2026-12-12
+
+PR #184 was squash-merged as `7bb3883949547a9fe136a44cc74cba3fbe050579` from exact head `b2c61ea49095b1ac6959d1ed9349419382313571`. All four exact-head checks passed: isolated Go/Wasm verifier POC, Backend CI, Validate BrightGlobe backend, and Globe Play Contract Guard. The POC ran the upstream Avast test suite against Android apksig fixtures, compiled the Go js/wasm verifier, and passed the Node v3 rotation fixture smoke test. Raw POC artifact sizes: Wasm 6,937,619 bytes; Go JS runtime 16,992 bytes; combined 6,954,611 bytes (~6.63 MiB). This is not the complete Worker bundle size. Native verifier tests and PostgreSQL integration tests passed; Worker dry-runs passed. No schema migration, R2 operation, credential activation, Staging deployment or Production deployment occurred.
+
+**Remaining acceptance gates:** Cloudflare workerd runtime execution, complete Worker bundle size, real CPU duration, isolate peak memory including JS + Wasm allocations, bounded concurrency/load, malformed ZIP resource ceilings and LGPL-3.0 legal approval. The POC remains outside the backend runtime. No signer evidence from this experiment is accepted in marketplace data, and hosted APK release remains blocked.

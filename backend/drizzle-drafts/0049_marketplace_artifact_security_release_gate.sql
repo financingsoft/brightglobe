@@ -35,12 +35,6 @@ BEGIN
   END IF;
   IF previous_signer_fingerprint IS NULL
      OR previous_signer_fingerprint !~ '^[a-f0-9]{64}
-    RETURN true;
-  END IF;
-
-  RETURN COALESCE(p_provenance #>> '{signerVerification,proofOfRotationVerified}', 'false') = 'true'
-    AND COALESCE(p_provenance #> '{signerVerification,signerLineage}', '[]'::jsonb)
-      @> to_jsonb(ARRAY[previous_signer_fingerprint]);
 END;
 $$;
 

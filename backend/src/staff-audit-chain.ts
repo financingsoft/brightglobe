@@ -22,7 +22,10 @@ export const STAFF_AUDIT_GENESIS_HASH = "0".repeat(64);
 const STAFF_AUDIT_LOCK_ID = 7_310_052;
 
 export function parseStaffAuditKeyring(keysJson?: string, activeKeyId?: string): StaffAuditKeyring | null {
-  if (!keysJson?.trim() || !activeKeyId?.trim()) return null;
+  if (!keysJson?.trim() && !activeKeyId?.trim()) return null;
+  if (!keysJson?.trim() || !activeKeyId?.trim()) {
+    throw new Error("Both STAFF_AUDIT_HMAC_KEYS and STAFF_AUDIT_HMAC_ACTIVE_KEY_ID are required together.");
+  }
   let parsed: unknown;
   try {
     parsed = JSON.parse(keysJson);

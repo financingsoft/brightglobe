@@ -1,4 +1,4 @@
-import { and, count, desc, eq, notInArray } from "drizzle-orm";
+import { and, count, desc, eq, lt, notInArray } from "drizzle-orm";
 import type { Database } from "./db/client.js";
 import {
   marketplaceIncidentEvents,

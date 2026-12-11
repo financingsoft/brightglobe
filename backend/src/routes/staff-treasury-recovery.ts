@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import type { BetterAuthInstance } from "../auth.js";
 import type { Database } from "../db/client.js";
 import { bgTreasuryRecoveryProposals, staffAuditEvents } from "../db/schema.js";
+import { appendTamperEvidentStaffAuditEvent, type StaffAuditKeyring } from "../staff-audit-chain.js";
 import {
   approveBgTreasuryRecovery,
   executeBgTreasuryRecovery,
@@ -30,7 +31,7 @@ function normalizeWorkflowError(error: unknown): {
   return { status, code: error.code, message: error.message };
 }
 
-export function createStaffTreasuryRecoveryRoutes(db: Database, auth: BetterAuthInstance) {
+export function createStaffTreasuryRecoveryRoutes(db: Database, auth: BetterAuthInstance, auditKeyring: StaffAuditKeyring | null) {
   const routes = new Hono<{ Variables: StaffAuthVariables }>();
 
   routes.get(
@@ -71,6 +72,18 @@ export function createStaffTreasuryRecoveryRoutes(db: Database, auth: BetterAuth
         .where(and(...filters))
         .orderBy(desc(staffAuditEvents.createdAt))
         .limit(limit);
+      if (!auditKeyring) {
+        return context.json({ error: { code: "AUDIT_SIGNING_UNAVAILABLE", message: "Staff audit signing is not configured." } }, 503);
+      }
+      const staff = context.get("staffAuth");
+      await db.transaction(async (tx) => appendTamperEvidentStaffAuditEvent(tx, auditKeyring, {
+        actorStaffId: staff.staffPrincipalId,
+        action: "bg.treasury.audit.read",
+        reason: "Treasury recovery audit records were read.",
+        requestId: context.req.header("x-request-id") ?? context.req.header("cf-ray") ?? undefined,
+        metadata: { resultCount: events.length, actionFilter: action ?? null, actorFilter: actorStaffId ?? null, subjectFilter: subjectStaffId ?? null },
+        now: new Date()
+      }));
       return context.json({ events });
     }
   );
@@ -139,13 +152,15 @@ export function createStaffTreasuryRecoveryRoutes(db: Database, auth: BetterAuth
 
       try {
         const staff = context.get("staffAuth");
+        if (!auditKeyring) return context.json({ error: { code: "AUDIT_SIGNING_UNAVAILABLE", message: "Staff audit signing is not configured." } }, 503);
         const proposal = await proposeBgTreasuryRecovery(db, {
           treasuryAccountId: body.treasuryAccountId,
           snapshotId: body.snapshotId,
           reason: body.reason,
           idempotencyKey: body.idempotencyKey,
           actor: { staffPrincipalId: staff.staffPrincipalId, authUserId: staff.authUserId },
-          requestId: context.req.header("x-request-id") ?? context.req.header("cf-ray")
+          requestId: context.req.header("x-request-id") ?? context.req.header("cf-ray"),
+          auditKeyring
         });
         return context.json({ proposal }, 201);
       } catch (error) {
@@ -169,11 +184,13 @@ export function createStaffTreasuryRecoveryRoutes(db: Database, auth: BetterAuth
 
       try {
         const staff = context.get("staffAuth");
+        if (!auditKeyring) return context.json({ error: { code: "AUDIT_SIGNING_UNAVAILABLE", message: "Staff audit signing is not configured." } }, 503);
         const proposal = await approveBgTreasuryRecovery(db, {
           proposalId: context.req.param("proposalId"),
           reason: body.reason,
           actor: { staffPrincipalId: staff.staffPrincipalId, authUserId: staff.authUserId },
-          requestId: context.req.header("x-request-id") ?? context.req.header("cf-ray")
+          requestId: context.req.header("x-request-id") ?? context.req.header("cf-ray"),
+          auditKeyring
         });
         return context.json({ proposal });
       } catch (error) {
@@ -197,11 +214,13 @@ export function createStaffTreasuryRecoveryRoutes(db: Database, auth: BetterAuth
 
       try {
         const staff = context.get("staffAuth");
+        if (!auditKeyring) return context.json({ error: { code: "AUDIT_SIGNING_UNAVAILABLE", message: "Staff audit signing is not configured." } }, 503);
         const proposal = await executeBgTreasuryRecovery(db, {
           proposalId: context.req.param("proposalId"),
           reason: body.reason,
           actor: { staffPrincipalId: staff.staffPrincipalId, authUserId: staff.authUserId },
-          requestId: context.req.header("x-request-id") ?? context.req.header("cf-ray")
+          requestId: context.req.header("x-request-id") ?? context.req.header("cf-ray"),
+          auditKeyring
         });
         return context.json({ proposal, treasuryStatus: "active" });
       } catch (error) {

@@ -7,6 +7,7 @@ import {
   supportCases
 } from "./db/marketplace-schema.js";
 import { createUuidV7, isUuidV7 } from "./identity/ids.js";
+import { staffPrincipals } from "./db/schema.js";
 import { appendTamperEvidentStaffAuditEvent, type StaffAuditKeyring } from "./staff-audit-chain.js";
 
 export type MarketplaceIncidentType = "availability" | "security" | "data_integrity" | "provider" | "abuse" | "release" | "other";
@@ -93,6 +94,9 @@ export async function createMarketplaceIncident(db: Database, input: {
   const now = input.now ?? new Date();
   return db.transaction(async (tx) => {
     const commanderStaffPrincipalId = input.commanderStaffPrincipalId ?? input.actorStaffPrincipalId;
+    const [commander] = await tx.select({ status: staffPrincipals.status }).from(staffPrincipals)
+      .where(eq(staffPrincipals.id, commanderStaffPrincipalId)).limit(1);
+    if (!commander || commander.status !== "active") throw new MarketplaceIncidentError("INVALID_INPUT");
     const [existing] = await tx.select().from(marketplaceIncidents)
       .where(eq(marketplaceIncidents.idempotencyKey, input.idempotencyKey)).limit(1);
     if (existing) {
@@ -271,6 +275,11 @@ export async function updateMarketplaceIncident(db: Database, input: {
     }
     const nextSeverity = input.severity ?? current.severity as MarketplaceIncidentSeverity;
     const nextCommander = input.commanderStaffPrincipalId ?? current.commanderStaffPrincipalId;
+    if (nextCommander !== current.commanderStaffPrincipalId) {
+      const [commander] = await tx.select({ status: staffPrincipals.status }).from(staffPrincipals)
+        .where(eq(staffPrincipals.id, nextCommander)).limit(1);
+      if (!commander || commander.status !== "active") throw new MarketplaceIncidentError("INVALID_INPUT");
+    }
     const title = input.title?.trim() ?? current.title;
     const summary = input.summary?.trim() ?? current.summary;
     const impactSummary = input.impactSummary === undefined ? current.impactSummary : input.impactSummary?.trim() || null;

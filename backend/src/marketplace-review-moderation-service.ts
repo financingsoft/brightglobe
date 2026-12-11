@@ -40,7 +40,7 @@ export async function claimReviewModeration(db: Database, input: { reviewId: str
     const assignmentId = createUuidV7(now.getTime());
     await tx.insert(reviewModerationAssignments).values({ id: assignmentId, reviewId: review.id, revisionId: revision.id, reviewerStaffPrincipalId: input.staffPrincipalId, assignedByStaffPrincipalId: input.staffPrincipalId, status: "active", assignedAt: now, completedAt: null, reason });
     await tx.insert(reviewModerationEvents).values({ id: createUuidV7(now.getTime() + 1), reviewId: review.id, revisionId: revision.id, actorStaffPrincipalId: input.staffPrincipalId, eventType: "assigned", reasonCode: "reviewer_claimed", note: reason, evidence: {}, idempotencyKey: key, createdAt: now });
-    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, { + 2), actorStaffId: input.staffPrincipalId, subjectStaffId: null, action: "globe.play.review.claim", reason, metadata: { reviewId: review.id, revisionId: revision.id, assignmentId }, now: now });
+    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {actorStaffId: input.staffPrincipalId, subjectStaffId: null, action: "globe.play.review.claim", reason, metadata: { reviewId: review.id, revisionId: revision.id, assignmentId }, now: now });
     return { assignmentId, reviewId: review.id, revisionId: revision.id, status: "active", replayed: false };
   });
 }
@@ -75,7 +75,7 @@ export async function recordReviewModerationFinding(db: Database, input: { revie
     if (!assignment) throw new ReviewModerationDecisionError("NOT_ASSIGNED", "An active reviewer assignment is required to record findings.");
     const eventId = createUuidV7(now.getTime());
     await tx.insert(reviewModerationEvents).values({ id: eventId, reviewId: review.id, revisionId: review.pendingRevisionId, actorStaffPrincipalId: input.staffPrincipalId, eventType: "finding", reasonCode, note, evidence: {}, idempotencyKey: key, createdAt: now });
-    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, { + 1), actorStaffId: input.staffPrincipalId, subjectStaffId: null, action: "globe.play.review.finding", reason: note.slice(0, 1000), metadata: { reviewId: review.id, revisionId: review.pendingRevisionId, reasonCode }, now: now });
+    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {actorStaffId: input.staffPrincipalId, subjectStaffId: null, action: "globe.play.review.finding", reason: note.slice(0, 1000), metadata: { reviewId: review.id, revisionId: review.pendingRevisionId, reasonCode }, now: now });
     return { eventId, replayed: false };
   });
 }
@@ -133,7 +133,7 @@ export async function decideReviewModeration(db: Database, input: { reviewId: st
     await tx.update(reviewModerationAssignments).set({ status: "completed", completedAt: now }).where(eq(reviewModerationAssignments.id, assignment.id));
     const eventId = createUuidV7(now.getTime());
     await tx.insert(reviewModerationEvents).values({ id: eventId, reviewId: review.id, revisionId, actorStaffPrincipalId: input.staffPrincipalId, eventType: input.decision, reasonCode, note, evidence: {}, idempotencyKey: key, createdAt: now });
-    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, { + 1), actorStaffId: input.staffPrincipalId, subjectStaffId: null, action: "globe.play.review." + input.decision, reason: note.slice(0, 1000), metadata: { reviewId: review.id, revisionId, reasonCode, status: nextStatus }, now: now });
+    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {actorStaffId: input.staffPrincipalId, subjectStaffId: null, action: "globe.play.review." + input.decision, reason: note.slice(0, 1000), metadata: { reviewId: review.id, revisionId, reasonCode, status: nextStatus }, now: now });
     return { reviewId: review.id, revisionId, status: nextStatus, eventId, replayed: false };
   });
 }
@@ -286,7 +286,7 @@ export async function claimReviewAppeal(db: Database, input: { appealId: string;
     if(appeal.assignedToStaffPrincipalId){if(appeal.assignedToStaffPrincipalId===input.staffPrincipalId)return {appealId:appeal.id,assignedToStaffPrincipalId:input.staffPrincipalId,replayed:true};throw new ReviewAppealError("INVALID_STATE","The appeal is already assigned.");}
     await tx.update(reviewAppeals).set({assignedToStaffPrincipalId:input.staffPrincipalId,assignedAt:now,updatedAt:now}).where(eq(reviewAppeals.id,appeal.id));
     await tx.insert(reviewAppealEvents).values({id:createUuidV7(now.getTime()),appealId:appeal.id,actorType:"staff",actorCanonicalUserId:null,actorStaffPrincipalId:input.staffPrincipalId,eventType:"assigned",reasonCode:null,note:reason,evidence:{},idempotencyKey:key,createdAt:now});
-    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {+1),actorStaffId:input.staffPrincipalId,subjectStaffId:null,action:"globe.play.review.appeal.claim",reason,metadata:{appealId:appeal.id},now: now});
+    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {actorStaffId:input.staffPrincipalId,subjectStaffId:null,action:"globe.play.review.appeal.claim",reason,metadata:{appealId:appeal.id},now: now});
     return {appealId:appeal.id,assignedToStaffPrincipalId:input.staffPrincipalId,replayed:false};
   });
 }
@@ -303,7 +303,7 @@ export async function recordReviewAppealFinding(db: Database,input:{appealId:str
     if(appeal.status!=="open"||appeal.assignedToStaffPrincipalId!==input.staffPrincipalId)throw new ReviewAppealError("FORBIDDEN","Only the assigned reviewer of an open appeal can record findings.");
     const eventId=createUuidV7(now.getTime());
     await tx.insert(reviewAppealEvents).values({id:eventId,appealId:appeal.id,actorType:"staff",actorCanonicalUserId:null,actorStaffPrincipalId:input.staffPrincipalId,eventType:"finding",reasonCode,note,evidence:{},idempotencyKey:key,createdAt:now});
-    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {+1),actorStaffId:input.staffPrincipalId,subjectStaffId:null,action:"globe.play.review.appeal.finding",reason:note.slice(0,1000),metadata:{appealId:appeal.id,reasonCode},now: now});
+    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {actorStaffId:input.staffPrincipalId,subjectStaffId:null,action:"globe.play.review.appeal.finding",reason:note.slice(0,1000),metadata:{appealId:appeal.id,reasonCode},now: now});
     return {appealId:appeal.id,eventId,replayed:false};
   });
 }
@@ -356,7 +356,7 @@ export async function decideReviewAppeal(db:Database,input:{appealId:string;staf
     await tx.update(reviewAppeals).set({status:input.outcome,decisionCode:reasonCode,decisionNote:note,decidedByStaffPrincipalId:input.staffPrincipalId,decidedAt:now,updatedAt:now}).where(eq(reviewAppeals.id,appeal.id));
     const eventId=createUuidV7(now.getTime());
     await tx.insert(reviewAppealEvents).values({id:eventId,appealId:appeal.id,actorType:"staff",actorCanonicalUserId:null,actorStaffPrincipalId:input.staffPrincipalId,eventType:"decided",reasonCode,note,evidence:{outcome:input.outcome},idempotencyKey:key,createdAt:now});
-    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {+1),actorStaffId:input.staffPrincipalId,subjectStaffId:null,action:"globe.play.review.appeal."+input.outcome,reason:note.slice(0,1000),metadata:{appealId:appeal.id,reviewId:review.id,revisionId:appeal.revisionId},now: now});
+    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {actorStaffId:input.staffPrincipalId,subjectStaffId:null,action:"globe.play.review.appeal."+input.outcome,reason:note.slice(0,1000),metadata:{appealId:appeal.id,reviewId:review.id,revisionId:appeal.revisionId},now: now});
     return {appealId:appeal.id,status:input.outcome,replayed:false};
   });
 }
@@ -377,7 +377,7 @@ export async function requestReviewEnforcement(db:Database,input:{reviewId:strin
     if(input.action==="remove"&&review.status!=="published"&&review.status!=="hidden")throw new ReviewEnforcementError("INVALID_STATE","Only a published or hidden review can be removed.");
     const requestId=createUuidV7(now.getTime());
     await tx.insert(reviewEnforcementRequests).values({id:requestId,reviewId:review.id,actionType:input.action,requestedByStaffPrincipalId:input.staffPrincipalId,approvedByStaffPrincipalId:null,status:"pending",reasonCode,note,idempotencyKey:key,createdAt:now,decidedAt:null});
-    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {+1),actorStaffId:input.staffPrincipalId,subjectStaffId:null,action:"globe.play.review.enforcement.requested",reason:note.slice(0,1000),metadata:{requestId,reviewId:review.id,action:input.action},now: now});
+    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {actorStaffId:input.staffPrincipalId,subjectStaffId:null,action:"globe.play.review.enforcement.requested",reason:note.slice(0,1000),metadata:{requestId,reviewId:review.id,action:input.action},now: now});
     return {requestId,status:"pending",replayed:false};
   });
 }
@@ -422,7 +422,7 @@ export async function decideReviewEnforcement(db:Database,input:{requestId:strin
       const revisionId=review.publishedRevisionId;
       if(revisionId)await tx.insert(reviewModerationEvents).values({id:createUuidV7(now.getTime()),reviewId:review.id,revisionId,actorStaffPrincipalId:input.staffPrincipalId,eventType:request.actionType==="hide"?"hidden":request.actionType==="remove"?"removed":"restored",reasonCode:request.reasonCode,note:request.note,evidence:{requestId:request.id,requestedByStaffPrincipalId:request.requestedByStaffPrincipalId},idempotencyKey:key,createdAt:now});
     }
-    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {+1),actorStaffId:input.staffPrincipalId,subjectStaffId:request.requestedByStaffPrincipalId,action:decisionAction,reason:note.slice(0,1000),metadata:decisionMetadata,now: now});
+    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {actorStaffId:input.staffPrincipalId,subjectStaffId:request.requestedByStaffPrincipalId,action:decisionAction,reason:note.slice(0,1000),metadata:decisionMetadata,now: now});
     return {requestId:request.id,status:input.decision,replayed:false};
   });
 }
@@ -474,7 +474,7 @@ export async function decidePublisherResponse(db:Database,input:{responseId:stri
         publishedRevisionId: review.publishedRevisionId, operation: "upsert", now
       });
     }
-    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {),actorStaffId:input.staffPrincipalId,subjectStaffId:null,action:responseAction,reason:note.slice(0,1000),metadata:responseMetadata,now: now});
+    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {actorStaffId:input.staffPrincipalId,subjectStaffId:null,action:responseAction,reason:note.slice(0,1000),metadata:responseMetadata,now: now});
     return {responseId:response.id,revisionId:revision.id,status:input.decision,replayed:false};
   });
 }

@@ -1,0 +1,114 @@
+import { and, eq, inArray } from "drizzle-orm";
+import type { Database } from "./db/client.js";
+import { appVersions, apps, marketplaceAnalyticsEvents } from "./db/marketplace-schema.js";
+import {
+  marketplaceAnalyticsEventSchema,
+  type MarketplaceAnalyticsEvent
+} from "./marketplace/round-10-analytics-event.js";
+
+export class MarketplaceAnalyticsIngestionError extends Error {
+  constructor(readonly code: "INVALID_INPUT" | "FORBIDDEN" | "NOT_FOUND", message: string) {
+    super(message);
+    this.name = "MarketplaceAnalyticsIngestionError";
+  }
+}
+
+export type MarketplaceAnalyticsClientEvent = Omit<
+  MarketplaceAnalyticsEvent,
+  "receivedAt" | "canonicalUserId" | "verificationEvidenceId" | "botClassification"
+>;
+
+const MAX_BATCH_SIZE = 50;
+
+export function prepareMarketplaceAnalyticsEvent(
+  input: unknown,
+  actorCanonicalUserId: string,
+  receivedAt = new Date()
+): MarketplaceAnalyticsEvent {
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    throw new MarketplaceAnalyticsIngestionError("INVALID_INPUT", "An analytics event object is required.");
+  }
+  const candidate = input as Record<string, unknown>;
+  if (candidate.eventName === "install_verified") {
+    throw new MarketplaceAnalyticsIngestionError("FORBIDDEN", "Verified install events require trusted server-side evidence.");
+  }
+  const parsed = marketplaceAnalyticsEventSchema.safeParse({
+    ...candidate,
+    receivedAt: receivedAt.toISOString(),
+    canonicalUserId: actorCanonicalUserId,
+    verificationEvidenceId: null,
+    botClassification: "unknown"
+  });
+  if (!parsed.success) {
+    throw new MarketplaceAnalyticsIngestionError("INVALID_INPUT", "The analytics event does not match the supported schema.");
+  }
+  return parsed.data;
+}
+
+/**
+ * Store a bounded batch. The event UUID is the idempotency key; conflicts are
+ * ignored so client retries cannot inflate counts. App/version ownership is
+ * checked against the same marketplace database before insertion.
+ */
+export async function ingestMarketplaceAnalyticsEvents(
+  db: Database,
+  input: {
+    actorCanonicalUserId: string;
+    events: unknown[];
+    receivedAt?: Date;
+  }
+): Promise<{ accepted: number; duplicates: number }> {
+  if (!Array.isArray(input.events) || input.events.length < 1 || input.events.length > MAX_BATCH_SIZE) {
+    throw new MarketplaceAnalyticsIngestionError("INVALID_INPUT", "Analytics batches must contain between 1 and 50 events.");
+  }
+  const receivedAt = input.receivedAt ?? new Date();
+  const events = input.events.map((event) =>
+    prepareMarketplaceAnalyticsEvent(event, input.actorCanonicalUserId, receivedAt)
+  );
+
+  const appIds = [...new Set(events.flatMap((event) => event.appId ? [event.appId] : []))];
+  if (appIds.length) {
+    const knownApps = await db.select({ id: apps.id }).from(apps).where(inArray(apps.id, appIds));
+    const knownAppIds = new Set(knownApps.map((app) => app.id));
+    if (appIds.some((id) => !knownAppIds.has(id))) {
+      throw new MarketplaceAnalyticsIngestionError("NOT_FOUND", "An analytics event references an unknown app.");
+    }
+  }
+
+  for (const event of events) {
+    if (event.appVersionId) {
+      if (!event.appId) {
+        throw new MarketplaceAnalyticsIngestionError("INVALID_INPUT", "An app version requires its parent app reference.");
+      }
+      const [version] = await db.select({ id: appVersions.id }).from(appVersions)
+        .where(and(eq(appVersions.id, event.appVersionId), eq(appVersions.appId, event.appId))).limit(1);
+      if (!version) {
+        throw new MarketplaceAnalyticsIngestionError("NOT_FOUND", "An analytics event references an app version outside its app.");
+      }
+    }
+  }
+
+  const inserted = await db.insert(marketplaceAnalyticsEvents).values(events.map((event) => ({
+    eventId: event.eventId,
+    eventName: event.eventName,
+    schemaVersion: event.schemaVersion,
+    occurredAt: new Date(event.occurredAt),
+    receivedAt,
+    sessionId: event.sessionId,
+    canonicalUserId: event.canonicalUserId,
+    appId: event.appId,
+    appVersionId: event.appVersionId,
+    platform: event.platform,
+    locale: event.locale,
+    coarseRegion: event.coarseRegion,
+    sourceSurface: event.sourceSurface,
+    campaign: event.campaign,
+    requestId: event.requestId,
+    botClassification: event.botClassification,
+    verificationEvidenceId: event.verificationEvidenceId
+  }))).onConflictDoNothing({ target: marketplaceAnalyticsEvents.eventId }).returning({
+    eventId: marketplaceAnalyticsEvents.eventId
+  });
+
+  return { accepted: inserted.length, duplicates: events.length - inserted.length };
+}

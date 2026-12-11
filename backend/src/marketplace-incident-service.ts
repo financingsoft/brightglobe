@@ -94,9 +94,6 @@ export async function createMarketplaceIncident(db: Database, input: {
   const now = input.now ?? new Date();
   return db.transaction(async (tx) => {
     const commanderStaffPrincipalId = input.commanderStaffPrincipalId ?? input.actorStaffPrincipalId;
-    const [commander] = await tx.select({ status: staffPrincipals.status }).from(staffPrincipals)
-      .where(eq(staffPrincipals.id, commanderStaffPrincipalId)).limit(1);
-    if (!commander || commander.status !== "active") throw new MarketplaceIncidentError("INVALID_INPUT");
     const [existing] = await tx.select().from(marketplaceIncidents)
       .where(eq(marketplaceIncidents.idempotencyKey, input.idempotencyKey)).limit(1);
     if (existing) {
@@ -118,6 +115,10 @@ export async function createMarketplaceIncident(db: Database, input: {
       }
       return { incident: existing, replayed: true };
     }
+
+    const [commander] = await tx.select({ status: staffPrincipals.status }).from(staffPrincipals)
+      .where(eq(staffPrincipals.id, commanderStaffPrincipalId)).limit(1);
+    if (!commander || commander.status !== "active") throw new MarketplaceIncidentError("INVALID_INPUT");
 
     const incidentId = createUuidV7(now.getTime());
     const [incident] = await tx.insert(marketplaceIncidents).values({

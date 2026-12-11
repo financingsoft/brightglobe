@@ -30,7 +30,7 @@ function escapeHtml(value: string): string {
 }
 
 function safeTarget(linkOrigin: string, path: string | null): string | null {
-  if (!path || !path.startsWith("/") || path.startsWith("//") ||
+  if (!path || path.length > 500 || !path.startsWith("/") || path.startsWith("//") ||
       path.includes("..") || path.includes("#") || path.includes("\\")) return null;
   const origin = new URL(linkOrigin);
   if (origin.protocol !== "https:" || origin.username || origin.password ||

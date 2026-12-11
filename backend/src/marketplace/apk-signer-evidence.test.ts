@@ -123,3 +123,45 @@ test("requires a valid lineage when proof of rotation is claimed", () => {
     }
   })), false);
 });
+
+test("requires verified previous-signer lineage when the approved signer changes", () => {
+  const rotated = input({
+    artifactSignerFingerprint: OTHER_HASH,
+    scanSignerFingerprint: OTHER_HASH,
+    provenance: {
+      signerVerification: {
+        ...input().provenance.signerVerification as Record<string, unknown>,
+        signerFingerprint: OTHER_HASH,
+        proofOfRotationVerified: true,
+        signerLineage: [HASH, OTHER_HASH]
+      }
+    },
+    previousSignerFingerprint: HASH
+  });
+  assert.equal(hasVerifiedApkSignerEvidence(rotated), true);
+  assert.equal(hasVerifiedApkSignerEvidence({
+    ...rotated,
+    provenance: {
+      signerVerification: {
+        ...rotated.provenance.signerVerification as Record<string, unknown>,
+        signerLineage: [OTHER_HASH]
+      }
+    }
+  }), false);
+  assert.equal(hasVerifiedApkSignerEvidence({
+    ...rotated,
+    provenance: {
+      signerVerification: {
+        ...rotated.provenance.signerVerification as Record<string, unknown>,
+        proofOfRotationVerified: false,
+        signerLineage: []
+      }
+    }
+  }), false);
+});
+
+test("does not use malformed historical signer fingerprints as continuity evidence", () => {
+  assert.equal(hasVerifiedApkSignerEvidence(input({
+    previousSignerFingerprint: "not-a-fingerprint"
+  })), false);
+});

@@ -607,16 +607,16 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     const staff = context.get("staffAuth");
     const canReadEvidence = staff.permissions.has("globe.play.evidence.read");
     if (canReadEvidence) {
+      const auditKeyring = options.auditKeyring;
+      if (!auditKeyring) return privateJson({ error: { code: "AUDIT_SIGNING_UNAVAILABLE", message: "Staff audit signing is not configured." } }, 503);
       const now = new Date();
-      await options.db.insert(staffAuditEvents).values({
-        id: createUuidV7(now.getTime()),
+      await options.db.transaction(async (tx) => appendTamperEvidentStaffAuditEvent(tx, auditKeyring, {
         actorStaffId: staff.staffPrincipalId,
-        subjectStaffId: null,
         action: "globe.play.evidence.read",
         reason: "Read restricted appeal evidence metadata for an authorized appeal review.",
         metadata: { appealId },
-        createdAt: now
-      });
+        now
+      }));
     }
     const [appeal] = await options.db.select({
       id: appListingAppeals.id,
@@ -834,15 +834,20 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
         reason: "Read restricted report evidence metadata for an assigned report."
       });
       if (restrictedReads.length > 0) {
+        const auditKeyring = options.auditKeyring;
+        if (!auditKeyring) return privateJson({ error: { code: "AUDIT_SIGNING_UNAVAILABLE", message: "Staff audit signing is not configured." } }, 503);
         const now = new Date();
-        await options.db.insert(staffAuditEvents).values(restrictedReads.map((read, index) => ({
-          id: createUuidV7(now.getTime() + index),
-          actorStaffId: staff.staffPrincipalId,
-          action: read.action,
-          reason: read.reason,
-          metadata: { reportId },
-          createdAt: now
-        })));
+        await options.db.transaction(async (tx) => {
+          for (const read of restrictedReads) {
+            await appendTamperEvidentStaffAuditEvent(tx, auditKeyring, {
+              actorStaffId: staff.staffPrincipalId,
+              action: read.action,
+              reason: read.reason,
+              metadata: { reportId },
+              now
+            });
+          }
+        });
       }
       const report = await getMarketplaceListingReportForStaff(options.db, reportId, {
         includeEvidence: canReadEvidence,

@@ -53,7 +53,7 @@ export async function createMarketplaceNotificationInTransaction(
   if (!/^[a-z][a-z0-9_.-]{1,63}$/.test(input.eventType) ||
       !/^[A-Za-z0-9._:-]{16,160}$/.test(input.idempotencyKey) ||
       title.length < 1 || title.length > 180 || body.length < 1 || body.length > 1000 ||
-      !validTargetPath(input.targetPath) ||
+      (input.targetPath != null && input.targetPath.length > 500) || !validTargetPath(input.targetPath) ||
       (["security", "account", "policy"].includes(input.category) && input.classification !== "mandatory")) {
     throw new TypeError("Marketplace notification input is invalid.");
   }

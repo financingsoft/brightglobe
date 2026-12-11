@@ -19,6 +19,13 @@ BEGIN
   END IF;
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'marketplace.notification_deliveries'::regclass
+      AND conname = 'notification_deliveries_frequency_check'
+  ) THEN
+    RAISE EXCEPTION 'notification delivery frequency constraint is missing';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
     WHERE conrelid = 'marketplace.notifications'::regclass
       AND conname = 'marketplace_notifications_target_path_check'
   ) THEN

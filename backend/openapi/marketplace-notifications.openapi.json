@@ -89,7 +89,7 @@
           }
         }
       },
-      "put": {
+      "patch": {
         "operationId": "updateMyMarketplaceNotificationPreferences",
         "summary": "Update optional email notification preferences",
         "description": "Optional email is disabled by default. Daily and weekly preferences schedule digest windows in UTC. This endpoint cannot disable mandatory security or account notices. Turning off optional email cancels pending optional email deliveries; in-app notifications remain available.",

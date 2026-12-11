@@ -164,11 +164,24 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     if (status && !["open", "in_progress", "waiting_requester", "waiting_internal", "escalated", "resolved", "closed"].includes(status)) {
       return privateJson({ error: { code: "INVALID_STATUS", message: "The support case status is invalid." } }, 400);
     }
-    const permissions = context.get("staffAuth").permissions;
+    const staff = context.get("staffAuth");
+    const canReadRestricted = staff.permissions.has("globe.play.evidence.read");
+    const auditKeyring = options.auditKeyring;
+    if (canReadRestricted && !auditKeyring) return privateJson({ error: { code: "AUDIT_SIGNING_UNAVAILABLE", message: "Staff audit signing is not configured." } }, 503);
     const rawBefore = context.req.query("before");
     const before = rawBefore ? new Date(rawBefore) : undefined;
     if (before && Number.isNaN(before.getTime())) return privateJson({ error: { code: "INVALID_CURSOR", message: "The before cursor must be an ISO timestamp." } }, 400);
-    const data = await listStaffSupportCases(options.db, { limit, status: status as never, before, canReadRestricted: permissions.has("globe.play.evidence.read") });
+    const data = await listStaffSupportCases(options.db, { limit, status: status as never, before, canReadRestricted });
+    if (canReadRestricted && auditKeyring) {
+      await options.db.transaction(async (tx) => appendTamperEvidentStaffAuditEvent(tx, auditKeyring, {
+        actorStaffId: staff.staffPrincipalId,
+        action: "globe.play.support.restricted_queue.read",
+        reason: "Read the support queue with restricted case visibility.",
+        requestId: context.req.header("CF-Ray") ?? undefined,
+        metadata: { returnedCases: data.length, statusFilter: status ?? null, before: before?.toISOString() ?? null },
+        now: new Date()
+      }));
+    }
     return privateJson({ data });
   });
 

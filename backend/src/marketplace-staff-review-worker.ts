@@ -3,6 +3,7 @@ import { parseEnvironment, type WorkerBindings } from "./config/env.js";
 import { parseOrigins } from "./config/origins.js";
 import { createDatabase } from "./db/client.js";
 import { escalateOverdueSupportCases } from "./marketplace-support-sla-service.js";
+import { parseStaffAuditKeyring } from "./staff-audit-chain.js";
 import { createStaffReviewApp, type StaffReviewRateLimitBinding } from "./marketplace-staff-review-app.js";
 
 interface StaffReviewBindings extends WorkerBindings {
@@ -21,7 +22,8 @@ function readConfiguration(bindings: StaffReviewBindings) {
     throw new Error("STAFF_REVIEW_API_PATH_PREFIX must be a normalized absolute path prefix.");
   }
   if (!bindings.STAFF_REVIEW_RATE_LIMITER) throw new Error("STAFF_REVIEW_RATE_LIMITER is required; the staff API fails closed without it.");
-  return { env, allowedOrigins, apiPathPrefix, rateLimiter: bindings.STAFF_REVIEW_RATE_LIMITER };
+  const auditKeyring = parseStaffAuditKeyring(bindings.STAFF_AUDIT_HMAC_KEYS, bindings.STAFF_AUDIT_HMAC_ACTIVE_KEY_ID);
+  return { env, allowedOrigins, apiPathPrefix, rateLimiter: bindings.STAFF_REVIEW_RATE_LIMITER, auditKeyring };
 }
 
 const worker = {
@@ -56,7 +58,8 @@ const worker = {
         db,
         auth,
         allowedOrigins: configuration.allowedOrigins,
-        rateLimiter: configuration.rateLimiter
+        rateLimiter: configuration.rateLimiter,
+        auditKeyring: configuration.auditKeyring
       });
       const incomingUrl = new URL(request.url);
       const prefix = configuration.apiPathPrefix;

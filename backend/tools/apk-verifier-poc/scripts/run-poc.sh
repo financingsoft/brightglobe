@@ -24,16 +24,29 @@ if source.count(bug) != 1:
 path.write_text(source.replace(bug, fixed, 1))
 PY
 
-# The upstream legacy file name is not selected as a Linux source file by current Go.
-# Copy it to a neutral filename while retaining its explicit legacy platform build tag.
-cp "$TMP/apkverifier/internal/x509andr/root_unix.go" "$TMP/apkverifier/internal/x509andr/root_posix.go"
-
 git clone --depth=1 --branch "$APK_SIG_REF" https://android.googlesource.com/platform/tools/apksig "$TMP/apksig"
 echo "Android apksig fixture source: $(git -C "$TMP/apksig" rev-parse HEAD)"
 (
   cd "$TMP/apkverifier"
   APKSIG_PATH="$TMP/apksig" go test -race -parallel 8 ./...
 )
+
+# The vendored x509 package has platform roots only for native targets. APK
+# signature verification does not use OS trust roots; mirror upstream's Unix
+# systemVerify behavior and return an empty pool for the isolated js/wasm build.
+cat > "$TMP/apkverifier/internal/x509andr/root_js_wasm.go" <<'GO'
+ //go:build js && wasm
+
+package x509andr
+
+func (c *Certificate) systemVerify(opts *VerifyOptions) (chains [][]*Certificate, err error) {
+	return nil, nil
+}
+
+func loadSystemRoots() (*CertPool, error) {
+	return NewCertPool(), nil
+}
+GO
 
 (
   cd "$ROOT"

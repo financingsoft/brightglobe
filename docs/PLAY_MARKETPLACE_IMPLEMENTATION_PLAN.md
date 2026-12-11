@@ -502,3 +502,12 @@ Status: **ROUND_9_RELEASE_NOT_ACCEPTED / APP_UPDATE_NOTIFICATION_BLOCKED**. App-
 Mature-code reuse candidate identified for the missing signer verifier: [`avast/apkverifier`](https://github.com/avast/apkverifier), Go implementation with v1/v2 and source support for v3/v3.1, downgrade protection and signing lineage. LGPL-3.0; seekable-reader/`apkparser` dependency. Not integrated or approved: must pass license, Android conformance, hostile APK, Go/WASM, Worker memory/CPU and bundle-size feasibility checks before adoption. Do not build a parallel verifier until this source-level evaluation is complete. The release gate remains closed meanwhile.
 
 Cloudflare runtime feasibility note: Workers supports precompiled Wasm; no Wasm threads; WASI remains experimental; per-isolate memory is 128 MB (shared JS/Wasm) and uncompressed bundle size is capped at 64 MiB. A seekable R2 range-reader could avoid whole-APK buffering for `avast/apkverifier`, but this is only a hypothesis until CPU, range-subrequest, memory, bundle-size and malicious-archive tests prove feasibility. No new Worker/VPS is authorized.
+
+
+## Round 10 APK security gate repair — PR #182 merged (2026-12-11)
+
+PR #182 ([repair APK security gate and validate scan drafts](https://github.com/financingsoft/brightglobe/pull/182)) was squash-merged as `fc1a6733f77c8ffe9e0ce8ff244a39a8f4a2635a` from exact head `992490561a7154d872f4dbee4211db240e655486`. All three exact-head checks passed: Backend CI, Validate BrightGlobe backend, and Validate Marketplace Contracts and Route Policies. Backend CI executed APK scan/security drafts `0041–0050` sequentially on ephemeral PostgreSQL, including the repaired `0049` migration and assertions, backend unit/PostgreSQL tests, OpenAPI validation, and Worker dry-runs.
+
+The `0049` signer-continuity verifier now accepts an unchanged valid signer, requires proof-of-rotation and lineage when the signer changes, and fails closed on malformed previous fingerprints. Publication/security regression checks resolve the original quarantine object version from `approvedStoragePromotion.sourceStorageObjectVersionId` after promotion. This does not make the drafts production migrations and does not approve a signer-verifier runtime.
+
+Status: **MERGED / EXACT_HEAD_CI_PASSED / DRAFT_SQL_EPHEMERAL_PG_PASSED / NO_SHARED_NEON_MIGRATION**. Globe-hosted APK release remains blocked pending production-grade signer verification and the remaining release lifecycle security gaps.

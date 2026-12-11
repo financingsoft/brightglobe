@@ -269,3 +269,20 @@ The candidate branch's public/staff Worker configs also reference R2 artifact bu
 | BLOCKED | Staging notification dispatch rehearsal | Release + messaging owners | After Staging resources/bindings are approved, run a controlled send to an approved test mailbox and verify opt-in, idempotency and failure handling. |
 
 The owner roles above are not substitutes for named accountable individuals. Until those individuals are assigned and the listed gates are evidenced, the final definition-of-done item remains **OPEN** and Round 10 must not be marked CLOSED or ACCEPTED.
+
+## Round 9 security/release rebaseline — new evidence (2026-12-11)
+
+- The historical `round-9-artifact-security-release` branch is 73 commits ahead / 42 behind current main. Its `0048` schema draft is stale relative to current `0049` and `0050`; it is a source-reuse candidate only, not an accepted implementation.
+- The mainline `0049_marketplace_artifact_security_release_gate.sql` was malformed (unterminated signer-fingerprint regex and duplicated/misaligned PL/pgSQL tail) and was not executed by Backend CI. This branch repairs it, adds assertions for signer continuity and post-promotion quarantine provenance, and extends Backend CI to execute the full `0041–0050` APK scan/security draft chain on disposable PostgreSQL. No shared Neon migration is performed.
+- The current `backend/src/marketplace/apk-scan-poller.ts` explicitly records `signer_fingerprint_not_verified` and states that no production-grade APK signature verifier is approved. A syntactically valid 64-character fingerprint is not verified signer identity. Do not set `signerVerification.verified=true` or approve/activate/download any hosted artifact until a real verifier produces evidence bound to exact APK SHA-256 and the original quarantine object version.
+- The historical release service has no shared HMAC audit-chain append for release mutations, no aggregate-version/expected-version concurrency, and incomplete scheduled/halted state transitions. Its public Worker does not enforce all app/publisher publication states, beta tester entitlement, or R2 custom metadata verification. It must not be ported wholesale.
+- Promotion changes the artifact's current storage pointer to the approved copy; the 0049 scan gate must therefore resolve the original quarantine object version from immutable promotion provenance, not compare the scan receipt against the approved-copy pointer.
+
+**Disposition:** release lifecycle integration remains **BLOCKED ON VERIFIED APK SIGNER IMPLEMENTATION + HMAC/CONCURRENCY/PUBLIC-DISTRIBUTION REWORK**. App-update notifications remain blocked until the accepted release activation transaction and product-approved recipient subscription model exist. No release dispatch, Staging/Production deployment, shared Neon migration or R2 provisioning is authorized.
+
+
+### Mature APK signer verifier reuse candidate
+
+Source-level reuse candidate: [`avast/apkverifier`](https://github.com/avast/apkverifier), a maintained Go APK signature verifier with v1/v2 verification, v3/v3.1 implementation, downgrade protection and v3 signing-lineage support. It is LGPL-3.0 and uses a seekable APK reader plus `apkparser`. This is not integrated or approved. License obligations, Android conformance vectors, hostile ZIP handling, Go/WASM runtime compatibility, Worker CPU/memory limits and bundle size must be evaluated before adoption. No unbounded APK buffering and no new Worker/VPS/provider dependency without a contract amendment. The release gate stays closed until a production-grade verifier is proven within the approved runtime boundary.
+
+Cloudflare runtime check: official Workers docs state that Wasm is supported through precompiled modules, threading is unavailable, WASI remains experimental, isolate memory is 128 MB (shared by JS/Wasm), and the uncompressed Worker bundle cap is 64 MiB. Do not confuse the bundle-size cap with memory. A seekable R2 range-reader for `avast/apkverifier` may be evaluated, but no APK may be buffered wholesale; prove range request count, CPU, memory, bundle and hostile-archive behavior before approval.

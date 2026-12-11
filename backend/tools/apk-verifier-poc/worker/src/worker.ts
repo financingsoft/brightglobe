@@ -1,0 +1,104 @@
+import wasmModule from "./apk-verifier.wasm";
+import "./wasm_exec.js";
+
+type ApkVerificationResult = {
+  verified: boolean;
+  signatureSchemeId?: number;
+  signerFingerprintsSha256?: string[];
+  signerLineageSha256?: string[];
+  proofOfRotationVerified?: boolean;
+  error?: string;
+};
+
+type GoRuntime = {
+  importObject: WebAssembly.Imports;
+  run(instance: WebAssembly.Instance): Promise<void>;
+};
+
+declare global {
+  var Go: new () => GoRuntime;
+  var GlobeApkVerifier: {
+    verify(bytes: Uint8Array): ApkVerificationResult;
+  };
+}
+
+const MAX_APK_BYTES = 32 * 1024 * 1024;
+let runtimeFailure: string | null = null;
+const runtimeStartedAt = performance.now();
+
+const runtimeReady = (async () => {
+  const go = new globalThis.Go();
+  const { instance } = await WebAssembly.instantiate(wasmModule, go.importObject);
+  void go.run(instance).catch((error: unknown) => {
+    runtimeFailure = error instanceof Error ? error.message : String(error);
+  });
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  if (!globalThis.GlobeApkVerifier) {
+    throw new Error("Go/Wasm APK verifier did not initialize");
+  }
+  return {
+    instance,
+    startupMs: performance.now() - runtimeStartedAt,
+  };
+})();
+
+function json(body: unknown, status = 200): Response {
+  return Response.json(body, {
+    status,
+    headers: { "Cache-Control": "no-store" },
+  });
+}
+
+export default {
+  async fetch(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    if (url.pathname === "/health" && request.method === "GET") {
+      try {
+        const ready = await runtimeReady;
+        const memory = (ready.instance.exports as Record<string, unknown>).mem;
+        const wasmMemoryBytes = memory instanceof WebAssembly.Memory
+          ? memory.buffer.byteLength
+          : null;
+        return json({
+          ready: true,
+          startupMs: ready.startupMs,
+          wasmMemoryBytes,
+          runtimeFailure,
+        });
+      } catch (error) {
+        return json({ ready: false, error: error instanceof Error ? error.message : String(error) }, 503);
+      }
+    }
+
+    if (url.pathname !== "/verify" || request.method !== "POST") {
+      return json({ error: "not_found" }, 404);
+    }
+
+    const contentLength = Number(request.headers.get("content-length"));
+    if (Number.isFinite(contentLength) && contentLength > MAX_APK_BYTES) {
+      return json({ error: "apk_too_large", maxBytes: MAX_APK_BYTES }, 413);
+    }
+
+    const ready = await runtimeReady;
+    if (runtimeFailure) return json({ error: "verifier_runtime_failed", detail: runtimeFailure }, 503);
+
+    const body = await request.arrayBuffer();
+    if (body.byteLength === 0 || body.byteLength > MAX_APK_BYTES) {
+      return json({ error: body.byteLength === 0 ? "empty_apk" : "apk_too_large", maxBytes: MAX_APK_BYTES }, 413);
+    }
+
+    const startedAt = performance.now();
+    const result = globalThis.GlobeApkVerifier.verify(new Uint8Array(body));
+    const verifyMs = performance.now() - startedAt;
+    const memory = (ready.instance.exports as Record<string, unknown>).mem;
+    const wasmMemoryBytes = memory instanceof WebAssembly.Memory ? memory.buffer.byteLength : null;
+
+    return json({
+      result,
+      inputBytes: body.byteLength,
+      verifyMs,
+      startupMs: ready.startupMs,
+      wasmMemoryBytes,
+    }, result.verified ? 200 : 422);
+  },
+};

@@ -117,7 +117,7 @@ export async function dispatchMarketplaceNotificationEmails(db: Database, input:
       inArray(marketplaceNotificationDeliveries.id, claimed.map((row) => row.id)),
       eq(marketplaceNotificationDeliveries.status, "processing"),
       eq(marketplaceNotificationDeliveries.leaseOwner, leaseOwner)
-    )).orderBy(desc(providerIdentities.verifiedAt), desc(providerIdentities.createdAt));
+    )).orderBy(desc(providerIdentities.createdAt));
 
   const uniqueRows = new Map<string, (typeof rows)[number]>();
   for (const row of rows) if (!uniqueRows.has(row.deliveryId)) uniqueRows.set(row.deliveryId, row);

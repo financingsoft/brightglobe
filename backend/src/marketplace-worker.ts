@@ -19,6 +19,9 @@ import {
   recordMarketplaceListingMediaUploadPart, removeMarketplaceListingMedia, reorderMarketplaceListingMedia, replaceMarketplaceListingMedia
 } from "./services/marketplace-listing-media.js";
 import { createResendDeveloperInvitationDelivery } from "./marketplace/developer-invitation-email.js";
+import { createResendMarketplaceNotificationDelivery } from "./marketplace-notification-email.js";
+import { dispatchMarketplaceNotificationEmails } from "./marketplace-notification-dispatcher.js";
+import { getMarketplaceNotificationPreferences, listMarketplaceNotifications, markMarketplaceNotificationRead, updateMarketplaceNotificationPreferences } from "./marketplace-notification-service.js";
 import { bookmarkMarketplaceApp, followMarketplaceDeveloper, followMarketplaceDeveloperBySlug, getMarketplaceAppBookmarkStatus, getMarketplaceDeveloperFollowStatusBySlug, listMarketplaceUserLibrary, removeMarketplaceAppBookmark, unfollowMarketplaceDeveloper, unfollowMarketplaceDeveloperBySlug } from "./marketplace-user-interactions.js";
 import { editMarketplaceReview, getMarketplaceReviewVoteStatuses, listMarketplaceUserReviews, submitMarketplaceReview, voteOnMarketplaceReview, withdrawMarketplaceReview } from "./marketplace-reviews.js";
 import { createMarketplacePublisherResponse, editMarketplacePublisherResponse, getMarketplacePublisherResponse } from "./marketplace-publisher-responses.js";
@@ -44,6 +47,7 @@ interface MarketplacePrivateBindings extends WorkerBindings {
   ARTIFACT_QUARANTINE?: ArtifactQuarantineBucket;
   ARTIFACT_QUARANTINE_BUCKET_NAME?: string;
   APK_SCAN_DATABASE_URL?: string;
+  NOTIFICATION_DISPATCH_ENABLED?: string;
   APK_SCAN_ENABLED?: string;
   OPSWAT_API_KEY?: string;
   OPSWAT_COMMERCIAL_USE_APPROVED?: string;
@@ -95,6 +99,26 @@ function readPrivateConfiguration(bindings: MarketplacePrivateBindings) {
 
 const worker = {
   async scheduled(_controller: { scheduledTime: number; cron: string; noRetry(): void }, bindings: MarketplacePrivateBindings): Promise<void> {
+    if (bindings.NOTIFICATION_DISPATCH_ENABLED === "true") {
+      const notificationDatabaseUrl = bindings.DATABASE_URL?.trim() ?? "";
+      const apiKey = bindings.DEVELOPER_INVITATION_RESEND_API_KEY?.trim() ?? "";
+      const emailFrom = bindings.DEVELOPER_INVITATION_EMAIL_FROM?.trim() ?? "";
+      const linkOrigin = bindings.DEVELOPER_INVITATION_LINK_ORIGIN?.trim() ?? "";
+      if (notificationDatabaseUrl && apiKey && emailFrom && linkOrigin) {
+        const notificationDatabase = createDatabase(notificationDatabaseUrl);
+        try {
+          const sender = createResendMarketplaceNotificationDelivery({ apiKey, from: emailFrom, linkOrigin });
+          const outcome = await dispatchMarketplaceNotificationEmails(notificationDatabase.db, { sender });
+          if (outcome.claimed > 0) console.info("[globe-play-private] Notification delivery cycle", outcome);
+        } catch (error) {
+          console.error("[globe-play-private] Notification delivery cycle failed", { errorType: error instanceof Error ? error.name : "unknown" });
+        } finally {
+          await notificationDatabase.pool.end().catch((error: unknown) => console.error("[globe-play-private] Notification database cleanup failed", { errorType: error instanceof Error ? error.name : "unknown" }));
+        }
+      } else {
+        console.error("[globe-play-private] Notification dispatch is enabled but its database or Resend configuration is incomplete");
+      }
+    }
     const databaseUrl = bindings.APK_SCAN_DATABASE_URL?.trim() ?? "";
     const enabled = bindings.APK_SCAN_ENABLED === "true";
     const bucket = bindings.ARTIFACT_QUARANTINE;
@@ -224,6 +248,16 @@ const worker = {
             list: (input) => listRequesterSupportCases(db, input),
             get: (input) => getRequesterSupportCase(db, input),
             appendMessage: (input) => appendRequesterSupportMessage(db, input)
+          },
+          rateLimit
+        },
+        notificationDependencies: {
+          resolveIdentity: (incomingRequest) => resolveDeveloperRequestIdentity(db, auth, incomingRequest),
+          notifications: {
+            list: (input) => listMarketplaceNotifications(db, input),
+            markRead: (input) => markMarketplaceNotificationRead(db, input),
+            getPreferences: (canonicalUserId) => getMarketplaceNotificationPreferences(db, canonicalUserId),
+            updatePreferences: (input) => updateMarketplaceNotificationPreferences(db, input)
           },
           rateLimit
         },

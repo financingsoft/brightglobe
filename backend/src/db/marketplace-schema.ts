@@ -1161,6 +1161,67 @@ export const marketplaceAnalyticsEvents = marketplace.table("marketplace_analyti
   check("marketplace_analytics_install_evidence_check", sql.raw("(event_name = 'install_verified' AND verification_evidence_id IS NOT NULL) OR (event_name <> 'install_verified' AND verification_evidence_id IS NULL)"))
 ]);
 
+/** User-visible notifications and durable email delivery state. */
+export const marketplaceNotificationPreferences = marketplace.table("notification_preferences", {
+  canonicalUserId: uuid("canonical_user_id").primaryKey().references(() => canonicalUsers.id, { onDelete: "cascade" }),
+  emailOptionalEnabled: boolean("email_optional_enabled").notNull().default(false),
+  emailFrequency: varchar("email_frequency", { length: 16 }).notNull().default("immediate"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
+}, (t) => [
+  check("notification_preferences_frequency_check", sql.raw("email_frequency IN ('immediate','daily','weekly')"))
+]);
+
+export const marketplaceNotifications = marketplace.table("notifications", {
+  id: uuid("id").primaryKey(),
+  recipientCanonicalUserId: uuid("recipient_canonical_user_id").notNull().references(() => canonicalUsers.id, { onDelete: "cascade" }),
+  eventType: varchar("event_type", { length: 64 }).notNull(),
+  category: varchar("category", { length: 24 }).notNull(),
+  classification: varchar("classification", { length: 16 }).notNull(),
+  title: varchar("title", { length: 180 }).notNull(),
+  body: varchar("body", { length: 1000 }).notNull(),
+  targetPath: varchar("target_path", { length: 500 }),
+  idempotencyKey: varchar("idempotency_key", { length: 160 }).notNull(),
+  readAt: timestamp("read_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp("expires_at", { withTimezone: true })
+}, (t) => [
+  index("marketplace_notifications_recipient_created_idx").on(t.recipientCanonicalUserId, t.createdAt, t.id),
+  index("marketplace_notifications_recipient_unread_idx").on(t.recipientCanonicalUserId, t.createdAt).where(sql.raw("read_at IS NULL")),
+  uniqueIndex("marketplace_notifications_idempotency_uidx").on(t.idempotencyKey),
+  check("marketplace_notifications_event_type_check", sql.raw("event_type ~ '^[a-z][a-z0-9_.-]{1,63}$'")),
+  check("marketplace_notifications_category_check", sql.raw("category IN ('security','account','app_update','review','policy','support')")),
+  check("marketplace_notifications_classification_check", sql.raw("classification IN ('mandatory','optional')")),
+  check("marketplace_notifications_content_check", sql.raw("length(btrim(title)) BETWEEN 1 AND 180 AND length(btrim(body)) BETWEEN 1 AND 1000")),
+  check("marketplace_notifications_target_path_check", sql.raw("target_path IS NULL OR (left(target_path, 1) = '/' AND left(target_path, 2) <> '//' AND position('..' in target_path) = 0 AND position('#' in target_path) = 0)"))
+]);
+
+export const marketplaceNotificationDeliveries = marketplace.table("notification_deliveries", {
+  id: uuid("id").primaryKey(),
+  notificationId: uuid("notification_id").notNull().references(() => marketplaceNotifications.id, { onDelete: "cascade" }),
+  channel: varchar("channel", { length: 16 }).notNull(),
+  frequency: varchar("frequency", { length: 16 }).notNull().default("immediate"),
+  status: varchar("status", { length: 16 }).notNull().default("pending"),
+  attemptCount: integer("attempt_count").notNull().default(0),
+  nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull().defaultNow(),
+  leaseOwner: varchar("lease_owner", { length: 120 }),
+  leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
+  idempotencyKey: varchar("idempotency_key", { length: 180 }).notNull(),
+  providerMessageId: varchar("provider_message_id", { length: 120 }),
+  lastErrorCode: varchar("last_error_code", { length: 80 }),
+  submittedAt: timestamp("submitted_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
+}, (t) => [
+  uniqueIndex("notification_deliveries_notification_channel_uidx").on(t.notificationId, t.channel),
+  uniqueIndex("notification_deliveries_idempotency_uidx").on(t.idempotencyKey),
+  index("notification_deliveries_pending_idx").on(t.nextAttemptAt, t.createdAt).where(sql.raw("status IN ('pending','processing')")),
+  check("notification_deliveries_channel_check", sql.raw("channel IN ('email')")),
+  check("notification_deliveries_frequency_check", sql.raw("frequency IN ('immediate','daily','weekly')")),
+  check("notification_deliveries_status_check", sql.raw("status IN ('pending','processing','submitted','skipped','dead_letter')")),
+  check("notification_deliveries_attempt_count_check", sql.raw("attempt_count >= 0")),
+  check("notification_deliveries_lease_check", sql.raw("(status = 'processing' AND lease_owner IS NOT NULL AND lease_expires_at IS NOT NULL) OR (status <> 'processing' AND lease_owner IS NULL AND lease_expires_at IS NULL)"))
+]);
+
 export const supportCases = marketplace.table("support_cases", {
   id: uuid("id").primaryKey(),
   requesterCanonicalUserId: uuid("requester_canonical_user_id").notNull().references(() => canonicalUsers.id, { onDelete: "restrict" }),
@@ -1279,6 +1340,9 @@ export const marketplaceSchema = {
   projectionEventReceipts,
   projectionAggregateWatermarks,
   marketplaceAnalyticsEvents,
+  marketplaceNotificationPreferences,
+  marketplaceNotifications,
+  marketplaceNotificationDeliveries,
   supportCases,
   supportCaseMessages,
   supportCaseEvents

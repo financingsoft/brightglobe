@@ -1,0 +1,153 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Globe Play User Notifications API",
+    "version": "1.0.0",
+    "description": "Private canonical-user notification inbox and optional email preferences. In-app notifications are always available. Optional email is opt-in; mandatory security/account notices are not user-disableable."
+  },
+  "paths": {
+    "/api/v1/play/me/notifications": {
+      "get": {
+        "operationId": "listMyMarketplaceNotifications",
+        "summary": "List the authenticated user's notifications",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 30
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private notification page and unread count"
+          },
+          "401": {
+            "description": "Canonical user session required"
+          },
+          "429": {
+            "description": "User notification read rate limit exceeded"
+          }
+        }
+      }
+    },
+    "/api/v1/play/me/notifications/{notificationId}/read": {
+      "post": {
+        "operationId": "markMyMarketplaceNotificationRead",
+        "summary": "Mark one owned notification as read",
+        "parameters": [
+          {
+            "name": "notificationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Notification is marked read"
+          },
+          "401": {
+            "description": "Canonical user session required"
+          },
+          "404": {
+            "description": "Notification not found or not owned by the caller"
+          },
+          "429": {
+            "description": "User notification write rate limit exceeded"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "maxProperties": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/play/me/notification-preferences": {
+      "get": {
+        "operationId": "getMyMarketplaceNotificationPreferences",
+        "summary": "Read optional email notification preferences",
+        "responses": {
+          "200": {
+            "description": "Optional email preference settings"
+          },
+          "401": {
+            "description": "Canonical user session required"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateMyMarketplaceNotificationPreferences",
+        "summary": "Update optional email notification preferences",
+        "description": "Optional email is disabled by default. Daily and weekly preferences schedule digest windows in UTC. This endpoint cannot disable mandatory security, account or policy notices. Turning off optional email cancels pending optional email deliveries; in-app notifications remain available.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "emailOptionalEnabled",
+                  "emailFrequency"
+                ],
+                "properties": {
+                  "emailOptionalEnabled": {
+                    "type": "boolean"
+                  },
+                  "emailFrequency": {
+                    "type": "string",
+                    "enum": [
+                      "immediate",
+                      "daily",
+                      "weekly"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Preferences saved"
+          },
+          "400": {
+            "description": "Invalid preference settings"
+          },
+          "401": {
+            "description": "Canonical user session required"
+          },
+          "429": {
+            "description": "User notification preference rate limit exceeded"
+          }
+        }
+      }
+    }
+  }
+}

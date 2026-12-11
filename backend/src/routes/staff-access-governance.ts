@@ -1,8 +1,9 @@
-import { and, desc, eq, gte, like, lte } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNotNull, like, lte } from "drizzle-orm";
 import { Hono } from "hono";
 import type { BetterAuthInstance } from "../auth.js";
 import type { Database } from "../db/client.js";
 import { staffAccessChangeRequests, staffAuditEvents, staffPrincipals, staffRoles } from "../db/schema.js";
+import { appendTamperEvidentStaffAuditEvent, verifyStaffAuditChain, type StaffAuditKeyring } from "../staff-audit-chain.js";
 import {
   approveStaffAccessChange,
   executeStaffAccessChange,
@@ -37,7 +38,7 @@ function normalizeAccessError(error: unknown): {
   return { status, code: error.code, message: error.message };
 }
 
-export function createStaffAccessGovernanceRoutes(db: Database, auth: BetterAuthInstance) {
+export function createStaffAccessGovernanceRoutes(db: Database, auth: BetterAuthInstance, auditKeyring: StaffAuditKeyring | null) {
   const routes = new Hono<{ Variables: StaffAuthVariables }>();
 
   routes.get(
@@ -97,9 +98,61 @@ export function createStaffAccessGovernanceRoutes(db: Database, auth: BetterAuth
         .where(and(...filters))
         .orderBy(desc(staffAuditEvents.createdAt))
         .limit(limit);
+      if (!auditKeyring) {
+        return context.json({ error: { code: "AUDIT_SIGNING_UNAVAILABLE", message: "Staff audit signing is not configured." } }, 503);
+      }
+      const staff = context.get("staffAuth");
+      await db.transaction(async (tx) => appendTamperEvidentStaffAuditEvent(tx, auditKeyring, {
+        actorStaffId: staff.staffPrincipalId,
+        action: "bg.staff.audit.read",
+        reason: "Staff access audit records were read.",
+        requestId: context.req.header("x-request-id") ?? context.req.header("cf-ray") ?? undefined,
+        metadata: { resultCount: events.length, actionFilter: action ?? null, actorFilter: actorStaffId ?? null, subjectFilter: subjectStaffId ?? null },
+        now: new Date()
+      }));
       return context.json({ events });
     }
   );
+  routes.post("/audit/verify", createRequireStaffPermission(db, auth, "bg.staff.access.read"), async (context) => {
+    if (!auditKeyring) {
+      return context.json({ error: { code: "AUDIT_SIGNING_UNAVAILABLE", message: "Staff audit signing is not configured." } }, 503);
+    }
+    const rows = await db.select({
+      id: staffAuditEvents.id,
+      actorStaffId: staffAuditEvents.actorStaffId,
+      subjectStaffId: staffAuditEvents.subjectStaffId,
+      action: staffAuditEvents.action,
+      reason: staffAuditEvents.reason,
+      metadata: staffAuditEvents.metadata,
+      requestId: staffAuditEvents.requestId,
+      chainSequence: staffAuditEvents.chainSequence,
+      previousHash: staffAuditEvents.previousHash,
+      eventHash: staffAuditEvents.eventHash,
+      keyId: staffAuditEvents.keyId,
+      createdAt: staffAuditEvents.createdAt
+    }).from(staffAuditEvents)
+      .where(isNotNull(staffAuditEvents.chainSequence))
+      .orderBy(asc(staffAuditEvents.chainSequence))
+      .limit(10001);
+    if (rows.length > 10000) {
+      return context.json({ error: { code: "AUDIT_CHAIN_TOO_LARGE", message: "The audit chain exceeds the bounded online verification window." } }, 413);
+    }
+    const verification = await verifyStaffAuditChain(rows, auditKeyring);
+    if (!verification.valid) {
+      return context.json({ data: { valid: false, checked: verification.checked, lastSequence: verification.lastSequence, failure: verification.failure } }, 409);
+    }
+    const staff = context.get("staffAuth");
+    await db.transaction(async (tx) => appendTamperEvidentStaffAuditEvent(tx, auditKeyring, {
+      actorStaffId: staff.staffPrincipalId,
+      action: "bg.staff.audit.chain.verified",
+      reason: "Staff audit chain integrity verification completed.",
+      requestId: context.req.header("x-request-id") ?? context.req.header("cf-ray") ?? undefined,
+      metadata: { verifiedThroughSequence: verification.lastSequence, checkedEvents: verification.checked },
+      now: new Date()
+    }));
+    return context.json({ data: { valid: true, checked: verification.checked, verifiedThroughSequence: verification.lastSequence, failure: null } });
+  });
+
   routes.get(
     "/principals",
     createRequireStaffPermission(db, auth, "bg.staff.access.read"),
@@ -180,6 +233,7 @@ export function createStaffAccessGovernanceRoutes(db: Database, auth: BetterAuth
       }
 
       try {
+        if (!auditKeyring) return context.json({ error: { code: "AUDIT_SIGNING_UNAVAILABLE", message: "Staff audit signing is not configured." } }, 503);
         const staff = context.get("staffAuth");
         const request = await proposeStaffAccessChange(db, {
           action: body.action as StaffAccessAction,
@@ -191,7 +245,8 @@ export function createStaffAccessGovernanceRoutes(db: Database, auth: BetterAuth
           reason: body.reason,
           idempotencyKey: body.idempotencyKey,
           actor: { staffPrincipalId: staff.staffPrincipalId, authUserId: staff.authUserId },
-          requestId: context.req.header("x-request-id") ?? context.req.header("cf-ray")
+          requestId: context.req.header("x-request-id") ?? context.req.header("cf-ray"),
+          auditKeyring
         });
         return context.json({ request }, 201);
       } catch (error) {
@@ -211,12 +266,14 @@ export function createStaffAccessGovernanceRoutes(db: Database, auth: BetterAuth
         return context.json({ error: { code: "INVALID_INPUT", message: "An approval reason is required." } }, 400);
       }
       try {
+        if (!auditKeyring) return context.json({ error: { code: "AUDIT_SIGNING_UNAVAILABLE", message: "Staff audit signing is not configured." } }, 503);
         const staff = context.get("staffAuth");
         const request = await approveStaffAccessChange(db, {
           requestId: context.req.param("requestId"),
           reason: body.reason,
           actor: { staffPrincipalId: staff.staffPrincipalId, authUserId: staff.authUserId },
-          requestIdHeader: context.req.header("x-request-id") ?? context.req.header("cf-ray")
+          requestIdHeader: context.req.header("x-request-id") ?? context.req.header("cf-ray"),
+          auditKeyring
         });
         return context.json({ request });
       } catch (error) {
@@ -236,12 +293,14 @@ export function createStaffAccessGovernanceRoutes(db: Database, auth: BetterAuth
         return context.json({ error: { code: "INVALID_INPUT", message: "An execution reason is required." } }, 400);
       }
       try {
+        if (!auditKeyring) return context.json({ error: { code: "AUDIT_SIGNING_UNAVAILABLE", message: "Staff audit signing is not configured." } }, 503);
         const staff = context.get("staffAuth");
         const request = await executeStaffAccessChange(db, {
           requestId: context.req.param("requestId"),
           reason: body.reason,
           actor: { staffPrincipalId: staff.staffPrincipalId, authUserId: staff.authUserId },
-          requestIdHeader: context.req.header("x-request-id") ?? context.req.header("cf-ray")
+          requestIdHeader: context.req.header("x-request-id") ?? context.req.header("cf-ray"),
+          auditKeyring
         });
         return context.json({ request });
       } catch (error) {

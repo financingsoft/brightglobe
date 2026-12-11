@@ -19,6 +19,7 @@ export type MarketplaceAnalyticsClientEvent = Omit<
 >;
 
 const MAX_BATCH_SIZE = 50;
+const CLIENT_INGESTIBLE_EVENT_NAMES = new Set(["impression", "detail_view", "search", "search_result_click", "outbound_store_click"]);
 
 export function prepareMarketplaceAnalyticsEvent(
   input: unknown,
@@ -29,8 +30,8 @@ export function prepareMarketplaceAnalyticsEvent(
     throw new MarketplaceAnalyticsIngestionError("INVALID_INPUT", "An analytics event object is required.");
   }
   const candidate = input as Record<string, unknown>;
-  if (candidate.eventName === "install_verified") {
-    throw new MarketplaceAnalyticsIngestionError("FORBIDDEN", "Verified install events require trusted server-side evidence.");
+  if (typeof candidate.eventName !== "string" || !CLIENT_INGESTIBLE_EVENT_NAMES.has(candidate.eventName)) {
+    throw new MarketplaceAnalyticsIngestionError("FORBIDDEN", "This event type must be emitted by a trusted server-side domain workflow.");
   }
   const parsed = marketplaceAnalyticsEventSchema.safeParse({
     ...candidate,

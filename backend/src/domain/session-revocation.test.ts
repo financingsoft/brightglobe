@@ -19,7 +19,7 @@ test("session revocation notification idempotency key is stable regardless of da
   const first = await sessionRevocationNotificationIdempotencyKey(["session-b", "session-a"]);
   const second = await sessionRevocationNotificationIdempotencyKey(["session-a", "session-b"]);
   assert.equal(first, second);
-  assert.match(first, /^security\\.sessions\\.revoked:[a-f0-9]{64}$/);
+  assert.match(first, /^security\.sessions\.revoked:[a-f0-9]{64}$/);
 });
 
 test("session revocation notification idempotency key changes for a different revoked set", async () => {

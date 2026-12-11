@@ -16,11 +16,25 @@ import {
 } from "../db/schema.js";
 import { createUuidV7 } from "../identity/ids.js";
 import {
-  approveStaffAccessChange,
-  executeStaffAccessChange,
-  proposeStaffAccessChange,
-  StaffAccessGovernanceError
+  approveStaffAccessChange as approveStaffAccessChangeRaw,
+  executeStaffAccessChange as executeStaffAccessChangeRaw,
+  proposeStaffAccessChange as proposeStaffAccessChangeRaw,
+  StaffAccessGovernanceError,
+  type StaffAccessRequestInput
 } from "./staff-access-governance.js";
+import { parseStaffAuditKeyring } from "../staff-audit-chain.js";
+
+const testAuditKeyring = parseStaffAuditKeyring(
+  JSON.stringify({ "integration-test": btoa("01234567890123456789012345678901") }),
+  "integration-test"
+)!;
+
+const proposeStaffAccessChange = (db: Database, input: Omit<StaffAccessRequestInput, "auditKeyring">, now?: Date) =>
+  proposeStaffAccessChangeRaw(db, { ...input, auditKeyring: testAuditKeyring }, now);
+const approveStaffAccessChange = (db: Database, input: Omit<Parameters<typeof approveStaffAccessChangeRaw>[1], "auditKeyring">, now?: Date) =>
+  approveStaffAccessChangeRaw(db, { ...input, auditKeyring: testAuditKeyring }, now);
+const executeStaffAccessChange = (db: Database, input: Omit<Parameters<typeof executeStaffAccessChangeRaw>[1], "auditKeyring">, now?: Date) =>
+  executeStaffAccessChangeRaw(db, { ...input, auditKeyring: testAuditKeyring }, now);
 
 const connectionString = process.env.BG_REWARD_TEST_DATABASE_URL ?? process.env.LOCAL_DATABASE_URL;
 

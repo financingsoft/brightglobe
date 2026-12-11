@@ -461,3 +461,9 @@ Read-only Cloudflare inventory found four R2 buckets in the connected account (`
 Evidence recorded in `docs/runbooks/GLOBE_PLAY_ROUND_10_BACKUP_RESTORE.md` (commit `ecd5666d7859b37a48555b06ccc7ead33d94d9c1`) and Round 10 execution contract (commit `86ad1ef1cf28c3ea5439820932fc8a5079808891`). No buckets, lock/lifecycle settings, Worker bindings, scripts or deployments were created or changed.
 
 Status: **GLOBE_PLAY_R2_ARTIFACT_STORAGE_NOT_PROVISIONED / WORKERS_NOT_ACTIVATED / STAGING_RESTORE_REHEARSAL_BLOCKED**. Environment/resource mapping and owner-approved provisioning/activation plan required before any write. Existing `globe` bucket is explicitly excluded as a substitute.
+
+## Round 10 Cloudflare alerting and escalation evidence — 2026-12-11
+
+Read-only Cloudflare account inspection found two enabled default alert policies only (image-resizing notification and billing-budget alert), no webhook destinations, no PagerDuty service, and no alert history. The generic default email destination is not a verified Globe Play on-call roster. No application-specific Worker error, R2 storage/quarantine, Neon recovery or incident-severity thresholds are configured. Evidence recorded in the backup/restore runbook (commit `d434e23106ea0d40abe08b36d5b294946094ccfa`) and Round 10 execution contract (commit `7dfee6cb69b0f31e2cfcb43b1068253d7dcbdea3`).
+
+Status: **INCIDENT_ESCALATION_ROSTER_OPEN / ALERT_THRESHOLDS_OPEN / TEST_DELIVERY_NOT_PERFORMED**. Owner decision required for on-call contacts, severity thresholds, acknowledgement/quiet-hours expectations and delivery channels. No alert policy, destination or test notification was created or changed.

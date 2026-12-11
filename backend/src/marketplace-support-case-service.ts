@@ -34,20 +34,37 @@ export async function listStaffSupportCases(db: Database, input: {
   return rows;
 }
 
-export async function getStaffSupportCase(db: Database, caseId: string, canReadRestricted = false) {
-  const [record] = await db.select().from(supportCases).where(eq(supportCases.id, caseId)).limit(1);
-  if (!record) throw new SupportCaseServiceError("NOT_FOUND", "The support case does not exist.");
-  if (record.privacyClassification === "restricted" && !canReadRestricted) throw new SupportCaseServiceError("FORBIDDEN", "Restricted support case access requires evidence permission.");
-  const messages = await db.select().from(supportCaseMessages)
-    .where(eq(supportCaseMessages.caseId, caseId))
-    .orderBy(supportCaseMessages.createdAt, supportCaseMessages.id);
-  const events = await db.select({
-    id: supportCaseEvents.id, eventType: supportCaseEvents.eventType,
-    reasonCode: supportCaseEvents.reasonCode, fromVersion: supportCaseEvents.fromVersion,
-    toVersion: supportCaseEvents.toVersion, createdAt: supportCaseEvents.createdAt
-  }).from(supportCaseEvents).where(eq(supportCaseEvents.caseId, caseId))
-    .orderBy(supportCaseEvents.createdAt, supportCaseEvents.id);
-  return { ...record, messages, events };
+export async function getStaffSupportCase(db: Database, caseId: string, input: {
+  canReadRestricted: boolean;
+  staffPrincipalId: string;
+  auditKeyring: StaffAuditKeyring;
+  requestId?: string;
+}) {
+  return db.transaction(async (tx) => {
+    const [record] = await tx.select().from(supportCases).where(eq(supportCases.id, caseId)).limit(1);
+    if (!record) throw new SupportCaseServiceError("NOT_FOUND", "The support case does not exist.");
+    if (record.privacyClassification === "restricted" && !input.canReadRestricted) throw new SupportCaseServiceError("FORBIDDEN", "Restricted support case access requires evidence permission.");
+    const messages = await tx.select().from(supportCaseMessages)
+      .where(eq(supportCaseMessages.caseId, caseId))
+      .orderBy(supportCaseMessages.createdAt, supportCaseMessages.id);
+    const events = await tx.select({
+      id: supportCaseEvents.id, eventType: supportCaseEvents.eventType,
+      reasonCode: supportCaseEvents.reasonCode, fromVersion: supportCaseEvents.fromVersion,
+      toVersion: supportCaseEvents.toVersion, createdAt: supportCaseEvents.createdAt
+    }).from(supportCaseEvents).where(eq(supportCaseEvents.caseId, caseId))
+      .orderBy(supportCaseEvents.createdAt, supportCaseEvents.id);
+    if (record.privacyClassification === "restricted") {
+      await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {
+        actorStaffId: input.staffPrincipalId,
+        action: "globe.play.support.restricted_case.read",
+        reason: "Read restricted support case details and internal history.",
+        requestId: input.requestId,
+        metadata: { caseId },
+        now: new Date()
+      });
+    }
+    return { ...record, messages, events };
+  });
 }
 
 export async function appendStaffSupportMessage(db: Database, input: {

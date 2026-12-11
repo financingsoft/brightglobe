@@ -28,7 +28,7 @@ const incidentStatuses: MarketplaceIncidentStatus[] = ["investigating", "identif
 export function canTransitionMarketplaceIncident(from: MarketplaceIncidentStatus, to: MarketplaceIncidentStatus): boolean {
   if (from === to) return true;
   const allowed: Record<MarketplaceIncidentStatus, MarketplaceIncidentStatus[]> = {
-    investigating: ["identified", "monitoring"],
+    investigating: ["identified"],
     identified: ["monitoring"],
     monitoring: ["resolved"],
     resolved: ["closed"],

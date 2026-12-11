@@ -1,9 +1,9 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "BrightGlobe Staff Audit Operations API",
+    "title": "BrightGlobe Staff Operations and Audit API",
     "version": "1.0.0",
-    "description": "Private staff-only audit-chain verification endpoints. Requests require a valid Better Auth staff session and the endpoint-specific server-resolved permission. Responses are private and never shared-cacheable."
+    "description": "Private staff-only operations, incident command and audit-chain verification endpoints. Requests require a valid Better Auth staff session and endpoint-specific server-resolved permission. Responses are private and never shared-cacheable."
   },
   "paths": {
     "/api/v1/staff/access/audit/verify": {
@@ -143,6 +143,98 @@
           "503": {
             "description": "HMAC signing keyring is unavailable"
           }
+        }
+      }
+    },
+    "/api/v1/staff/play/operations/health": {
+      "get": {
+        "operationId": "getGlobePlayOperationsHealth",
+        "summary": "Read Globe Play operational health signals",
+        "description": "Requires an authenticated active staff principal with globe.play.incident.read. Returns aggregate incident, support SLA and notification delivery signals; private no-store.",
+        "responses": {
+          "200": {"description":"Operational health signals","headers":{"Cache-Control":{"schema":{"type":"string","example":"private, no-store, max-age=0"}}},"content":{"application/json":{"schema":{"type":"object","required":["data"],"properties":{"data":{"type":"object","required":["status","generatedAt","signals"],"properties":{"status":{"type":"string","enum":["healthy","degraded","critical"]},"generatedAt":{"type":"string","format":"date-time"},"signals":{"type":"object","properties":{"openIncidents":{"type":"integer"},"incidentsBySeverity":{"type":"object","additionalProperties":{"type":"integer"}},"openSupportCases":{"type":"integer"},"escalatedSupportCases":{"type":"integer"},"overdueSupportCases":{"type":"integer"},"deadLetterNotifications":{"type":"integer"},"expiredNotificationLeases":{"type":"integer"}}}}}}}}}},
+          "401": {"description":"Staff session is missing or invalid","content":{"application/json":{"schema":{"type":"object","required":["error"],"properties":{"error":{"type":"object","required":["code","message"],"properties":{"code":{"type":"string"},"message":{"type":"string"}}}}}}}},
+          "403": {"description":"Staff permission is missing","content":{"application/json":{"schema":{"type":"object","required":["error"],"properties":{"error":{"type":"object","required":["code","message"],"properties":{"code":{"type":"string"},"message":{"type":"string"}}}}}}}},
+          "503": {"description":"Operational health signals are unavailable","content":{"application/json":{"schema":{"type":"object","required":["error"],"properties":{"error":{"type":"object","required":["code","message"],"properties":{"code":{"type":"string"},"message":{"type":"string"}}}}}}}}
+        }
+      }
+    },
+    "/api/v1/staff/play/incidents": {
+      "get": {
+        "operationId": "listGlobePlayIncidents",
+        "summary": "List Globe Play incidents",
+        "description": "Requires globe.play.incident.read. Returns bounded, private incident summaries.",
+        "parameters": [
+          {"name":"limit","in":"query","schema":{"type":"integer","minimum":1,"maximum":100,"default":50}},
+          {"name":"status","in":"query","schema":{"type":"string","enum":["investigating","identified","monitoring","resolved","closed"]}},
+          {"name":"severity","in":"query","schema":{"type":"string","enum":["sev1","sev2","sev3","sev4"]}},
+          {"name":"before","in":"query","schema":{"type":"string","format":"date-time"}}
+        ],
+        "responses": {
+          "200": {"description":"Incident list","headers":{"Cache-Control":{"schema":{"type":"string","example":"private, no-store, max-age=0"}}},"content":{"application/json":{"schema":{"type":"object","required":["data"],"properties":{"data":{"type":"array","items":{"type":"object","description":"Incident record; detail responses also include the bounded event timeline."}}}}}}},
+          "401": {"description":"Staff session is missing or invalid","content":{"application/json":{"schema":{"type":"object","required":["error"],"properties":{"error":{"type":"object","required":["code","message"],"properties":{"code":{"type":"string"},"message":{"type":"string"}}}}}}}},
+          "403": {"description":"Staff permission is missing","content":{"application/json":{"schema":{"type":"object","required":["error"],"properties":{"error":{"type":"object","required":["code","message"],"properties":{"code":{"type":"string"},"message":{"type":"string"}}}}}}}}
+        }
+      },
+      "post": {
+        "operationId": "createGlobePlayIncident",
+        "summary": "Create an incident",
+        "description": "Requires globe.play.incident.manage and a fresh session-bound step-up grant. Requires Idempotency-Key and configured HMAC audit signing; incident creation and audit append are one transaction.",
+        "parameters": [
+          {"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","minLength":16,"maxLength":128}},
+          {"name":"X-BG-Staff-Step-Up","in":"header","required":true,"schema":{"type":"string"}}
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"type":"object","additionalProperties":false,"required":["title","summary","incidentType","severity","reasonCode"],"properties":{"title":{"type":"string","maxLength":180},"summary":{"type":"string","minLength":8,"maxLength":4000},"incidentType":{"type":"string","enum":["availability","security","data_integrity","provider","abuse","release","other"]},"severity":{"type":"string","enum":["sev1","sev2","sev3","sev4"]},"commanderStaffPrincipalId":{"type":"string","format":"uuid"},"impactSummary":{"type":["string","null"],"maxLength":1000},"reasonCode":{"type":"string","minLength":2,"maxLength":48},"note":{"type":["string","null"],"maxLength":2000}}}}}
+        },
+        "responses": {
+          "200": {"description":"Idempotent replay","headers":{"Cache-Control":{"schema":{"type":"string","example":"private, no-store, max-age=0"}}},"content":{"application/json":{"schema":{"type":"object","required":["data"],"properties":{"data":{"type":"object","description":"Incident record; detail responses also include the bounded event timeline."}}}}}},
+          "201": {"description":"Incident created","headers":{"Cache-Control":{"schema":{"type":"string","example":"private, no-store, max-age=0"}}},"content":{"application/json":{"schema":{"type":"object","required":["data"],"properties":{"data":{"type":"object","description":"Incident record; detail responses also include the bounded event timeline."}}}}}},
+          "400": {"description":"Invalid incident input","content":{"application/json":{"schema":{"type":"object","required":["error"],"properties":{"error":{"type":"object","required":["code","message"],"properties":{"code":{"type":"string"},"message":{"type":"string"}}}}}}}},
+          "401": {"description":"Staff session is missing or invalid","content":{"application/json":{"schema":{"type":"object","required":["error"],"properties":{"error":{"type":"object","required":["code","message"],"properties":{"code":{"type":"string"},"message":{"type":"string"}}}}}}}},
+          "403": {"description":"Permission or step-up grant is missing","content":{"application/json":{"schema":{"type":"object","required":["error"],"properties":{"error":{"type":"object","required":["code","message"],"properties":{"code":{"type":"string"},"message":{"type":"string"}}}}}}}},
+          "409": {"description":"Idempotency conflict","content":{"application/json":{"schema":{"type":"object","required":["error"],"properties":{"error":{"type":"object","required":["code","message"],"properties":{"code":{"type":"string"},"message":{"type":"string"}}}}}}}},
+          "503": {"description":"HMAC audit signing is unavailable","content":{"application/json":{"schema":{"type":"object","required":["error"],"properties":{"error":{"type":"object","required":["code","message"],"properties":{"code":{"type":"string"},"message":{"type":"string"}}}}}}}}
+        }
+      }
+    },
+    "/api/v1/staff/play/incidents/{incidentId}": {
+      "get": {
+        "operationId": "getGlobePlayIncident",
+        "summary": "Get incident detail and timeline",
+        "description": "Requires globe.play.incident.read.",
+        "parameters": [
+          {"name":"incidentId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}
+        ],
+        "responses": {
+          "200": {"description":"Incident detail and event timeline","headers":{"Cache-Control":{"schema":{"type":"string","example":"private, no-store, max-age=0"}}},"content":{"application/json":{"schema":{"type":"object","required":["data"],"properties":{"data":{"type":"object","description":"Incident record; detail responses also include the bounded event timeline."}}}}}},
+          "401": {"description":"Staff session is missing or invalid","content":{"application/json":{"schema":{"type":"object","required":["error"],"properties":{"error":{"type":"object","required":["code","message"],"properties":{"code":{"type":"string"},"message":{"type":"string"}}}}}}}},
+          "403": {"description":"Staff permission is missing","content":{"application/json":{"schema":{"type":"object","required":["error"],"properties":{"error":{"type":"object","required":["code","message"],"properties":{"code":{"type":"string"},"message":{"type":"string"}}}}}}}},
+          "404": {"description":"Incident not found","content":{"application/json":{"schema":{"type":"object","required":["error"],"properties":{"error":{"type":"object","required":["code","message"],"properties":{"code":{"type":"string"},"message":{"type":"string"}}}}}}}}
+        }
+      },
+      "patch": {
+        "operationId": "updateGlobePlayIncident",
+        "summary": "Update incident severity, commander, summary or lifecycle",
+        "description": "Requires globe.play.incident.manage and a fresh session-bound step-up grant. Lifecycle transitions are sequential and forward-only. Requires expectedVersion, Idempotency-Key and HMAC audit signing; mutation and audit append are one transaction.",
+        "parameters": [
+          {"name":"incidentId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},
+          {"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","minLength":16,"maxLength":128}},
+          {"name":"X-BG-Staff-Step-Up","in":"header","required":true,"schema":{"type":"string"}}
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"type":"object","additionalProperties":false,"required":["expectedVersion","reasonCode"],"properties":{"expectedVersion":{"type":"integer","minimum":1},"status":{"type":"string","enum":["investigating","identified","monitoring","resolved","closed"]},"severity":{"type":"string","enum":["sev1","sev2","sev3","sev4"]},"commanderStaffPrincipalId":{"type":"string","format":"uuid"},"title":{"type":"string","maxLength":180},"summary":{"type":"string","minLength":8,"maxLength":4000},"impactSummary":{"type":["string","null"],"maxLength":1000},"reasonCode":{"type":"string","minLength":2,"maxLength":48},"note":{"type":["string","null"],"maxLength":2000}}}}}
+        },
+        "responses": {
+          "200": {"description":"Incident updated","headers":{"Cache-Control":{"schema":{"type":"string","example":"private, no-store, max-age=0"}}},"content":{"application/json":{"schema":{"type":"object","required":["data"],"properties":{"data":{"type":"object","description":"Incident record; detail responses also include the bounded event timeline."}}}}}},
+          "400": {"description":"Invalid incident update","content":{"application/json":{"schema":{"type":"object","required":["error"],"properties":{"error":{"type":"object","required":["code","message"],"properties":{"code":{"type":"string"},"message":{"type":"string"}}}}}}}},
+          "401": {"description":"Staff session is missing or invalid","content":{"application/json":{"schema":{"type":"object","required":["error"],"properties":{"error":{"type":"object","required":["code","message"],"properties":{"code":{"type":"string"},"message":{"type":"string"}}}}}}}},
+          "403": {"description":"Permission or step-up grant is missing","content":{"application/json":{"schema":{"type":"object","required":["error"],"properties":{"error":{"type":"object","required":["code","message"],"properties":{"code":{"type":"string"},"message":{"type":"string"}}}}}}}},
+          "404": {"description":"Incident not found","content":{"application/json":{"schema":{"type":"object","required":["error"],"properties":{"error":{"type":"object","required":["code","message"],"properties":{"code":{"type":"string"},"message":{"type":"string"}}}}}}}},
+          "409": {"description":"Version, lifecycle or idempotency conflict","content":{"application/json":{"schema":{"type":"object","required":["error"],"properties":{"error":{"type":"object","required":["code","message"],"properties":{"code":{"type":"string"},"message":{"type":"string"}}}}}}}},
+          "503": {"description":"HMAC audit signing is unavailable","content":{"application/json":{"schema":{"type":"object","required":["error"],"properties":{"error":{"type":"object","required":["code","message"],"properties":{"code":{"type":"string"},"message":{"type":"string"}}}}}}}}
         }
       }
     }

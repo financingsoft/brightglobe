@@ -389,6 +389,13 @@ V1 requires a trustworthy discovery-to-publishing-to-review-to-safe-distribution
 
 At this revision, the contracts are reconciled as a proposed authoritative baseline, not evidence that all rounds are implemented. PR #84 is open and unmerged. Its reported CI pass applies to its exact head only. PR #83's staff RBAC foundation is merged, but no complete staff review workflow is evidenced. Artifact intake, reviewer runtime, release/distribution and the remaining catalogue/user interaction surfaces are still open. No Staging or Production acceptance is claimed.
 
+
+## Round 10 implementation progress (2026-12-11)
+
+PR #172 (`round-10/incident-recovery-ops`) adds the first incident-command and recovery operations tranche on the existing Staff Review Worker: staff-only health/list/detail/create/update APIs; read/manage capability gates; action-bound step-up for mutations; HMAC staff-audit append in the same transaction; append-only incident event trigger; optimistic concurrency and idempotency fingerprint checks; forward-only lifecycle; active commander validation; health aggregation for incident severity, support backlog and overdue SLA cases, notification dead letters and expired leases; OpenAPI and route-policy entries; lifecycle tests; and incident/backup-restore runbooks with ten scenario playbooks.
+
+**Status: IN_PROGRESS / CI PENDING / NOT MERGED.** The branch has not been Staging-verified. Neon PITR/retention, R2 protection, escalation roster, external alert thresholds, measured restore RPO/RTO, Staging restore/tabletop rehearsal, distribution HMAC audit integration, and authorization/idempotency integration coverage remain OPEN or BLOCKED. Proposed Neon planning objectives (RPO ≤15 minutes, RTO ≤4 hours) are unapproved and unverified, not service guarantees. SQL remains draft-only; no shared Neon migration or deployment is authorized.
+
 ## Round 9 implementation progress (2026-12-10)
 
 PR #163 implements the first code foundation for Phase 4: draft schema reconciliation and provider-job/evidence/cost/health tables (0041–0047), provider registry and capability policies, OPSWAT scheduled dispatch/polling, and fixture-tested VirusTotal Private and Ostorlab adapters. The scheduled Worker path currently activates OPSWAT only; VirusTotal Private and Ostorlab are contextual-only adapters and their scheduled job integration remains open.

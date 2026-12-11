@@ -59,6 +59,8 @@ const expectedTables = [
   "marketplaceNotificationPreferences",
   "marketplaceNotifications",
   "marketplaceNotificationDeliveries",
+  "marketplaceIncidents",
+  "marketplaceIncidentEvents",
   "supportCases",
   "supportCaseMessages",
   "supportCaseEvents"
@@ -228,4 +230,22 @@ test("Round 10 notification tables enforce preferences, safe content and deliver
   assert.match(migration, /CREATE TABLE marketplace\.notification_deliveries/i);
   assert.match(migration, /email_optional_enabled boolean NOT NULL DEFAULT false/i);
   assert.match(assertions, /notification_deliveries_lease_check/i);
+});
+
+test("Round 10 incident command schema enforces lifecycle and append-only event constraints", () => {
+  const incidents = getTableConfig(marketplaceSchema.marketplaceIncidents);
+  const events = getTableConfig(marketplaceSchema.marketplaceIncidentEvents);
+  assert.equal(incidents.name, "incidents");
+  assert.equal(events.name, "incident_events");
+  assert.ok(incidents.checks.some((entry) => entry.name === "marketplace_incidents_resolved_check"));
+  assert.ok(incidents.checks.some((entry) => entry.name === "marketplace_incidents_closed_check"));
+  assert.ok(events.checks.some((entry) => entry.name === "marketplace_incident_events_type_check"));
+  const migration = readFileSync(new URL("../../drizzle-drafts/0055_marketplace_incident_command.sql", import.meta.url), "utf8");
+  const assertions = readFileSync(new URL("../../drizzle-drafts/0055_marketplace_incident_command.assertions.sql", import.meta.url), "utf8");
+  assert.match(migration, /CREATE TABLE marketplace\.incidents/i);
+  assert.match(migration, /CREATE TABLE marketplace\.incident_events/i);
+  assert.match(migration, /globe\.play\.incident\.manage/i);
+  assert.match(assertions, /marketplace_incidents_resolved_check/i);
+  assert.match(migration, /marketplace_incident_events_append_only/i);
+  assert.match(assertions, /marketplace_incident_events_append_only/i);
 });

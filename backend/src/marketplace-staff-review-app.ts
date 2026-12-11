@@ -6,6 +6,7 @@ import { createRequireStaffPermission, createRequireStaffPermissionWithStepUp, t
 import type { Database } from "./db/client.js";
 import { appListingAppealEvents, appListingAppeals, appListingReviewAssignments, appListingReviewEvents, appListingSubmissions, apps } from "./db/marketplace-schema.js";
 import { createStaffStepUpRoutes } from "./routes/staff-step-up.js";
+import { createMarketplaceIncidentRoutes } from "./marketplace-incident-routes.js";
 import { reviewModerationAssignments, reviewRevisions, reviews, apps as marketplaceApps, publisherResponses, publisherResponseRevisions } from "./db/marketplace-schema.js";
 import { claimReviewModeration, ReviewModerationAssignmentError, recordReviewModerationFinding, decideReviewModeration, ReviewModerationDecisionError, claimReviewAppeal, recordReviewAppealFinding, decideReviewAppeal, ReviewAppealError, requestReviewEnforcement, decideReviewEnforcement, ReviewEnforcementError, decidePublisherResponse } from "./marketplace-review-moderation-service.js";
 import { staffAuditEvents } from "./db/schema.js";
@@ -112,7 +113,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
   app.use("*", cors({
     origin: (origin) => origin && origins.has(origin) ? origin : "",
     allowHeaders: ["Content-Type", "Authorization", "X-Requested-With", "X-BG-Staff-Step-Up", "Idempotency-Key"],
-    allowMethods: ["GET", "POST", "OPTIONS"],
+    allowMethods: ["GET", "POST", "PATCH", "OPTIONS"],
     credentials: true,
     maxAge: 300
   }));
@@ -1115,6 +1116,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     catch (error) { if (error instanceof ReviewEnforcementError) return privateJson({ error: { code: error.code, message: error.message } }, error.code === "NOT_FOUND" ? 404 : error.code === "INVALID_INPUT" ? 400 : 422); throw error; }
   });
 
+  app.route("/api/v1/staff/play", createMarketplaceIncidentRoutes({ db: options.db, auth: options.auth, auditKeyring: options.auditKeyring ?? null }));
   app.route("/api/v1/staff/play", supportRoutes);
   app.route("/api/v1/staff/play", listingRoutes);
   app.route("/api/v1/staff/play", appealRoutes);

@@ -1222,6 +1222,57 @@ export const marketplaceNotificationDeliveries = marketplace.table("notification
   check("notification_deliveries_lease_check", sql.raw("(status = 'processing' AND lease_owner IS NOT NULL AND lease_expires_at IS NOT NULL) OR (status <> 'processing' AND lease_owner IS NULL AND lease_expires_at IS NULL)"))
 ]);
 
+/** Staff-only incident command records and append-only incident events. */
+export const marketplaceIncidents = marketplace.table("incidents", {
+  id: uuid("id").primaryKey(),
+  title: varchar("title", { length: 180 }).notNull(),
+  summary: text("summary").notNull(),
+  incidentType: varchar("incident_type", { length: 24 }).notNull(),
+  severity: varchar("severity", { length: 8 }).notNull(),
+  status: varchar("status", { length: 16 }).notNull().default("investigating"),
+  impactSummary: varchar("impact_summary", { length: 1000 }),
+  commanderStaffPrincipalId: uuid("commander_staff_principal_id").notNull().references(() => staffPrincipals.id, { onDelete: "restrict" }),
+  createdByStaffPrincipalId: uuid("created_by_staff_principal_id").notNull().references(() => staffPrincipals.id, { onDelete: "restrict" }),
+  idempotencyKey: varchar("idempotency_key", { length: 128 }).notNull(),
+  detectedAt: timestamp("detected_at", { withTimezone: true }).notNull().defaultNow(),
+  acknowledgedAt: timestamp("acknowledged_at", { withTimezone: true }).notNull().defaultNow(),
+  resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  closedAt: timestamp("closed_at", { withTimezone: true }),
+  version: integer("version").notNull().default(1),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
+}, (t) => [
+  uniqueIndex("marketplace_incidents_idempotency_uidx").on(t.idempotencyKey),
+  index("marketplace_incidents_status_severity_created_idx").on(t.status, t.severity, t.createdAt),
+  check("marketplace_incidents_type_check", sql.raw("incident_type IN ('availability','security','data_integrity','provider','abuse','release','other')")),
+  check("marketplace_incidents_severity_check", sql.raw("severity IN ('sev1','sev2','sev3','sev4')")),
+  check("marketplace_incidents_status_check", sql.raw("status IN ('investigating','identified','monitoring','resolved','closed')")),
+  check("marketplace_incidents_title_summary_check", sql.raw("length(btrim(title)) BETWEEN 1 AND 180 AND length(btrim(summary)) BETWEEN 8 AND 4000")),
+  check("marketplace_incidents_impact_summary_check", sql.raw("impact_summary IS NULL OR length(impact_summary) <= 1000")),
+  check("marketplace_incidents_version_check", sql.raw("version >= 1")),
+  check("marketplace_incidents_resolved_check", sql.raw("(status IN ('resolved','closed') AND resolved_at IS NOT NULL) OR (status NOT IN ('resolved','closed') AND resolved_at IS NULL)")),
+  check("marketplace_incidents_closed_check", sql.raw("(status = 'closed' AND closed_at IS NOT NULL) OR (status <> 'closed' AND closed_at IS NULL)"))
+]);
+
+export const marketplaceIncidentEvents = marketplace.table("incident_events", {
+  id: uuid("id").primaryKey(),
+  incidentId: uuid("incident_id").notNull().references(() => marketplaceIncidents.id, { onDelete: "restrict" }),
+  actorStaffPrincipalId: uuid("actor_staff_principal_id").notNull().references(() => staffPrincipals.id, { onDelete: "restrict" }),
+  eventType: varchar("event_type", { length: 24 }).notNull(),
+  reasonCode: varchar("reason_code", { length: 48 }).notNull(),
+  note: varchar("note", { length: 2000 }),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+  idempotencyKey: varchar("idempotency_key", { length: 128 }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
+}, (t) => [
+  index("marketplace_incident_events_incident_created_idx").on(t.incidentId, t.createdAt),
+  uniqueIndex("marketplace_incident_events_idempotency_uidx").on(t.incidentId, t.actorStaffPrincipalId, t.idempotencyKey),
+  check("marketplace_incident_events_type_check", sql.raw("event_type IN ('created','updated','note_added','resolved','closed')")),
+  check("marketplace_incident_events_reason_check", sql.raw("reason_code ~ '^[a-z][a-z0-9_.-]{1,47}$'")),
+  check("marketplace_incident_events_note_check", sql.raw("note IS NULL OR length(note) <= 2000")),
+  check("marketplace_incident_events_metadata_check", sql.raw("jsonb_typeof(metadata) = 'object'"))
+]);
+
 export const supportCases = marketplace.table("support_cases", {
   id: uuid("id").primaryKey(),
   requesterCanonicalUserId: uuid("requester_canonical_user_id").notNull().references(() => canonicalUsers.id, { onDelete: "restrict" }),
@@ -1343,6 +1394,8 @@ export const marketplaceSchema = {
   marketplaceNotificationPreferences,
   marketplaceNotifications,
   marketplaceNotificationDeliveries,
+  marketplaceIncidents,
+  marketplaceIncidentEvents,
   supportCases,
   supportCaseMessages,
   supportCaseEvents

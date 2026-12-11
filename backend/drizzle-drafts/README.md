@@ -42,3 +42,10 @@ All five files remain draft-only. The Worker scheduler is disabled unless an iso
 ## Provider health and kill switch drafts (0046–0047)
 
 `0046_marketplace_apk_scan_provider_health.sql` adds a disabled-by-default provider health record and circuit-breaker state. `0047_marketplace_apk_scan_provider_health_worker_grants.sql` lets the scanner update only circuit telemetry; it cannot change the operator-controlled `enabled` kill switch. The provider remains inactive until a qualified vendor is approved and an operator explicitly enables it. These are draft-only and must be validated on disposable PostgreSQL before any environment rollout.
+
+
+## APK scanning and security release-gate chain (0041–0050)
+
+The Backend CI ephemeral-PostgreSQL job now executes the APK scan/security draft sequence in order: 0041 scan runs, 0042 provider jobs, 0043 immutable provider evidence, 0044 integer cost accounting, 0045 scanner Worker grants, 0046 provider health/kill switch, 0047 health telemetry grants, 0048 disabled provider seed, 0049 signer/security release gate plus catalog assertions, and 0050 artifact scanner grants. CI creates only a disposable `NOLOGIN` scanner role. This validates SQL syntax, dependencies, catalog assertions and grants; it does not promote any draft into the Drizzle migration journal or authorize Neon/Staging/Production changes.
+
+The 0049 signer gate requires a real `signerVerification` provenance object. The current APK poller explicitly does not provide production-grade signer verification, so all hosted artifact release remains blocked. After approved-storage promotion, the scan receipt is matched to the immutable original quarantine object version recorded under `approvedStoragePromotion.sourceStorageObjectVersionId`, not to the approved-copy storage pointer.

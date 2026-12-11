@@ -1271,7 +1271,6 @@ export const marketplaceSchema = {
   domainOutbox,
   projectionEventReceipts,
   projectionAggregateWatermarks,
-  marketplaceAnalyticsEvents,
   supportCases,
   supportCaseMessages,
   supportCaseEvents
@@ -1519,6 +1518,7 @@ export const marketplaceSchema = {
   domainOutbox,
   projectionEventReceipts,
   projectionAggregateWatermarks,
+  marketplaceAnalyticsEvents,
   supportCases,
   supportCaseMessages,
   supportCaseEvents

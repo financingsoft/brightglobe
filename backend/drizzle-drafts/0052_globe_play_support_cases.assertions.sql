@@ -25,6 +25,27 @@ BEGIN
     RAISE EXCEPTION 'Support messages and events must be append-only';
   END IF;
 
+  IF NOT (
+    SELECT c.relrowsecurity FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'marketplace' AND c.relname = 'support_cases'
+  ) OR NOT (
+    SELECT c.relrowsecurity FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'marketplace' AND c.relname = 'support_case_messages'
+  ) OR NOT (
+    SELECT c.relrowsecurity FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'marketplace' AND c.relname = 'support_case_events'
+  ) THEN
+    RAISE EXCEPTION 'Requester support tables must enforce row-level security';
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'marketplace' AND tablename = 'support_case_messages' AND policyname = 'support_case_messages_requester_select')
+     OR NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'marketplace' AND tablename = 'support_cases' AND policyname = 'support_cases_staff_all') THEN
+    RAISE EXCEPTION 'Requester and staff support RLS policies are incomplete';
+  END IF;
+
   IF NOT has_table_privilege('brightglobe_play_developer_app', 'marketplace.support_cases', 'SELECT')
      OR NOT has_table_privilege('brightglobe_play_developer_app', 'marketplace.support_case_messages', 'INSERT')
      OR NOT has_table_privilege('brightglobe_play_developer_app', 'marketplace.support_case_events', 'INSERT')

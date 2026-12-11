@@ -33,4 +33,4 @@ The script clones the pinned verifier source, applies the single-line regression
 
 A passing POC is a candidate-selection milestone only, not approval for integration or release.
 
-The temporary checkout also copies Avast's legacy Unix root helper to a neutral Go filename so the Linux conformance build includes its platform-tagged implementation; this compatibility copy is confined to CI's temporary directory and is not committed or shipped.
+The temporary js/wasm build supplies only the vendored x509 package's platform root hooks. Its systemVerify behavior matches Avast's native Unix implementation (no OS CA-chain validation), and its empty system root pool is isolated to the POC build; it is not a replacement for APK signature or signer-lineage verification.

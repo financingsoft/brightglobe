@@ -80,6 +80,9 @@ CREATE TABLE IF NOT EXISTS marketplace.support_case_events (
 CREATE UNIQUE INDEX IF NOT EXISTS support_case_events_idempotency_uidx
   ON marketplace.support_case_events (case_id, idempotency_key)
   WHERE idempotency_key IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS support_case_events_requester_create_idempotency_uidx
+  ON marketplace.support_case_events (actor_canonical_user_id, idempotency_key)
+  WHERE actor_kind = 'requester' AND event_type = 'case_created' AND idempotency_key IS NOT NULL;
 CREATE INDEX IF NOT EXISTS support_case_events_case_created_idx
   ON marketplace.support_case_events (case_id, created_at, id);
 

@@ -239,3 +239,33 @@ The current `main` branch does not contain `backend/src/services/marketplace-rel
 The candidate branch's public/staff Worker configs also reference R2 artifact buckets that are absent from the connected Cloudflare account, and the corresponding Globe Play Worker scripts are currently provisioned-not-activated with no bindings. Therefore, do not connect app-update notifications to version creation, upload, quarantine, or this unintegrated branch. Preserve the candidate as a **MATURE REUSE CANDIDATE / NOT BASELINED**; any future integration requires a deliberate rebase against current `main`, full contract/schema/security review, exact-head CI, and separately approved resource provisioning/deployment. Do not cherry-pick the entire diverged branch or rebuild its lifecycle from scratch without first evaluating its reusable code.
 
 **Disposition:** Round 9 release/distribution lifecycle remains **OPEN / NOT ACCEPTED**. App-update notification producer remains **BLOCKED ON MAINLINE RELEASE STATE MACHINE**. This source audit does not change Round 10 notification behavior or authorize a release deployment.
+
+## Round 10 current acceptance register — 2026-12-11
+
+**Overall status: IN_PROGRESS / NOT ACCEPTED.** Code PRs are merged and their exact-head CI passed; this is not Staging or Production acceptance.
+
+### Implemented on main; automated checks passed
+
+- Staff capability/RBAC, step-up and four-eyes enforcement, including negative-path coverage.
+- HMAC-chained staff audit writer, append-only event enforcement, audit read/verification and transactional audit coverage for the implemented staff workflows.
+- Staff incident command API, health signals and incident/recovery runbooks.
+- Support case lifecycle, requester-visible replies, staff-only notes, assignment/SLA/escalation and access controls.
+- Privacy-minimized analytics event ingestion, validation, deduplication and bounded batch handling.
+- Notification persistence, preference enforcement, idempotency/retry/dead-letter handling, the implemented support/listing/appeal/publisher-response/session-revocation producers, and the private localized notification inbox UI.
+- Route/OpenAPI/policy documentation and required CI, ephemeral PostgreSQL validation, Worker dry-runs and relevant E2E tests for merged changes.
+
+### Open / blocked gates and accountable owner roles
+
+| Status | Work item | Accountable owner role (individual not yet assigned) | Next action |
+|---|---|---|---|
+| BLOCKED | Password reset/change, email/phone change, 2FA lifecycle and suspicious-login notifications | Identity/Auth owner | Approve a Better Auth integration boundary that proves source-event coverage, atomicity, retry and idempotency without modifying Better Auth core. |
+| BLOCKED | Policy-version change notifications | Product/policy owner | Define a versioned policy lifecycle, effective time, affected-recipient resolution and transactional event/outbox source. |
+| BLOCKED | App-update notifications | Marketplace release owner | Rebaseline and review the unintegrated Round 9 release branch against current main; merge and verify a real release/distribution state machine before emitting publication events. |
+| BLOCKED | External signed audit checkpoints / immutable off-database retention | Security + database/storage owners | Select and approve checkpoint signing-key custody, external retention target and truncation-detection rehearsal. |
+| BLOCKED | Neon restore capability and RPO/RTO | Database owner | Confirm the repository-to-Neon project binding, approve retention/plan decision and RPO/RTO, then perform an authorized Staging PITR restore/tabletop. |
+| BLOCKED | Globe Play R2 artifact storage and Worker bindings | Cloudflare resource owner | Approve the exact quarantine/approved bucket set, lifecycle/lock policy and Staging bindings; verify resources before Worker activation. |
+| BLOCKED | Incident escalation roster and alert thresholds | Incident/on-call owner | Assign named on-call contacts and approve severity thresholds, acknowledgement/quiet-hours policy and delivery channels; then configure and test. |
+| BLOCKED | Formal staff privilege assignments | Security/product owner | Approve individual staff principal grants through existing dual-control governance; catalog registration alone does not grant roles. |
+| BLOCKED | Staging notification dispatch rehearsal | Release + messaging owners | After Staging resources/bindings are approved, run a controlled send to an approved test mailbox and verify opt-in, idempotency and failure handling. |
+
+The owner roles above are not substitutes for named accountable individuals. Until those individuals are assigned and the listed gates are evidenced, the final definition-of-done item remains **OPEN** and Round 10 must not be marked CLOSED or ACCEPTED.

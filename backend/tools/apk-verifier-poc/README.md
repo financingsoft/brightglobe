@@ -34,3 +34,10 @@ The script clones the pinned verifier source, applies the single-line regression
 A passing POC is a candidate-selection milestone only, not approval for integration or release.
 
 The temporary js/wasm build supplies only the vendored x509 package's platform root hooks. Its systemVerify behavior matches Avast's native Unix implementation (no OS CA-chain validation), and its empty system root pool is isolated to the POC build; it is not a replacement for APK signature or signer-lineage verification.
+
+
+## Local Cloudflare workerd runtime experiment
+
+The second-stage harness is under worker/. The CI script copies the compiled Wasm and Go runtime into that isolated fixture, generates a 16 MiB v1-signed APK-shaped ZIP using the JDK, builds the complete fixture Worker with Wrangler dry-run, then starts Wrangler's local workerd runtime bound to 127.0.0.1 only. It verifies the Android apksig v3 rotation fixture twice concurrently and verifies the large v1 sample. The harness records Worker startup time, synchronous verification duration, request bytes, Wasm linear-memory allocation and the full local bundle byte count.
+
+This remains a local runtime test fixture, not a deployed or production Worker. The Wasm linear-memory measurement is not total isolate memory: it excludes JavaScript heap, request buffers and runtime overhead. Local workerd timings are not a Cloudflare production CPU/SLO measurement. Do not treat this as a production load test or as permission to deploy.

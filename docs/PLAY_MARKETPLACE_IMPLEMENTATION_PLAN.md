@@ -87,7 +87,8 @@ V1 must deliver a trustworthy, complete marketplace operating loop, not a thin c
 **Round 10 implementation evidence (partial; Phase 6 remains OPEN):**
 - PR #170 merged: private bounded analytics ingestion, privacy-minimized event schema, UUID deduplication, server-assigned identity/receipt time and client-event trust boundary.
 - PR #171 merged: private notification inbox, optional email preferences, durable Resend delivery state/retries/dead-lettering, and requester-visible support-response notifications.
-- Remaining Phase 6 work: trusted server-side producers for downloads/verified installs/reviews/reports/releases and account/security/policy/app-update notifications; bot filtering, retention, metric reconciliation/aggregates, developer/admin dashboards and exports; app/H5 notification UI; Staging email-send rehearsal. Notification dispatch remains disabled by default. Neither PR applied shared Neon migrations or deployed Production.
+- Remaining Phase 6 work: trusted server-side producers for downloads/verified installs/reviews/reports/releases and account/security/policy/app-update notifications; bot filtering, retention, metric reconciliation/aggregates, developer/admin dashboards and exports; app/H5 notification UI; Staging email-send rehearsal.
+- Round 10 account-security increment (branch pending PR): existing `/me/sessions/:sessionId` and `/me/sessions/revoke-others` actions now write mandatory canonical-user security inbox notifications in the same transaction as session deletion. This closes only user-initiated session-revocation notification coverage; other Better Auth lifecycle notifications remain OPEN and Better Auth core is unchanged. CI/Staging evidence pending. Notification dispatch remains disabled by default. Neither PR applied shared Neon migrations or deployed Production.
 
 ## Phase 7 — CMS and editorial experience
 

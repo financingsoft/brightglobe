@@ -1,0 +1,310 @@
+import { and, count, desc, eq, inArray, notInArray } from "drizzle-orm";
+import type { Database } from "./db/client.js";
+import {
+  marketplaceIncidentEvents,
+  marketplaceIncidents,
+  marketplaceNotificationDeliveries,
+  supportCases
+} from "./db/marketplace-schema.js";
+import { createUuidV7, isUuidV7 } from "./identity/ids.js";
+import { appendTamperEvidentStaffAuditEvent, type StaffAuditKeyring } from "./staff-audit-chain.js";
+
+type MarketplaceTransaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
+export type MarketplaceIncidentType = "availability" | "security" | "data_integrity" | "provider" | "abuse" | "release" | "other";
+export type MarketplaceIncidentSeverity = "sev1" | "sev2" | "sev3" | "sev4";
+export type MarketplaceIncidentStatus = "investigating" | "identified" | "monitoring" | "resolved" | "closed";
+
+export class MarketplaceIncidentError extends Error {
+  constructor(readonly code: "INVALID_INPUT" | "NOT_FOUND" | "CONFLICT" | "INVALID_TRANSITION" | "AUDIT_SIGNING_UNAVAILABLE") {
+    super(code);
+    this.name = "MarketplaceIncidentError";
+  }
+}
+
+const incidentTypes: MarketplaceIncidentType[] = ["availability", "security", "data_integrity", "provider", "abuse", "release", "other"];
+const incidentSeverities: MarketplaceIncidentSeverity[] = ["sev1", "sev2", "sev3", "sev4"];
+const incidentStatuses: MarketplaceIncidentStatus[] = ["investigating", "identified", "monitoring", "resolved", "closed"];
+
+export function canTransitionMarketplaceIncident(from: MarketplaceIncidentStatus, to: MarketplaceIncidentStatus): boolean {
+  if (from === to) return true;
+  const allowed: Record<MarketplaceIncidentStatus, MarketplaceIncidentStatus[]> = {
+    investigating: ["identified", "monitoring"],
+    identified: ["monitoring"],
+    monitoring: ["resolved"],
+    resolved: ["closed"],
+    closed: []
+  };
+  return allowed[from].includes(to);
+}
+
+function validateCommon(input: {
+  title?: string;
+  summary?: string;
+  incidentType?: string;
+  severity?: string;
+  impactSummary?: string | null;
+  reasonCode?: string;
+  note?: string | null;
+  idempotencyKey?: string;
+}) {
+  if (input.title !== undefined && (input.title.trim().length < 1 || input.title.trim().length > 180)) throw new MarketplaceIncidentError("INVALID_INPUT");
+  if (input.summary !== undefined && (input.summary.trim().length < 8 || input.summary.trim().length > 4000)) throw new MarketplaceIncidentError("INVALID_INPUT");
+  if (input.incidentType !== undefined && !incidentTypes.includes(input.incidentType as MarketplaceIncidentType)) throw new MarketplaceIncidentError("INVALID_INPUT");
+  if (input.severity !== undefined && !incidentSeverities.includes(input.severity as MarketplaceIncidentSeverity)) throw new MarketplaceIncidentError("INVALID_INPUT");
+  if (input.impactSummary !== undefined && input.impactSummary !== null && input.impactSummary.length > 1000) throw new MarketplaceIncidentError("INVALID_INPUT");
+  if (input.reasonCode !== undefined && !/^[a-z][a-z0-9_.-]{1,47}$/.test(input.reasonCode)) throw new MarketplaceIncidentError("INVALID_INPUT");
+  if (input.note !== undefined && input.note !== null && input.note.length > 2000) throw new MarketplaceIncidentError("INVALID_INPUT");
+  if (input.idempotencyKey !== undefined && !/^[A-Za-z0-9._:-]{16,128}$/.test(input.idempotencyKey)) throw new MarketplaceIncidentError("INVALID_INPUT");
+}
+
+function requireAuditKeyring(keyring: StaffAuditKeyring | null | undefined): asserts keyring is StaffAuditKeyring {
+  if (!keyring) throw new MarketplaceIncidentError("AUDIT_SIGNING_UNAVAILABLE");
+}
+
+export async function createMarketplaceIncident(db: Database, input: {
+  actorStaffPrincipalId: string;
+  commanderStaffPrincipalId?: string;
+  title: string;
+  summary: string;
+  incidentType: MarketplaceIncidentType;
+  severity: MarketplaceIncidentSeverity;
+  impactSummary?: string | null;
+  reasonCode: string;
+  note?: string | null;
+  idempotencyKey: string;
+  requestId?: string;
+  auditKeyring: StaffAuditKeyring | null;
+  now?: Date;
+}) {
+  requireAuditKeyring(input.auditKeyring);
+  validateCommon(input);
+  if (!isUuidV7(input.actorStaffPrincipalId) ||
+      (input.commanderStaffPrincipalId !== undefined && !isUuidV7(input.commanderStaffPrincipalId))) {
+    throw new MarketplaceIncidentError("INVALID_INPUT");
+  }
+  const now = input.now ?? new Date();
+  return db.transaction(async (tx) => {
+    const [existing] = await tx.select().from(marketplaceIncidents)
+      .where(eq(marketplaceIncidents.idempotencyKey, input.idempotencyKey)).limit(1);
+    if (existing) {
+      if (existing.createdByStaffPrincipalId !== input.actorStaffPrincipalId ||
+          existing.title !== input.title.trim() || existing.summary !== input.summary.trim() ||
+          existing.incidentType !== input.incidentType || existing.severity !== input.severity) {
+        throw new MarketplaceIncidentError("CONFLICT");
+      }
+      return { incident: existing, replayed: true };
+    }
+
+    const incidentId = createUuidV7(now.getTime());
+    const commanderStaffPrincipalId = input.commanderStaffPrincipalId ?? input.actorStaffPrincipalId;
+    const [incident] = await tx.insert(marketplaceIncidents).values({
+      id: incidentId,
+      title: input.title.trim(),
+      summary: input.summary.trim(),
+      incidentType: input.incidentType,
+      severity: input.severity,
+      status: "investigating",
+      impactSummary: input.impactSummary?.trim() || null,
+      commanderStaffPrincipalId,
+      createdByStaffPrincipalId: input.actorStaffPrincipalId,
+      idempotencyKey: input.idempotencyKey,
+      detectedAt: now,
+      acknowledgedAt: now,
+      version: 1,
+      createdAt: now,
+      updatedAt: now
+    }).returning();
+    await tx.insert(marketplaceIncidentEvents).values({
+      id: createUuidV7(now.getTime() + 1),
+      incidentId,
+      actorStaffPrincipalId: input.actorStaffPrincipalId,
+      eventType: "created",
+      reasonCode: input.reasonCode,
+      note: input.note?.trim() || null,
+      metadata: { severity: input.severity, incidentType: input.incidentType, commanderStaffPrincipalId },
+      idempotencyKey: input.idempotencyKey,
+      createdAt: now
+    });
+    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {
+      actorStaffId: input.actorStaffPrincipalId,
+      action: "globe.play.incident.created",
+      reason: input.reasonCode,
+      requestId: input.requestId,
+      metadata: { incidentId, severity: input.severity, incidentType: input.incidentType },
+      now
+    });
+    return { incident, replayed: false };
+  });
+}
+
+export async function listMarketplaceIncidents(db: Database, input: {
+  limit?: number;
+  status?: MarketplaceIncidentStatus;
+  severity?: MarketplaceIncidentSeverity;
+  before?: Date;
+}) {
+  const limit = Math.max(1, Math.min(input.limit ?? 50, 100));
+  const filters = [
+    ...(input.status ? [eq(marketplaceIncidents.status, input.status)] : []),
+    ...(input.severity ? [eq(marketplaceIncidents.severity, input.severity)] : []),
+    ...(input.before ? [lt(marketplaceIncidents.createdAt, input.before)] : [])
+  ];
+  return db.select().from(marketplaceIncidents)
+    .where(filters.length ? and(...filters) : undefined)
+    .orderBy(desc(marketplaceIncidents.createdAt), desc(marketplaceIncidents.id))
+    .limit(limit);
+}
+
+export async function getMarketplaceIncident(db: Database, incidentId: string) {
+  const [incident] = await db.select().from(marketplaceIncidents)
+    .where(eq(marketplaceIncidents.id, incidentId)).limit(1);
+  if (!incident) throw new MarketplaceIncidentError("NOT_FOUND");
+  const events = await db.select().from(marketplaceIncidentEvents)
+    .where(eq(marketplaceIncidentEvents.incidentId, incidentId))
+    .orderBy(desc(marketplaceIncidentEvents.createdAt), desc(marketplaceIncidentEvents.id))
+    .limit(100);
+  return { ...incident, events };
+}
+
+export async function updateMarketplaceIncident(db: Database, input: {
+  incidentId: string;
+  actorStaffPrincipalId: string;
+  expectedVersion: number;
+  status?: MarketplaceIncidentStatus;
+  severity?: MarketplaceIncidentSeverity;
+  commanderStaffPrincipalId?: string;
+  title?: string;
+  summary?: string;
+  impactSummary?: string | null;
+  reasonCode: string;
+  note?: string | null;
+  idempotencyKey: string;
+  requestId?: string;
+  auditKeyring: StaffAuditKeyring | null;
+  now?: Date;
+}) {
+  requireAuditKeyring(input.auditKeyring);
+  validateCommon(input);
+  if (!isUuidV7(input.incidentId) || !isUuidV7(input.actorStaffPrincipalId) ||
+      (input.commanderStaffPrincipalId !== undefined && !isUuidV7(input.commanderStaffPrincipalId)) ||
+      !Number.isInteger(input.expectedVersion) || input.expectedVersion < 1) {
+    throw new MarketplaceIncidentError("INVALID_INPUT");
+  }
+  const now = input.now ?? new Date();
+  return db.transaction(async (tx) => {
+    const [existingEvent] = await tx.select({ id: marketplaceIncidentEvents.id })
+      .from(marketplaceIncidentEvents).where(and(
+        eq(marketplaceIncidentEvents.incidentId, input.incidentId),
+        eq(marketplaceIncidentEvents.actorStaffPrincipalId, input.actorStaffPrincipalId),
+        eq(marketplaceIncidentEvents.idempotencyKey, input.idempotencyKey)
+      )).limit(1);
+    const [current] = await tx.select().from(marketplaceIncidents)
+      .where(eq(marketplaceIncidents.id, input.incidentId)).limit(1);
+    if (!current) throw new MarketplaceIncidentError("NOT_FOUND");
+    if (existingEvent) return { incident: current, replayed: true };
+    if (current.version !== input.expectedVersion) throw new MarketplaceIncidentError("CONFLICT");
+    if (current.status === "closed") throw new MarketplaceIncidentError("INVALID_TRANSITION");
+
+    const nextStatus = input.status ?? current.status as MarketplaceIncidentStatus;
+    if (!canTransitionMarketplaceIncident(current.status as MarketplaceIncidentStatus, nextStatus)) {
+      throw new MarketplaceIncidentError("INVALID_TRANSITION");
+    }
+    const nextSeverity = input.severity ?? current.severity as MarketplaceIncidentSeverity;
+    const nextCommander = input.commanderStaffPrincipalId ?? current.commanderStaffPrincipalId;
+    const title = input.title?.trim() ?? current.title;
+    const summary = input.summary?.trim() ?? current.summary;
+    const impactSummary = input.impactSummary === undefined ? current.impactSummary : input.impactSummary?.trim() || null;
+    const changed = nextStatus !== current.status || nextSeverity !== current.severity ||
+      nextCommander !== current.commanderStaffPrincipalId || title !== current.title ||
+      summary !== current.summary || impactSummary !== current.impactSummary || Boolean(input.note?.trim());
+    if (!changed) throw new MarketplaceIncidentError("INVALID_INPUT");
+
+    const resolvedAt = nextStatus === "resolved" ? now : current.resolvedAt;
+    const closedAt = nextStatus === "closed" ? now : current.closedAt;
+    const [incident] = await tx.update(marketplaceIncidents).set({
+      status: nextStatus,
+      severity: nextSeverity,
+      commanderStaffPrincipalId: nextCommander,
+      title,
+      summary,
+      impactSummary,
+      resolvedAt,
+      closedAt,
+      version: current.version + 1,
+      updatedAt: now
+    }).where(and(
+      eq(marketplaceIncidents.id, input.incidentId),
+      eq(marketplaceIncidents.version, input.expectedVersion)
+    )).returning();
+    if (!incident) throw new MarketplaceIncidentError("CONFLICT");
+
+    const eventType = nextStatus === "closed" ? "closed" : nextStatus === "resolved" ? "resolved" :
+      (input.note?.trim() && nextStatus === current.status && nextSeverity === current.severity &&
+       nextCommander === current.commanderStaffPrincipalId && title === current.title &&
+       summary === current.summary && impactSummary === current.impactSummary) ? "note_added" : "updated";
+    const metadata = {
+      fromStatus: current.status, toStatus: nextStatus,
+      fromSeverity: current.severity, toSeverity: nextSeverity,
+      commanderChanged: nextCommander !== current.commanderStaffPrincipalId,
+      version: incident.version
+    };
+    await tx.insert(marketplaceIncidentEvents).values({
+      id: createUuidV7(now.getTime() + 1),
+      incidentId: input.incidentId,
+      actorStaffPrincipalId: input.actorStaffPrincipalId,
+      eventType,
+      reasonCode: input.reasonCode,
+      note: input.note?.trim() || null,
+      metadata,
+      idempotencyKey: input.idempotencyKey,
+      createdAt: now
+    });
+    const action = eventType === "closed" ? "globe.play.incident.closed" :
+      eventType === "resolved" ? "globe.play.incident.resolved" :
+      eventType === "note_added" ? "globe.play.incident.note.added" : "globe.play.incident.updated";
+    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {
+      actorStaffId: input.actorStaffPrincipalId,
+      action,
+      reason: input.reasonCode,
+      requestId: input.requestId,
+      metadata: { incidentId: input.incidentId, ...metadata },
+      now
+    });
+    return { incident, replayed: false };
+  });
+}
+
+export async function getMarketplaceOperationsHealth(db: Database, now = new Date()) {
+  const [incidentRows, deadLetterRows, supportRows] = await Promise.all([
+    db.select({ severity: marketplaceIncidents.severity, value: count() })
+      .from(marketplaceIncidents)
+      .where(notInArray(marketplaceIncidents.status, ["resolved", "closed"]))
+      .groupBy(marketplaceIncidents.severity),
+    db.select({ value: count() }).from(marketplaceNotificationDeliveries)
+      .where(eq(marketplaceNotificationDeliveries.status, "dead_letter")),
+    db.select({ status: supportCases.status, value: count() }).from(supportCases)
+      .where(notInArray(supportCases.status, ["resolved", "closed"]))
+      .groupBy(supportCases.status)
+  ]);
+  const incidentsBySeverity = { sev1: 0, sev2: 0, sev3: 0, sev4: 0 };
+  for (const row of incidentRows) {
+    if (row.severity in incidentsBySeverity) incidentsBySeverity[row.severity as keyof typeof incidentsBySeverity] = Number(row.value);
+  }
+  const openIncidents = Object.values(incidentsBySeverity).reduce((sum, value) => sum + value, 0);
+  const openSupportCases = supportRows.reduce((sum, row) => sum + Number(row.value), 0);
+  const escalatedSupportCases = Number(supportRows.find((row) => row.status === "escalated")?.value ?? 0);
+  const deadLetterNotifications = Number(deadLetterRows[0]?.value ?? 0);
+  const status = incidentsBySeverity.sev1 > 0 ? "critical" :
+    incidentsBySeverity.sev2 > 0 || deadLetterNotifications > 0 || escalatedSupportCases > 0 ? "degraded" : "healthy";
+  return {
+    status,
+    generatedAt: now.toISOString(),
+    signals: {
+      openIncidents,
+      incidentsBySeverity,
+      openSupportCases,
+      escalatedSupportCases,
+      deadLetterNotifications
+    }
+  };
+}

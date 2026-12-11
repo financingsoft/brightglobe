@@ -919,10 +919,16 @@ export const staffAuditEvents = pgTable("staff_audit_events", {
   reason: varchar("reason", { length: 1000 }).notNull(),
   metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
   requestId: varchar("request_id", { length: 128 }),
+  chainSequence: bigint("chain_sequence", { mode: "number" }),
+  previousHash: varchar("previous_hash", { length: 64 }),
+  eventHash: varchar("event_hash", { length: 64 }),
+  keyId: varchar("key_id", { length: 64 }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
 }, (table) => [
   index("staff_audit_events_actor_created_idx").on(table.actorStaffId, table.createdAt),
   index("staff_audit_events_subject_created_idx").on(table.subjectStaffId, table.createdAt),
+  uniqueIndex("staff_audit_events_chain_sequence_uidx").on(table.chainSequence).where(sql.raw("chain_sequence IS NOT NULL")),
+  check("staff_audit_events_chain_sequence_check", sql.raw("chain_sequence IS NULL OR chain_sequence > 0")),
   check("staff_audit_events_reason_check", sql`length(trim(${table.reason})) BETWEEN 1 AND 1000`)
 ]);
 

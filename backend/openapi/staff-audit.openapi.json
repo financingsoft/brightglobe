@@ -207,6 +207,10 @@
                             },
                             "deadLetterNotifications": {
                               "type": "integer"
+                            },
+                            "expiredNotificationLeases": {
+                              "type": "integer",
+                              "minimum": 0
                             }
                           }
                         }

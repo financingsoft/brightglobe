@@ -126,6 +126,12 @@ function payloadForRow(row: StaffAuditChainRow) {
   };
 }
 
+export async function verifyStaffAuditRow(row: StaffAuditChainRow, keyring: StaffAuditKeyring): Promise<boolean> {
+  if (!row.chainSequence || !row.previousHash || !row.eventHash || !row.keyId || !Object.hasOwn(keyring.keys, row.keyId)) return false;
+  const expectedHash = await hmacSha256(keyring.keys[row.keyId], canonicalizeStaffAuditPayload(payloadForRow(row)));
+  return expectedHash === row.eventHash;
+}
+
 export async function verifyStaffAuditChain(
   rows: StaffAuditChainRow[],
   keyring: StaffAuditKeyring
@@ -174,13 +180,26 @@ export async function appendTamperEvidentStaffAuditEvent(
   const executor = db as AuditExecutor;
   await executor.execute(sql`SELECT pg_advisory_xact_lock(${STAFF_AUDIT_LOCK_ID})`);
   const [head] = await executor.select({
+    id: staffAuditEvents.id,
+    actorStaffId: staffAuditEvents.actorStaffId,
+    subjectStaffId: staffAuditEvents.subjectStaffId,
+    action: staffAuditEvents.action,
+    reason: staffAuditEvents.reason,
+    metadata: staffAuditEvents.metadata,
+    requestId: staffAuditEvents.requestId,
     chainSequence: staffAuditEvents.chainSequence,
-    eventHash: staffAuditEvents.eventHash
+    previousHash: staffAuditEvents.previousHash,
+    eventHash: staffAuditEvents.eventHash,
+    keyId: staffAuditEvents.keyId,
+    createdAt: staffAuditEvents.createdAt
   }).from(staffAuditEvents)
     .where(isNotNull(staffAuditEvents.chainSequence))
     .orderBy(desc(staffAuditEvents.chainSequence))
     .limit(1);
 
+  if (head && !(await verifyStaffAuditRow(head, keyring))) {
+    throw new Error("The current staff audit chain head failed HMAC verification; refusing to append.");
+  }
   const chainSequence = (head?.chainSequence ?? 0) + 1;
   const previousHash = head?.eventHash ?? STAFF_AUDIT_GENESIS_HASH;
   const id = createUuidV7(now.getTime());

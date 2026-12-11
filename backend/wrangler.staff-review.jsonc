@@ -18,6 +18,7 @@
     "staging": {
       "name": "globe-play-staff-review-staging",
       "workers_dev": false,
+      "triggers": { "crons": ["*/5 * * * *"] },
       "vars": {
         "NODE_ENV": "production",
         "SMS_ENABLED": "false",

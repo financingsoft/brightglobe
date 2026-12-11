@@ -128,7 +128,9 @@ function payloadForRow(row: StaffAuditChainRow) {
 
 export async function verifyStaffAuditRow(row: StaffAuditChainRow, keyring: StaffAuditKeyring): Promise<boolean> {
   if (!row.chainSequence || !row.previousHash || !row.eventHash || !row.keyId || !Object.hasOwn(keyring.keys, row.keyId)) return false;
-  const expectedHash = await hmacSha256(keyring.keys[row.keyId], canonicalizeStaffAuditPayload(payloadForRow(row)));
+  const key = keyring.keys[row.keyId];
+  if (!key) return false;
+  const expectedHash = await hmacSha256(key, canonicalizeStaffAuditPayload(payloadForRow(row)));
   return expectedHash === row.eventHash;
 }
 
@@ -148,7 +150,9 @@ export async function verifyStaffAuditChain(
     ) {
       return { valid: false, checked: expectedSequence - 1, lastSequence: expectedSequence - 1, failure: "CHAIN_LINK_INVALID" };
     }
-    const expectedHash = await hmacSha256(keyring.keys[row.keyId], canonicalizeStaffAuditPayload(payloadForRow(row)));
+    const key = keyring.keys[row.keyId];
+    if (!key) return { valid: false, checked: expectedSequence - 1, lastSequence: expectedSequence - 1, failure: "CHAIN_LINK_INVALID" };
+    const expectedHash = await hmacSha256(key, canonicalizeStaffAuditPayload(payloadForRow(row)));
     if (expectedHash !== row.eventHash) {
       return { valid: false, checked: expectedSequence - 1, lastSequence: expectedSequence - 1, failure: "EVENT_HASH_INVALID" };
     }

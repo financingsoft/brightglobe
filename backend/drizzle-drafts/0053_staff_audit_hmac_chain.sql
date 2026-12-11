@@ -35,7 +35,7 @@ COMMENT ON COLUMN public.staff_audit_events.key_id IS
   'Identifier of the HMAC key used; key material is held only in Worker secrets.';
 
 CREATE OR REPLACE FUNCTION public.require_staff_audit_hmac_chain()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql AS $staff_audit$
 BEGIN
   IF NEW.chain_sequence IS NULL
      OR NEW.previous_hash IS NULL
@@ -45,7 +45,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$staff_audit$;
 
 DROP TRIGGER IF EXISTS staff_audit_events_require_chain ON public.staff_audit_events;
 CREATE TRIGGER staff_audit_events_require_chain

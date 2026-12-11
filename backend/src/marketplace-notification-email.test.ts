@@ -25,6 +25,18 @@ test("notification email safely escapes content and resolves only same-origin re
   assert.equal(message.html.includes("<Account update>"), false);
 });
 
+test("notification email rejects external and path-traversal targets", () => {
+  const message = buildMarketplaceNotificationEmail({
+    classification: "optional",
+    notifications: [
+      { title: "External", body: "Safe summary", targetPath: "//evil.example/path" },
+      { title: "Traversal", body: "Safe summary", targetPath: "/../../outside" }
+    ]
+  }, { linkOrigin: "https://open.globeapps.com" });
+  assert.doesNotMatch(message.html, /evil\.example|outside/);
+  assert.doesNotMatch(message.text, /evil\.example|outside/);
+});
+
 test("mandatory notification email is clearly classified and does not expose private payload fields", () => {
   const message = buildMarketplaceNotificationEmail({
     classification: "mandatory",

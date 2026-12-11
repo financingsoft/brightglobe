@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, lte, or } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lte, or } from "drizzle-orm";
 import type { Database } from "./db/client.js";
 import {
   marketplaceNotificationDeliveries,
@@ -109,16 +109,20 @@ export async function dispatchMarketplaceNotificationEmails(db: Database, input:
     .innerJoin(marketplaceNotifications, eq(marketplaceNotifications.id, marketplaceNotificationDeliveries.notificationId))
     .innerJoin(providerIdentities, and(
       eq(providerIdentities.canonicalUserId, marketplaceNotifications.recipientCanonicalUserId),
-      eq(providerIdentities.provider, "better_auth_email")
+      eq(providerIdentities.provider, "better_auth_email"),
+      eq(user.emailVerified, true)
     ))
     .innerJoin(user, eq(user.id, providerIdentities.providerSubject))
     .where(and(
       inArray(marketplaceNotificationDeliveries.id, claimed.map((row) => row.id)),
       eq(marketplaceNotificationDeliveries.status, "processing"),
       eq(marketplaceNotificationDeliveries.leaseOwner, leaseOwner)
-    ));
+    )).orderBy(desc(providerIdentities.verifiedAt), desc(providerIdentities.createdAt));
 
-  const foundIds = new Set(rows.map((row) => row.deliveryId));
+  const uniqueRows = new Map<string, (typeof rows)[number]>();
+  for (const row of rows) if (!uniqueRows.has(row.deliveryId)) uniqueRows.set(row.deliveryId, row);
+  const deliveryRows = Array.from(uniqueRows.values());
+  const foundIds = new Set(deliveryRows.map((row) => row.deliveryId));
   const missingIds = claimed.map((row) => row.id).filter((id) => !foundIds.has(id));
   if (missingIds.length) {
     await db.update(marketplaceNotificationDeliveries).set({
@@ -134,7 +138,7 @@ export async function dispatchMarketplaceNotificationEmails(db: Database, input:
   }
 
   const groups = new Map<string, typeof rows>();
-  for (const row of rows) {
+  for (const row of deliveryRows) {
     const bucket = row.frequency === "immediate" ? row.deliveryId : row.nextAttemptAt.toISOString();
     const key = [row.recipientCanonicalUserId, row.classification, row.frequency, bucket].join(":");
     const group = groups.get(key) ?? [];

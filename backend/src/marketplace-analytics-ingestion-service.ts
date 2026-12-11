@@ -75,16 +75,20 @@ export async function ingestMarketplaceAnalyticsEvents(
     }
   }
 
-  for (const event of events) {
-    if (event.appVersionId) {
-      if (!event.appId) {
-        throw new MarketplaceAnalyticsIngestionError("INVALID_INPUT", "An app version requires its parent app reference.");
-      }
-      const [version] = await db.select({ id: appVersions.id }).from(appVersions)
-        .where(and(eq(appVersions.id, event.appVersionId), eq(appVersions.appId, event.appId))).limit(1);
-      if (!version) {
-        throw new MarketplaceAnalyticsIngestionError("NOT_FOUND", "An analytics event references an app version outside its app.");
-      }
+  const versionPairs = events.flatMap((event) => {
+    if (!event.appVersionId) return [];
+    if (!event.appId) {
+      throw new MarketplaceAnalyticsIngestionError("INVALID_INPUT", "An app version requires its parent app reference.");
+    }
+    return [{ appVersionId: event.appVersionId, appId: event.appId }];
+  });
+  if (versionPairs.length) {
+    const versionIds = [...new Set(versionPairs.map((pair) => pair.appVersionId))];
+    const versions = await db.select({ id: appVersions.id, appId: appVersions.appId })
+      .from(appVersions).where(inArray(appVersions.id, versionIds));
+    const appIdByVersion = new Map(versions.map((version) => [version.id, version.appId]));
+    if (versionPairs.some((pair) => appIdByVersion.get(pair.appVersionId) !== pair.appId)) {
+      throw new MarketplaceAnalyticsIngestionError("NOT_FOUND", "An analytics event references an app version outside its app.");
     }
   }
 

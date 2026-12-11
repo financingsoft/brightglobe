@@ -30,7 +30,7 @@ test("notification inbox is private, authenticated and scoped to the canonical s
 test("notification preferences expose only optional email settings", async () => {
   const { routes, calls } = createRoutes();
   const response = await routes.request("/me/notification-preferences", {
-    method: "PUT",
+    method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ emailOptionalEnabled: true, emailFrequency: "daily" })
   });

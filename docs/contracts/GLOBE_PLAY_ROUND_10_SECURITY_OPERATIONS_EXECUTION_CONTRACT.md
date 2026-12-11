@@ -296,3 +296,13 @@ Signer continuity must compare against the latest previous artifact that is both
 
 
 The current gate accepts only APK Signature Schemes v1, v2, v3 and v3.1. APK Signature Scheme v4 is excluded until a verifier that validates its separate `.idsig` evidence is reviewed and integrated.
+
+
+
+## APK signer verifier candidate audit — 2026-12-11
+
+The private scanner already buffers APK bytes in a JavaScript ArrayBuffer up to 32 MiB. A Wasm verifier must reuse that buffer without an additional full APK copy where possible, and prove 128 MB isolate memory, 64 MiB uncompressed bundle, CPU and concurrency headroom.
+
+Avast apkverifier is the primary POC candidate (mature AOSP apksig test coverage, v1/v2/v3/v3.1 and rotation lineage), but LGPL-3.0 needs legal review and source review found a v3 max-SDK comparison typo that must be patched. apksig-go is rejected for production due v2 public-key mismatch comparison, ignored v3 lineage decode errors/current-signer binding, incomplete v4 Merkle-root verification, missing committed APK fixtures and unbounded ZIP entry allocation. droidsaw-apk is a BSD-3-Clause research fallback with fuzz/Kani coverage but broad YARA-X dependencies, whole-APK memory use, RSA-only v1 and no demonstrated Worker Wasm build. Android's official apksig remains the test oracle.
+
+Next step is an isolated Avast Wasm POC with a JS-backed bounded ReadSeeker, official AOSP fixture tests, patched max-SDK regression and measured memory/CPU/bundle size. No production integration, new Worker or v4 acceptance is authorized by this audit.

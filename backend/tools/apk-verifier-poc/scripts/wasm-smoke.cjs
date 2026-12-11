@@ -6,8 +6,12 @@ async function main() {
   const go = new globalThis.Go();
   const wasm = fs.readFileSync(process.env.WASM);
   const { instance } = await WebAssembly.instantiate(wasm, go.importObject);
+  let resolveReady;
+  const ready = new Promise((resolve) => { resolveReady = resolve; });
+  globalThis.__GlobeApkVerifierReady = () => resolveReady();
   go.run(instance).catch((error) => process.stderr.write(String(error) + "\n"));
-  await new Promise((resolve) => setImmediate(resolve));
+  await ready;
+  globalThis.__GlobeApkVerifierReady = undefined;
   assert.ok(globalThis.GlobeApkVerifier, "Go/Wasm verifier API was not initialized");
   const apk = fs.readFileSync(process.env.FIXTURE);
   const bytes = new Uint8Array(apk.buffer, apk.byteOffset, apk.byteLength);

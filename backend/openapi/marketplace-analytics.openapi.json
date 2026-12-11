@@ -10,7 +10,7 @@
       "post": {
         "operationId": "ingestMarketplaceAnalyticsEvents",
         "summary": "Ingest a bounded batch of marketplace analytics events",
-        "description": "Requires an authenticated canonical BrightGlobe user. Accepts 1-50 versioned events. The server overwrites canonicalUserId, receivedAt and botClassification. Client submissions cannot create install_verified events. Event UUIDs are idempotent. Responses are private no-store.",
+        "description": "Requires an authenticated canonical BrightGlobe user. Accepts 1-50 client-observable events only: impression, detail_view, search, search_result_click and outbound_store_click. Domain events such as bookmarks, follows, download lifecycle, verified installs, reviews, reports and releases must be emitted by their trusted server-side workflows. The server overwrites canonicalUserId, receivedAt and botClassification. Event UUIDs are idempotent. Responses are private no-store.",
         "requestBody": {
           "required": true,
           "content": {
@@ -60,15 +60,7 @@
                             "detail_view",
                             "search",
                             "search_result_click",
-                            "bookmark",
-                            "follow_developer",
-                            "outbound_store_click",
-                            "download_authorized",
-                            "download_started",
-                            "download_completed",
-                            "review_submitted",
-                            "report_submitted",
-                            "release_published"
+                            "outbound_store_click"
                           ]
                         },
                         "occurredAt": {
@@ -167,7 +159,7 @@
             "description": "Canonical user session is missing or invalid"
           },
           "403": {
-            "description": "Client attempted to submit trusted-only verified-install evidence"
+            "description": "Client attempted to submit a domain-owned or trusted-only event type"
           },
           "404": {
             "description": "Referenced app or app version does not exist or does not belong to the app"

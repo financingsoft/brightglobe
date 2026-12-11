@@ -26,8 +26,10 @@ const child = spawn("npx", [
   stdio: ["ignore", "pipe", "pipe"],
 });
 
+let stdout = "";
 let stderr = "";
-child.stdout.on("data", () => {});
+let lastHealth = "not attempted";
+child.stdout.on("data", (chunk) => { stdout += chunk.toString(); });
 child.stderr.on("data", (chunk) => { stderr += chunk.toString(); });
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -35,17 +37,19 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function waitForWorker() {
   for (let attempt = 0; attempt < 120; attempt += 1) {
     if (child.exitCode !== null) {
-      throw new Error("wrangler dev exited before becoming ready:\n" + stderr);
+      throw new Error("wrangler dev exited before becoming ready:\nstdout:\n" + stdout + "\nstderr:\n" + stderr);
     }
     try {
       const response = await fetch(baseUrl + "/health");
-      if (response.ok) return response.json();
+      const responseText = await response.text();
+      lastHealth = response.status + " " + responseText;
+      if (response.ok) return JSON.parse(responseText);
     } catch {
       // The local workerd listener is not ready yet.
     }
     await delay(250);
   }
-  throw new Error("Timed out waiting for local workerd:\n" + stderr);
+  throw new Error("Timed out waiting for local workerd. Last health response: " + lastHealth + "\nstdout:\n" + stdout + "\nstderr:\n" + stderr);
 }
 
 async function verify(bytes) {

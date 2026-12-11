@@ -25,6 +25,14 @@ BEGIN
     RAISE EXCEPTION 'Support messages and events must be append-only';
   END IF;
 
+  IF NOT has_table_privilege('brightglobe_play_developer_app', 'marketplace.support_cases', 'SELECT')
+     OR NOT has_table_privilege('brightglobe_play_developer_app', 'marketplace.support_case_messages', 'INSERT')
+     OR NOT has_table_privilege('brightglobe_play_developer_app', 'marketplace.support_case_events', 'INSERT')
+     OR has_table_privilege('brightglobe_play_developer_app', 'marketplace.support_cases', 'UPDATE')
+     OR has_table_privilege('brightglobe_play_developer_app', 'marketplace.support_case_events', 'DELETE') THEN
+    RAISE EXCEPTION 'Requester Worker must have only bounded support-case create/read access';
+  END IF;
+
   IF NOT has_table_privilege('brightglobe_play_staff_review_app', 'marketplace.support_cases', 'UPDATE') THEN
     RAISE EXCEPTION 'Staff review role must update support case state';
   END IF;

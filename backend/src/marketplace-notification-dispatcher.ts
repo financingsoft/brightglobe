@@ -24,7 +24,7 @@ const MAX_DIGEST_ITEMS = 20;
 const LEASE_MS = 120_000;
 const MAX_ATTEMPTS = 8;
 
-function retryAt(now: Date, attempt: number): Date {
+export function marketplaceNotificationRetryAt(now: Date, attempt: number): Date {
   const delay = Math.min(60 * 60_000, 60_000 * 2 ** Math.min(Math.max(attempt - 1, 0), 6));
   return new Date(now.getTime() + delay);
 }
@@ -43,7 +43,7 @@ function providerErrorCode(error: unknown): string {
   return "provider_unexpected_error";
 }
 
-function isPermanentProviderFailure(error: unknown): boolean {
+export function isPermanentMarketplaceNotificationFailure(error: unknown): boolean {
   return error instanceof MarketplaceNotificationProviderError &&
     error.status !== null && error.status >= 400 && error.status < 500 && error.status !== 429;
 }
@@ -189,12 +189,12 @@ export async function dispatchMarketplaceNotificationEmails(db: Database, input:
           const errorCode = providerErrorCode(error);
           for (const row of chunk) {
             const attempts = row.attemptCount + 1;
-            const permanent = isPermanentProviderFailure(error);
+            const permanent = isPermanentMarketplaceNotificationFailure(error);
             const exhausted = permanent || attempts >= MAX_ATTEMPTS;
             await db.update(marketplaceNotificationDeliveries).set({
               status: exhausted ? "dead_letter" : "pending",
               attemptCount: attempts,
-              nextAttemptAt: retryAt(now, attempts),
+              nextAttemptAt: marketplaceNotificationRetryAt(now, attempts),
               leaseOwner: null,
               leaseExpiresAt: null,
               lastErrorCode: errorCode,

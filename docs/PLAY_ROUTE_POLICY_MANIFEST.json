@@ -1195,6 +1195,62 @@
       ],
       "notes": "Existing Staff Review Worker moderation decision route; only a pending response revision attached to a currently published review and app can be approved/rejected, using globe.play.review.moderate and staff audit.",
       "implementationStatus": "implemented-module"
+    },
+    {
+      "id": "requester-support-case-list-api",
+      "pattern": "/api/v1/play/me/support-cases",
+      "surface": "marketplace-api",
+      "access": "authenticated",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "notes": "Lists only the authenticated canonical user's support cases. Private no-store; requester tenant scope is enforced in the transaction and database row-level security.",
+      "implementationStatus": "implemented-module"
+    },
+    {
+      "id": "requester-support-case-create-api",
+      "pattern": "/api/v1/play/support-cases",
+      "surface": "marketplace-api",
+      "access": "authenticated",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "notes": "Creates a support case and initial requester-visible message with idempotency; no staff-only fields accepted. Private no-store.",
+      "implementationStatus": "implemented-module"
+    },
+    {
+      "id": "requester-support-case-detail-api",
+      "pattern": "/api/v1/play/support-cases/{caseId}",
+      "surface": "marketplace-api",
+      "access": "authenticated",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "notes": "Returns only the requester's own case and requester-visible messages; staff-only notes and events are excluded by service and row-level security.",
+      "implementationStatus": "implemented-module"
+    },
+    {
+      "id": "requester-support-case-message-api",
+      "pattern": "/api/v1/play/support-cases/{caseId}/messages",
+      "surface": "marketplace-api",
+      "access": "authenticated",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "notes": "Appends a requester-visible message to the requester's own non-closed case using an idempotency key; private no-store.",
+      "implementationStatus": "implemented-module"
     }
   ]
 }

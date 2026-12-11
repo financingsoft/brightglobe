@@ -1297,7 +1297,7 @@
       "locale": "none",
       "cacheKey": [],
       "invalidationTags": [],
-      "notes": "Accepts a bounded batch of 1-50 versioned client events. Canonical user identity and receipt time are server-assigned; event UUIDs deduplicate retries. Client submissions cannot assert verified installs or bot classification. No precise location, raw IP, or device fingerprint is accepted.",
+      "notes": "Accepts a bounded batch of 1-50 client-observable events only (impression, detail view, search, search-result click and outbound-store click). Canonical identity, receipt time and bot classification are server-assigned; event UUIDs deduplicate retries. Bookmarks, follows, download lifecycle, verified installs, reviews, reports and releases must be emitted by trusted server-side domain workflows. No precise location, raw IP or device fingerprint is accepted.",
       "implementationStatus": "implemented"
     }
   ]

@@ -66,6 +66,12 @@ jobs:
         working-directory: backend
         run: npm run db:migrate
 
+      - name: Apply staff audit chain draft migration
+        working-directory: backend
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle-drafts/0053_staff_audit_hmac_chain.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle-drafts/0053_staff_audit_hmac_chain.assertions.sql
+
       - name: Unit and BG PostgreSQL integration tests
         working-directory: backend
         env:

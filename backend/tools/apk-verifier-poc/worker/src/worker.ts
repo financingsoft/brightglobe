@@ -49,7 +49,7 @@ function getRuntime(): Promise<RuntimeState> {
 
       try {
         const go = new globalThis.Go();
-        const { instance } = await WebAssembly.instantiate(wasmModule, go.importObject);
+        const instance = await WebAssembly.instantiate(wasmModule, go.importObject);
         void go.run(instance).catch((error: unknown) => {
           runtimeFailure = error instanceof Error ? error.message : String(error);
           rejectReady(error);

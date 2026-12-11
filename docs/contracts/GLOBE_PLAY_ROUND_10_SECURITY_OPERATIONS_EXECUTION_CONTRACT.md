@@ -47,7 +47,7 @@ Do not create a second identity provider, parallel staff principal, duplicate qu
 - Staff access governance, treasury recovery, support mutations, restricted evidence access, and audit-read/verification events use the shared chained writer. Business mutation and audit append share one transaction.
 - Verification is bounded to 10,000 chained events per online request. Legacy rows predating the chain remain visible as `legacyUnchainedEvents` and are explicitly excluded from the verified count.
 - A database-only HMAC chain does not detect truncation of the entire tail if a privileged database operator can delete rows. External signed checkpoints or immutable off-database retention remain required before stronger tamper-evidence/retention claims. Do not call this WORM.
-- This tranche chains staff access governance, treasury recovery, support mutations and restricted support access, listing review claims/findings/change requests/decisions, listing appeal and report actions, review moderation/appeals/enforcement, publisher-response decisions, restricted evidence access, and audit-read/verification events. Distribution changes and incident-management actions still use their domain event records and remain OPEN for HMAC-chain integration.
+- This tranche chains staff access governance, treasury recovery, support mutations and restricted support access, listing review claims/findings/change requests/decisions, listing appeal and report actions, review moderation/appeals/enforcement, publisher-response decisions, restricted evidence access, audit-read/verification events, and (in Round 10 PR #172) incident create/update/resolve/close actions. Distribution changes remain OPEN for HMAC-chain integration. Incident HMAC integration is implemented on the PR branch but remains subject to exact-head CI and Staging verification.
 
 ### 2.3 Support cases
 
@@ -159,3 +159,16 @@ Round 10 is complete only when:
 - [ ] all unresolved items have OPEN/IN_PROGRESS/BLOCKED status, owner and next action.
 
 Passing a documentation-only change does not satisfy Round 10. Production deployment and shared Neon migration remain separately gated.
+
+
+## Round 10 implementation evidence — PR #172 (2026-12-11)
+
+**Branch evidence only; CI pending; not merged, deployed, or Staging-verified.**
+
+- Added privileged incident APIs to the existing Staff Review Worker: operations health, bounded incident list, incident detail/timeline, create and update. Reads require `globe.play.incident.read`; mutations require `globe.play.incident.manage` and a fresh action-bound staff step-up grant.
+- Incident mutations append the canonical HMAC staff-audit event in the same database transaction as the incident and event records. Incident event rows are append-only at the PostgreSQL trigger layer. Optimistic version checks, idempotency fingerprint checks, active commander validation and forward-only lifecycle transitions are implemented.
+- Operations health aggregates open incidents by severity, support backlog, notification dead letters and expired processing leases. The Staff Review Worker already applies shared origin controls, IP rate limiting and private no-store headers.
+- OpenAPI and route-policy manifest entries are updated. Lifecycle unit tests and SQL/schema assertions cover the new constraints.
+- The incident runbook now includes the ten minimum scenario playbooks and role-based escalation ownership. The backup/restore runbook proposes Neon RPO ≤15 minutes and RTO ≤4 hours strictly as planning targets pending approval and capability verification; R2 recovery targets remain unassigned.
+- **OPEN/BLOCKED:** distribution HMAC audit integration; verified escalation roster; Neon PITR/retention and R2 protection; approved RPO/RTO; Staging restore/tabletop rehearsal; service-specific alert thresholds and external monitoring integration; exact-head CI results and authorization/idempotency integration tests.
+- No shared Neon migration, Staging migration/deploy, Production deployment, secret change, DNS change, R2 exposure or external provider activation was performed.

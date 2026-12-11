@@ -15,12 +15,39 @@ import { createMarketplaceApp } from "./services/marketplace-apps.js";
 import {
   editMarketplaceReview, getMarketplaceReviewVoteStatuses, listMarketplaceUserReviews, MarketplaceReviewError, submitMarketplaceReview, voteOnMarketplaceReview, withdrawMarketplaceReview
 } from "./marketplace-reviews.js";
-import { claimReviewModeration, ReviewModerationAssignmentError, decideReviewModeration, recordReviewModerationFinding, requestReviewEnforcement, decideReviewEnforcement, decidePublisherResponse } from "./marketplace-review-moderation-service.js";
+import {
+  claimReviewModeration as claimReviewModerationRaw,
+  ReviewModerationAssignmentError,
+  decideReviewModeration as decideReviewModerationRaw,
+  recordReviewModerationFinding as recordReviewModerationFindingRaw,
+  requestReviewEnforcement as requestReviewEnforcementRaw,
+  decideReviewEnforcement as decideReviewEnforcementRaw,
+  decidePublisherResponse as decidePublisherResponseRaw
+} from "./marketplace-review-moderation-service.js";
+import { parseStaffAuditKeyring } from "./staff-audit-chain.js";
 import { createMarketplacePublisherResponse, editMarketplacePublisherResponse, getMarketplacePublisherResponse, MarketplacePublisherResponseError } from "./marketplace-publisher-responses.js";
 import {
   bookmarkMarketplaceApp, followMarketplaceDeveloper, followMarketplaceDeveloperBySlug, getMarketplaceAppBookmarkStatus, getMarketplaceDeveloperFollowStatusBySlug, listMarketplaceUserLibrary,
   removeMarketplaceAppBookmark, unfollowMarketplaceDeveloper, unfollowMarketplaceDeveloperBySlug
 } from "./marketplace-user-interactions.js";
+
+const testAuditKeyring = parseStaffAuditKeyring(
+  JSON.stringify({ "integration-test": btoa("01234567890123456789012345678901") }),
+  "integration-test"
+)!;
+
+const claimReviewModeration = (db: Database, input: Omit<Parameters<typeof claimReviewModerationRaw>[1], "auditKeyring">) =>
+  claimReviewModerationRaw(db, { ...input, auditKeyring: testAuditKeyring });
+const recordReviewModerationFinding = (db: Database, input: Omit<Parameters<typeof recordReviewModerationFindingRaw>[1], "auditKeyring">) =>
+  recordReviewModerationFindingRaw(db, { ...input, auditKeyring: testAuditKeyring });
+const decideReviewModeration = (db: Database, input: Omit<Parameters<typeof decideReviewModerationRaw>[1], "auditKeyring">) =>
+  decideReviewModerationRaw(db, { ...input, auditKeyring: testAuditKeyring });
+const requestReviewEnforcement = (db: Database, input: Omit<Parameters<typeof requestReviewEnforcementRaw>[1], "auditKeyring">) =>
+  requestReviewEnforcementRaw(db, { ...input, auditKeyring: testAuditKeyring });
+const decideReviewEnforcement = (db: Database, input: Omit<Parameters<typeof decideReviewEnforcementRaw>[1], "auditKeyring">) =>
+  decideReviewEnforcementRaw(db, { ...input, auditKeyring: testAuditKeyring });
+const decidePublisherResponse = (db: Database, input: Omit<Parameters<typeof decidePublisherResponseRaw>[1], "auditKeyring">) =>
+  decidePublisherResponseRaw(db, { ...input, auditKeyring: testAuditKeyring });
 
 const connectionString = process.env.LOCAL_DATABASE_URL;
 

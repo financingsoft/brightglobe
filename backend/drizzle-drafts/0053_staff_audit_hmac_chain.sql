@@ -20,11 +20,11 @@ ALTER TABLE public.staff_audit_events
       AND event_hash IS NOT NULL
       AND key_id IS NOT NULL
       AND length(previous_hash) = 64
-      AND previous_hash ~ '^[a-f0-9]+'
+      AND previous_hash !~ '[^a-f0-9]'
       AND length(event_hash) = 64
-      AND event_hash ~ '^[a-f0-9]+'
+      AND event_hash !~ '[^a-f0-9]'
       AND length(key_id) BETWEEN 1 AND 64
-      AND key_id ~ '^[A-Za-z0-9._-]+'
+      AND key_id !~ '[^A-Za-z0-9._-]'
     )
   );
 

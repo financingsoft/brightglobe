@@ -73,10 +73,12 @@ Do not create a second identity provider, parallel staff principal, duplicate qu
 
 ### 2.5 Notifications
 
-- Reuse existing notification delivery infrastructure and transactional outbox patterns.
-- Enforce user channel/frequency preferences for non-essential messages. Mandatory security/account notices are clearly classified and cannot be silently downgraded.
-- Use idempotent delivery keys, bounded retries, dead-letter visibility, delivery state, and safe template rendering.
-- Never place secrets, private moderation evidence, or sensitive security findings in email/push payloads.
+- Reuse the existing canonical identity, marketplace PostgreSQL schema, private Marketplace Worker five-minute scheduled trigger, and existing Resend credentials already used for developer invitation mail. Do not add a Queue, Worker, database, notification vendor, or provider dependency.
+- Persist the in-app inbox and email delivery state transactionally with the originating domain action. Notification idempotency keys are unique in PostgreSQL; provider sends use Resend's idempotency header.
+- In-app notifications are always available. Optional email is opt-in and disabled by default; immediate, daily, and weekly UTC delivery windows are supported. Mandatory security/account notices bypass optional email preferences and are never downgraded by this preference API.
+- Use bounded delivery batches, atomic leases, a maximum of eight attempts, exponential retry backoff capped at one hour, explicit dead-letter state, and provider-submitted state. Submitted means the provider accepted the request, not that the recipient mailbox confirmed delivery.
+- Render only safe, server-authored notification summaries with escaped HTML and validated same-origin relative links. Never place secrets, private moderation evidence, requester message contents from restricted cases, or sensitive security findings in email payloads.
+- NOTIFICATION_DISPATCH_ENABLED remains false in base and Staging configuration until a separately approved Staging send rehearsal. No production dispatch is enabled by this implementation.
 
 ### 2.6 Incidents and recovery
 

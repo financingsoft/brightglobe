@@ -440,6 +440,16 @@ export async function requestListingChanges(
       metadata: { submissionId: submission.id, draftRevisionIds, reasonCode },
       now: now
     });
+    await createMarketplaceNotificationInTransaction(tx, {
+      recipientCanonicalUserId: submission.submittedByCanonicalUserId,
+      eventType: "listing.review.changes_requested",
+      category: "review",
+      classification: "optional",
+      title: "Your app listing needs changes",
+      body: "The listing review has requested changes. Open the developer console to review the requested next steps.",
+      idempotencyKey: "listing-review-changes-requested:" + submission.id,
+      now
+    });
     return { submissionId: submission.id, status: "changes_requested", draftRevisionIds, replayed: false };
   });
 }

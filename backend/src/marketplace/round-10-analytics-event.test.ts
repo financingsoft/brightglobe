@@ -84,11 +84,16 @@ test("client ingestion overwrites identity, receipt time and bot classification"
   assert.equal(prepared.botClassification, "unknown");
 });
 
-test("client ingestion cannot manufacture verified-install evidence", () => {
+test("client ingestion rejects verified installs and domain-owned lifecycle events", () => {
   assert.throws(() => prepareMarketplaceAnalyticsEvent({
     ...base,
     eventName: "install_verified",
     verificationEvidenceId: "018f0000-0000-7000-8000-000000000003"
+  }, "018f0000-0000-7000-8000-000000000004"), (error: unknown) =>
+    error instanceof MarketplaceAnalyticsIngestionError && error.code === "FORBIDDEN");
+  assert.throws(() => prepareMarketplaceAnalyticsEvent({
+    ...base,
+    eventName: "download_completed"
   }, "018f0000-0000-7000-8000-000000000004"), (error: unknown) =>
     error instanceof MarketplaceAnalyticsIngestionError && error.code === "FORBIDDEN");
 });

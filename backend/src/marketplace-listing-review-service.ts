@@ -103,9 +103,7 @@ export async function claimListingReview(
       evidence: { assignmentId },
       createdAt: now
     });
-    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {
-      + 2),
-      actorStaffId: input.staffPrincipalId,
+    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {actorStaffId: input.staffPrincipalId,
       subjectStaffId: null,
       action: "globe.play.listing.review.claim",
       reason,
@@ -218,9 +216,7 @@ export async function recordListingReviewFinding(
       idempotencyKey: key,
       createdAt: now
     });
-    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {
-      + 1),
-      actorStaffId: input.staffPrincipalId,
+    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {actorStaffId: input.staffPrincipalId,
       subjectStaffId: null,
       action: "globe.play.listing.review.finding",
       reason: note.slice(0, 1000),
@@ -434,9 +430,7 @@ export async function requestListingChanges(
       idempotencyKey: key,
       createdAt: now
     });
-    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {
-      + 101),
-      actorStaffId: input.staffPrincipalId,
+    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {actorStaffId: input.staffPrincipalId,
       subjectStaffId: null,
       action: "globe.play.listing.review.request_changes",
       reason: note.slice(0, 1000),
@@ -587,9 +581,7 @@ export async function decideListingReview(
       idempotencyKey: key,
       createdAt: now
     });
-    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {
-      + 1),
-      actorStaffId: input.approverStaffPrincipalId,
+    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {actorStaffId: input.approverStaffPrincipalId,
       subjectStaffId: assignment.reviewerStaffPrincipalId,
       action: "globe.play.listing." + input.decision,
       reason: note.slice(0, 1000),

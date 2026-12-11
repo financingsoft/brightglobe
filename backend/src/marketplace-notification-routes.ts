@@ -75,6 +75,10 @@ export function createMarketplaceNotificationRoutes(dependencies: MarketplaceNot
     if (!user) return respond(context, { error: { code: "UNAUTHORIZED", message: "A valid BrightGlobe session is required." } }, 401);
     const rate = await limited(context, dependencies, user.canonicalUserId, "write");
     if (rate) return rate;
+    const body = await context.req.json().catch(() => null);
+    if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).length !== 0) {
+      return respond(context, { error: { code: "INVALID_INPUT", message: "An empty JSON object is required." } }, 400);
+    }
     const notificationId = context.req.param("notificationId");
     if (!uuidV7.safeParse(notificationId).success) {
       return respond(context, { error: { code: "NOT_FOUND", message: "The notification was not found." } }, 404);

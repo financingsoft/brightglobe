@@ -7,7 +7,7 @@ import type { Database } from "../db/client.js";
 import { schema } from "../db/schema.js";
 import {
   appListingAppeals, appListingAppealEvents, appListingRevisions,
-  appListingReviewEvents, appListingSubmissions, marketplaceSchema
+  appListingReviewEvents, appListingSubmissions, marketplaceNotifications, marketplaceSchema
 } from "../db/marketplace-schema.js";
 import { createUuidV7 } from "../identity/ids.js";
 import { parseStaffAuditKeyring } from "../staff-audit-chain.js";
@@ -254,6 +254,11 @@ test("listing appeals are tenant-authorized, idempotent, append-only and four-ey
     });
     assert.equal(decisionReplay.replayed, true);
     assert.deepEqual(decisionReplay.draftRevisionIds, decision.draftRevisionIds);
+    const appealNotifications = await db.select().from(marketplaceNotifications)
+      .where(eq(marketplaceNotifications.recipientCanonicalUserId, ownerId));
+    assert.equal(appealNotifications.filter((item) => item.eventType === "listing.appeal.decided").length, 1);
+    assert.equal(appealNotifications[0]?.classification, "optional");
+    assert.equal(appealNotifications[0]?.category, "review");
 
     const [submission] = await db.select().from(appListingSubmissions).where(eq(appListingSubmissions.id, submissionId));
     assert.equal(submission?.status, "changes_requested");

@@ -76,6 +76,7 @@ async function aggregateRun(input: {
   const allFailed = jobs.every((job) => job.status === "failed" || job.status === "expired" ||
     (job.status === "manual_review" && (job.verdict === "error" || job.verdict === "unsupported")));
   const [artifact] = await input.database.select({
+    id: appArtifacts.id,
     storageObjectVersionId: appArtifacts.storageObjectVersionId,
     signerFingerprint: appArtifacts.signerFingerprint,
     provenance: appArtifacts.provenance

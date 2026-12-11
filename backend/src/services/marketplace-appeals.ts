@@ -268,9 +268,7 @@ export async function claimMarketplaceListingAppeal(
       idempotencyKey: key,
       createdAt: now
     });
-    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {
-      + 1),
-      actorStaffId: input.staffPrincipalId,
+    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {actorStaffId: input.staffPrincipalId,
       subjectStaffId: null,
       action: "globe.play.listing.appeal_claimed",
       reason,
@@ -359,9 +357,7 @@ export async function recordMarketplaceListingAppealFinding(
       idempotencyKey: key,
       createdAt: now
     });
-    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {
-      + 1),
-      actorStaffId: input.staffPrincipalId,
+    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {actorStaffId: input.staffPrincipalId,
       subjectStaffId: null,
       action: "globe.play.listing.appeal_finding_recorded",
       reason: note.slice(0, 1000),
@@ -559,9 +555,7 @@ export async function decideMarketplaceListingAppeal(
       idempotencyKey: null,
       createdAt: now
     });
-    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {
-      + 2),
-      actorStaffId: input.staffPrincipalId,
+    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {actorStaffId: input.staffPrincipalId,
       subjectStaffId: null,
       action: "globe.play.listing.appeal_decided",
       reason: note.slice(0, 1000),

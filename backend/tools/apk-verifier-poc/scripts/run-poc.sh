@@ -3,7 +3,11 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(mktemp -d)"
-trap 'rm -rf "$TMP"' EXIT
+cleanup() {
+  rm -f "$ROOT/worker/src/apk-verifier.wasm" "$ROOT/worker/src/wasm_exec.js"
+  rm -rf "$TMP"
+}
+trap cleanup EXIT
 
 APKVERIFIER_COMMIT="d0e1a791cd5ab5b84eb6f271d59ac3b2a9771071"
 APK_SIG_REF="android14-s1-release"

@@ -514,3 +514,6 @@ Status: **MERGED / EXACT_HEAD_CI_PASSED / DRAFT_SQL_EPHEMERAL_PG_PASSED / NO_SHA
 
 
 Signer verification evidence contract is now explicit: the structured verifier proof must bind verified status, verifier version, signature scheme, signer fingerprint, exact APK SHA-256, original quarantine object version, evidence digest and verified timestamp. Artifact, scan-run and provenance signer fingerprints must match. A signer change is accepted only with validated rotation proof/lineage including the prior approved signer. Continuity is based on the latest prior artifact that is both approved and clean, not rejected/pending uploads. Fingerprint shape alone cannot produce a clean scan result.
+
+
+Current accepted APK signature schemes are v1/v2/v3/v3.1 only. v4 remains blocked until a verifier can validate the separate `.idsig` evidence and bind it to the exact APK.

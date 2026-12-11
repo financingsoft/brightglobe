@@ -76,7 +76,7 @@ Audit read endpoints also append a minimal audit-read event. Read events are ret
 
 - Staff access proposal, approval, expiry, execution, principal provisioning, role assignment/revocation, suspension and activation.
 - Treasury recovery proposal, approval, expiry and execution.
-- Globe Play support messages/notes, case assignment, case status transitions, and restricted support-case detail reads.
+- Globe Play support messages/notes, case assignment, case status transitions, restricted queue visibility, and restricted support-case detail reads.
 - Restricted listing appeal evidence metadata and restricted report evidence/copyright fields.
 - Staff audit-chain verification and staff access/treasury audit reads.
 

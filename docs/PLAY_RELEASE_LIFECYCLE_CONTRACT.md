@@ -207,3 +207,8 @@ An experiment-only harness is implemented at `backend/tools/apk-verifier-poc/`. 
 ### 11.4 Local workerd runtime validation experiment — PR #185 scope
 
 A local-only Wrangler/workerd fixture is being added to the isolated verifier POC. It is not a deployed Worker and does not alter the marketplace private Worker. CI will test Wasm initialization, concurrent v3 fixture verification and a generated 16 MiB v1-signed APK, while recording startup time, verification duration, Wasm linear-memory bytes and complete local bundle size. Wasm linear memory is not total isolate memory; local timings do not establish production CPU or memory limits. No deployment, production integration or signer-evidence activation is authorized.
+
+
+### 11.5 Local workerd runtime results — PR #185 merged (2026-12-12)
+
+PR #185 (`3ba48cd092a1937e0195ebd7bfc8a06c83df94e4`) passed all four exact-head CI checks. Local Wrangler/workerd ran the Go/Wasm verifier successfully: 20 ms startup, 159 ms for the generated 16 MiB v1-signed sample, 8 MiB Wasm linear memory and 7,005,605-byte full local Worker dry-run bundle; two concurrent v3 rotation requests passed. These do not establish total isolate memory or production CPU performance. Continue with ZIP/resource-abuse testing, sustained concurrency and legal review before considering runtime integration. No production release is authorized by this POC.

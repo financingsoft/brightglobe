@@ -40,7 +40,7 @@ async function waitForWorker() {
       throw new Error("wrangler dev exited before becoming ready:\nstdout:\n" + stdout + "\nstderr:\n" + stderr);
     }
     try {
-      const response = await fetch(baseUrl + "/health");
+      const response = await fetch(baseUrl + "/health", { signal: AbortSignal.timeout(1000) });
       const responseText = await response.text();
       lastHealth = response.status + " " + responseText;
       if (response.ok) return JSON.parse(responseText);

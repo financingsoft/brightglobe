@@ -3,6 +3,7 @@ import { createApp } from "./app.js";
 import { createAuth } from "./auth.js";
 import { parseEnvironment, type WorkerBindings } from "./config/env.js";
 import { createDatabase } from "./db/client.js";
+import { parseStaffAuditKeyring } from "./staff-audit-chain.js";
 import { treasuryAccounts } from "./db/schema.js";
 import { createSolanaGateway } from "./blockchain/solana/gateway.js";
 import { scanConfiguredBgAsset, IndexerAssetNotConfiguredError } from "./indexer/indexer-service.js";
@@ -43,6 +44,14 @@ const worker = {
       }, { status: 503 });
     }
 
+    let auditKeyring;
+    try {
+      auditKeyring = parseStaffAuditKeyring(env.STAFF_AUDIT_HMAC_KEYS, env.STAFF_AUDIT_HMAC_ACTIVE_KEY_ID);
+    } catch (error: unknown) {
+      console.error("[BrightGlobe Worker] Invalid staff audit keyring configuration:", { errorType: error instanceof Error ? error.name : "unknown" });
+      return Response.json({ error: { code: "SERVICE_CONFIGURATION_ERROR", message: "The staff audit signing configuration is invalid." } }, { status: 503 });
+    }
+
     const { db, pool } = createDatabase(env.DATABASE_URL);
     const pendingBackgroundTasks = new Set<Promise<unknown>>();
     const scheduleBackgroundTask = (promise: Promise<unknown>) => {
@@ -57,7 +66,7 @@ const worker = {
 
     try {
       const auth = createAuth(db, env, scheduleBackgroundTask);
-      const response = await createApp({ db, auth, env }).fetch(request, bindings);
+      const response = await createApp({ db, auth, env, auditKeyring }).fetch(request, bindings);
 
       // Keep the request-scoped pool alive until Better Auth's deferred work is done.
       const cleanup = Promise.allSettled([...pendingBackgroundTasks]).then(async () => {

@@ -166,3 +166,14 @@ test("does not use malformed historical signer fingerprints as continuity eviden
     previousSignerFingerprint: "not-a-fingerprint"
   })), false);
 });
+
+test("rejects APK signature schemes that the approved verifier does not support", () => {
+  assert.equal(hasVerifiedApkSignerEvidence(input({
+    provenance: {
+      signerVerification: {
+        ...BASE_SIGNER_VERIFICATION,
+        signatureScheme: "v4"
+      }
+    }
+  })), false);
+});

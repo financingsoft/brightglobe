@@ -1,4 +1,4 @@
-import { and, desc, isNotNull, sql } from "drizzle-orm";
+import { desc, eq, isNotNull, sql } from "drizzle-orm";
 import type { Database } from "./db/client.js";
 import { staffAuditEvents } from "./db/schema.js";
 import { createUuidV7 } from "./identity/ids.js";
@@ -203,6 +203,19 @@ export async function appendTamperEvidentStaffAuditEvent(
 
   if (head && !(await verifyStaffAuditRow(head, keyring))) {
     throw new Error("The current staff audit chain head failed HMAC verification; refusing to append.");
+  }
+  if (head) {
+    if (head.chainSequence === 1) {
+      if (head.previousHash !== STAFF_AUDIT_GENESIS_HASH) throw new Error("The staff audit chain genesis link is invalid; refusing to append.");
+    } else {
+      const [previous] = await executor.select({ eventHash: staffAuditEvents.eventHash })
+        .from(staffAuditEvents)
+        .where(eq(staffAuditEvents.chainSequence, head.chainSequence! - 1))
+        .limit(1);
+      if (!previous || previous.eventHash !== head.previousHash) {
+        throw new Error("The staff audit chain head does not link to its predecessor; refusing to append.");
+      }
+    }
   }
   const chainSequence = (head?.chainSequence ?? 0) + 1;
   const previousHash = head?.eventHash ?? STAFF_AUDIT_GENESIS_HASH;

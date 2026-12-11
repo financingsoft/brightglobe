@@ -17,6 +17,7 @@ import { auditEvents } from "../db/marketplace-schema.js";
 import { staffAuditEvents } from "../db/schema.js";
 import { appendTamperEvidentStaffAuditEvent, type StaffAuditKeyring } from "../staff-audit-chain.js";
 import { createUuidV7, isUuidV7 } from "../identity/ids.js";
+import { createMarketplaceNotificationInTransaction } from "../marketplace-notification-service.js";
 
 export class MarketplaceAppealError extends Error {
   constructor(readonly code: "INVALID_INPUT" | "NOT_FOUND" | "FORBIDDEN" | "INVALID_STATE" | "CONFLICT" | "IDEMPOTENCY_CONFLICT" | "FOUR_EYES_REQUIRED", message: string) {
@@ -561,6 +562,16 @@ export async function decideMarketplaceListingAppeal(
       reason: note.slice(0, 1000),
       metadata: { appealId: appeal.id, submissionId: submission.id, outcome: input.outcome, reasonCode, draftRevisionIds },
       now: now
+    });
+    await createMarketplaceNotificationInTransaction(tx, {
+      recipientCanonicalUserId: appeal.appellantCanonicalUserId,
+      eventType: "listing.appeal.decided",
+      category: "review",
+      classification: "optional",
+      title: "Your listing appeal has been decided",
+      body: "The review of your listing appeal is complete. Open the developer console to see the decision and next steps.",
+      idempotencyKey: "listing-appeal-decision:" + appeal.id,
+      now
     });
     return { appealId: appeal.id, submissionId: submission.id, status: input.outcome, draftRevisionIds, replayed: false };
   });

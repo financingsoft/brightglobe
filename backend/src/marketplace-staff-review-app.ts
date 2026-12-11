@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNotNull, isNull, notInArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, notInArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import type { BetterAuthInstance } from "./auth.js";
@@ -11,6 +11,7 @@ import { claimReviewModeration, ReviewModerationAssignmentError, recordReviewMod
 import { staffAuditEvents } from "./db/schema.js";
 import { createUuidV7, isUuidV7 } from "./identity/ids.js";
 import { appendStaffSupportMessage, assignStaffSupportCase, getStaffSupportCase, listStaffSupportCases, SupportCaseServiceError, transitionStaffSupportCase } from "./marketplace-support-case-service.js";
+import { appendTamperEvidentStaffAuditEvent, verifyStaffAuditChain, StaffAuditSigningUnavailableError, type StaffAuditKeyring } from "./staff-audit-chain.js";
 import { claimListingReview, ListingReviewAssignmentError, recordListingReviewFinding, ListingReviewFindingError, requestListingChanges, ListingReviewChangesRequestedError, decideListingReview, ListingReviewDecisionError } from "./marketplace-listing-review-service.js";
 import { claimMarketplaceListingAppeal, decideMarketplaceListingAppeal, MarketplaceAppealError, recordMarketplaceListingAppealFinding } from "./services/marketplace-appeals.js";
 import {
@@ -28,6 +29,7 @@ interface StaffReviewAppOptions {
   auth: BetterAuthInstance;
   allowedOrigins: string[];
   rateLimiter: StaffReviewRateLimitBinding;
+  auditKeyring?: StaffAuditKeyring | null;
 }
 
 function privateJson(data: unknown, status = 200) {
@@ -162,17 +164,38 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     if (status && !["open", "in_progress", "waiting_requester", "waiting_internal", "escalated", "resolved", "closed"].includes(status)) {
       return privateJson({ error: { code: "INVALID_STATUS", message: "The support case status is invalid." } }, 400);
     }
-    const permissions = context.get("staffAuth").permissions;
+    const staff = context.get("staffAuth");
+    const canReadRestricted = staff.permissions.has("globe.play.evidence.read");
+    const auditKeyring = options.auditKeyring;
+    if (canReadRestricted && !auditKeyring) return privateJson({ error: { code: "AUDIT_SIGNING_UNAVAILABLE", message: "Staff audit signing is not configured." } }, 503);
     const rawBefore = context.req.query("before");
     const before = rawBefore ? new Date(rawBefore) : undefined;
     if (before && Number.isNaN(before.getTime())) return privateJson({ error: { code: "INVALID_CURSOR", message: "The before cursor must be an ISO timestamp." } }, 400);
-    const data = await listStaffSupportCases(options.db, { limit, status: status as never, before, canReadRestricted: permissions.has("globe.play.evidence.read") });
+    const data = await listStaffSupportCases(options.db, { limit, status: status as never, before, canReadRestricted });
+    if (canReadRestricted && auditKeyring) {
+      await options.db.transaction(async (tx) => appendTamperEvidentStaffAuditEvent(tx, auditKeyring, {
+        actorStaffId: staff.staffPrincipalId,
+        action: "globe.play.support.restricted_queue.read",
+        reason: "Read the support queue with restricted case visibility.",
+        requestId: context.req.header("CF-Ray") ?? undefined,
+        metadata: { returnedCases: data.length, statusFilter: status ?? null, before: before?.toISOString() ?? null },
+        now: new Date()
+      }));
+    }
     return privateJson({ data });
   });
 
   supportRoutes.get("/support-cases/:caseId", createRequireStaffPermission(options.db, options.auth, "globe.play.support.read"), async (context) => {
+    const auditKeyring = options.auditKeyring;
+    if (!auditKeyring) return privateJson({ error: { code: "AUDIT_SIGNING_UNAVAILABLE", message: "Staff audit signing is not configured." } }, 503);
     try {
-      const data = await getStaffSupportCase(options.db, context.req.param("caseId"), context.get("staffAuth").permissions.has("globe.play.evidence.read"));
+      const staff = context.get("staffAuth");
+      const data = await getStaffSupportCase(options.db, context.req.param("caseId"), {
+        canReadRestricted: staff.permissions.has("globe.play.evidence.read"),
+        staffPrincipalId: staff.staffPrincipalId,
+        auditKeyring,
+        requestId: context.req.header("CF-Ray") ?? undefined
+      });
       return privateJson({ data });
     } catch (error) {
       if (error instanceof SupportCaseServiceError) return privateJson({ error: { code: error.code, message: error.message } }, error.code === "NOT_FOUND" ? 404 : error.code === "FORBIDDEN" ? 403 : 400);
@@ -181,6 +204,8 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
   });
 
   supportRoutes.post("/support-cases/:caseId/messages", createRequireStaffPermission(options.db, options.auth, "globe.play.support.respond"), async (context) => {
+    const auditKeyring = options.auditKeyring;
+    if (!auditKeyring) return privateJson({ error: { code: "AUDIT_SIGNING_UNAVAILABLE", message: "Staff audit signing is not configured." } }, 503);
     const body = await context.req.json().catch(() => null) as { body?: unknown; visibility?: unknown } | null;
     if (!body || typeof body.body !== "string" || (body.visibility !== "requester" && body.visibility !== "internal")) {
       return privateJson({ error: { code: "INVALID_INPUT", message: "A message body and valid visibility are required." } }, 400);
@@ -190,7 +215,8 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
         caseId: context.req.param("caseId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId,
         body: body.body, visibility: body.visibility, idempotencyKey: context.req.header("Idempotency-Key") ?? "",
         canReadRestricted: context.get("staffAuth").permissions.has("globe.play.evidence.read"),
-        requestId: context.req.header("CF-Ray") ?? undefined
+        requestId: context.req.header("CF-Ray") ?? undefined,
+        auditKeyring
       });
       return privateJson({ data: result }, result.replayed ? 200 : 201);
     } catch (error) {
@@ -203,6 +229,8 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
   });
 
   supportRoutes.post("/support-cases/:caseId/assignment", createRequireStaffPermission(options.db, options.auth, "globe.play.support.assign"), async (context) => {
+    const auditKeyring = options.auditKeyring;
+    if (!auditKeyring) return privateJson({ error: { code: "AUDIT_SIGNING_UNAVAILABLE", message: "Staff audit signing is not configured." } }, 503);
     const body = await context.req.json().catch(() => null) as { assigneeStaffPrincipalId?: unknown; expectedVersion?: unknown } | null;
     if (!body || typeof body.assigneeStaffPrincipalId !== "string" || typeof body.expectedVersion !== "number") {
       return privateJson({ error: { code: "INVALID_INPUT", message: "An assignee staff principal and expectedVersion are required." } }, 400);
@@ -213,7 +241,8 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
         assigneeStaffPrincipalId: body.assigneeStaffPrincipalId, expectedVersion: body.expectedVersion,
         idempotencyKey: context.req.header("Idempotency-Key") ?? "",
         requestId: context.req.header("CF-Ray") ?? undefined,
-        canReadRestricted: context.get("staffAuth").permissions.has("globe.play.evidence.read")
+        canReadRestricted: context.get("staffAuth").permissions.has("globe.play.evidence.read"),
+        auditKeyring
       });
       return privateJson({ data: result }, result.replayed ? 200 : 201);
     } catch (error) {
@@ -232,6 +261,8 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     }
     return createRequireStaffPermission(options.db, options.auth, "globe.play.support.assign")(context, next);
   }, async (context) => {
+    const auditKeyring = options.auditKeyring;
+    if (!auditKeyring) return privateJson({ error: { code: "AUDIT_SIGNING_UNAVAILABLE", message: "Staff audit signing is not configured." } }, 503);
     const body = await context.req.json().catch(() => null) as { action?: unknown; expectedVersion?: unknown; reasonCode?: unknown } | null;
     if (!body || typeof body.action !== "string" || typeof body.expectedVersion !== "number" || typeof body.reasonCode !== "string") {
       return privateJson({ error: { code: "INVALID_INPUT", message: "Action, expectedVersion and reasonCode are required." } }, 400);
@@ -242,7 +273,8 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
         action: body.action as never, expectedVersion: body.expectedVersion,
         permissions: context.get("staffAuth").permissions, reasonCode: body.reasonCode,
         canReadRestricted: context.get("staffAuth").permissions.has("globe.play.evidence.read"),
-        idempotencyKey: context.req.header("Idempotency-Key") ?? "", requestId: context.req.header("CF-Ray") ?? undefined
+        idempotencyKey: context.req.header("Idempotency-Key") ?? "", requestId: context.req.header("CF-Ray") ?? undefined,
+        auditKeyring
       });
       return privateJson({ data: result });
     } catch (error) {
@@ -252,6 +284,48 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
       }
       throw error;
     }
+  });
+
+  supportRoutes.post("/audit/verify", createRequireStaffPermission(options.db, options.auth, "globe.play.audit.read"), async (context) => {
+    const auditKeyring = options.auditKeyring;
+    if (!auditKeyring) return privateJson({ error: { code: "AUDIT_SIGNING_UNAVAILABLE", message: "Staff audit signing is not configured." } }, 503);
+    const rows = await options.db.select({
+      id: staffAuditEvents.id,
+      actorStaffId: staffAuditEvents.actorStaffId,
+      subjectStaffId: staffAuditEvents.subjectStaffId,
+      action: staffAuditEvents.action,
+      reason: staffAuditEvents.reason,
+      metadata: staffAuditEvents.metadata,
+      requestId: staffAuditEvents.requestId,
+      chainSequence: staffAuditEvents.chainSequence,
+      previousHash: staffAuditEvents.previousHash,
+      eventHash: staffAuditEvents.eventHash,
+      keyId: staffAuditEvents.keyId,
+      createdAt: staffAuditEvents.createdAt
+    }).from(staffAuditEvents)
+      .where(isNotNull(staffAuditEvents.chainSequence))
+      .orderBy(asc(staffAuditEvents.chainSequence))
+      .limit(10001);
+    if (rows.length > 10000) {
+      return privateJson({ error: { code: "AUDIT_CHAIN_TOO_LARGE", message: "The audit chain exceeds the bounded online verification window." } }, 413);
+    }
+    const legacyRows = await options.db.select({ count: sql<number>`count(*)::int` }).from(staffAuditEvents)
+      .where(isNull(staffAuditEvents.chainSequence));
+    const legacyUnchainedEvents = legacyRows[0]?.count ?? 0;
+    const verification = await verifyStaffAuditChain(rows, auditKeyring);
+    if (!verification.valid) {
+      return privateJson({ data: { valid: false, checked: verification.checked, lastSequence: verification.lastSequence, failure: verification.failure } }, 409);
+    }
+    const staffPrincipalId = context.get("staffAuth").staffPrincipalId;
+    await options.db.transaction(async (tx) => appendTamperEvidentStaffAuditEvent(tx, auditKeyring, {
+      actorStaffId: staffPrincipalId,
+      action: "globe.play.audit.chain.verified",
+      reason: "Staff audit chain integrity verification completed.",
+      requestId: context.req.header("CF-Ray") ?? undefined,
+      metadata: { verifiedThroughSequence: verification.lastSequence, checkedEvents: verification.checked, legacyUnchainedEvents },
+      now: new Date()
+    }));
+    return privateJson({ data: { valid: true, checked: verification.checked, verifiedThroughSequence: verification.lastSequence, legacyUnchainedEvents, failure: null } });
   });
 
   const listingRoutes = new Hono<{ Variables: StaffAuthVariables }>();
@@ -387,7 +461,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
           submissionId,
           staffPrincipalId: context.get("staffAuth").staffPrincipalId,
           reason: body.reason
-        });
+        , auditKeyring: options.auditKeyring!});
         return privateJson({ data: result }, 201);
       } catch (error) {
         if (error instanceof ListingReviewAssignmentError) {
@@ -426,7 +500,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
           reasonCode: body.reasonCode,
           note: body.note,
           evidence: body.evidence as Record<string, unknown> | undefined
-        });
+        , auditKeyring: options.auditKeyring!});
         return privateJson({ data: result }, result.replayed ? 200 : 201);
       } catch (error) {
         if (error instanceof ListingReviewFindingError) {
@@ -465,7 +539,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
           decision: body.decision,
           reasonCode: body.reasonCode,
           note: body.note
-        });
+        , auditKeyring: options.auditKeyring!});
         return privateJson({ data: result }, result.replayed ? 200 : 201);
       } catch (error) {
         if (error instanceof ListingReviewDecisionError) {
@@ -499,7 +573,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
           idempotencyKey: context.req.header("Idempotency-Key") ?? "",
           reasonCode: body.reasonCode,
           note: body.note
-        });
+        , auditKeyring: options.auditKeyring!});
         return privateJson({ data: result }, result.replayed ? 200 : 201);
       } catch (error) {
         if (error instanceof ListingReviewChangesRequestedError) {
@@ -557,16 +631,16 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     const staff = context.get("staffAuth");
     const canReadEvidence = staff.permissions.has("globe.play.evidence.read");
     if (canReadEvidence) {
+      const auditKeyring = options.auditKeyring;
+      if (!auditKeyring) return privateJson({ error: { code: "AUDIT_SIGNING_UNAVAILABLE", message: "Staff audit signing is not configured." } }, 503);
       const now = new Date();
-      await options.db.insert(staffAuditEvents).values({
-        id: createUuidV7(now.getTime()),
+      await options.db.transaction(async (tx) => appendTamperEvidentStaffAuditEvent(tx, auditKeyring, {
         actorStaffId: staff.staffPrincipalId,
-        subjectStaffId: null,
         action: "globe.play.evidence.read",
         reason: "Read restricted appeal evidence metadata for an authorized appeal review.",
         metadata: { appealId },
-        createdAt: now
-      });
+        now
+      }));
     }
     const [appeal] = await options.db.select({
       id: appListingAppeals.id,
@@ -624,7 +698,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
           staffPrincipalId: context.get("staffAuth").staffPrincipalId,
           idempotencyKey: context.req.header("Idempotency-Key") ?? "",
           reason: body.reason
-        });
+        , auditKeyring: options.auditKeyring!});
         return privateJson({ data: result }, result.replayed ? 200 : 201);
       } catch (error) {
         if (error instanceof MarketplaceAppealError) {
@@ -660,7 +734,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
           reasonCode: body.reasonCode,
           note: body.note,
           evidence: body.evidence as Record<string, unknown> | undefined
-        });
+        , auditKeyring: options.auditKeyring!});
         return privateJson({ data: result }, result.replayed ? 200 : 201);
       } catch (error) {
         if (error instanceof MarketplaceAppealError) {
@@ -696,7 +770,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
           outcome: body.outcome,
           reasonCode: body.reasonCode,
           note: body.note
-        });
+        , auditKeyring: options.auditKeyring!});
         return privateJson({ data: result }, result.replayed ? 200 : 201);
       } catch (error) {
         if (error instanceof MarketplaceAppealError) {
@@ -717,19 +791,19 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
   appealRoutes.post("/review-appeals/:appealId/claim", createRequireStaffPermission(options.db, options.auth, "globe.play.review.appeal.decide"), async (context) => {
     const body = await context.req.json().catch(() => null) as { reason?: unknown } | null;
     if (!body || typeof body.reason !== "string") return privateJson({ error: { code: "INVALID_INPUT", message: "A claim reason is required." } }, 400);
-    try { return privateJson({ data: await claimReviewAppeal(options.db, { appealId: context.req.param("appealId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId, idempotencyKey: context.req.header("Idempotency-Key") ?? "", reason: body.reason }) }, 201); }
+    try { return privateJson({ data: await claimReviewAppeal(options.db, { appealId: context.req.param("appealId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId, idempotencyKey: context.req.header("Idempotency-Key") ?? "", reason: body.reason , auditKeyring: options.auditKeyring!}) }, 201); }
     catch (error) { if (error instanceof ReviewAppealError) return privateJson({ error: { code: error.code, message: error.message } }, error.code === "NOT_FOUND" ? 404 : error.code === "INVALID_INPUT" ? 400 : error.code === "FOUR_EYES_REQUIRED" ? 403 : 422); throw error; }
   });
   appealRoutes.post("/review-appeals/:appealId/findings", createRequireStaffPermission(options.db, options.auth, "globe.play.review.appeal.decide"), async (context) => {
     const body = await context.req.json().catch(() => null) as { reasonCode?: unknown; note?: unknown } | null;
     if (!body || typeof body.reasonCode !== "string" || typeof body.note !== "string") return privateJson({ error: { code: "INVALID_INPUT", message: "A finding reason and note are required." } }, 400);
-    try { return privateJson({ data: await recordReviewAppealFinding(options.db, { appealId: context.req.param("appealId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId, idempotencyKey: context.req.header("Idempotency-Key") ?? "", reasonCode: body.reasonCode, note: body.note }) }, 201); }
+    try { return privateJson({ data: await recordReviewAppealFinding(options.db, { appealId: context.req.param("appealId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId, idempotencyKey: context.req.header("Idempotency-Key") ?? "", reasonCode: body.reasonCode, note: body.note , auditKeyring: options.auditKeyring!}) }, 201); }
     catch (error) { if (error instanceof ReviewAppealError) return privateJson({ error: { code: error.code, message: error.message } }, error.code === "NOT_FOUND" ? 404 : error.code === "INVALID_INPUT" ? 400 : error.code === "FOUR_EYES_REQUIRED" ? 403 : 422); throw error; }
   });
   appealRoutes.post("/review-appeals/:appealId/decision", createRequireStaffPermissionWithStepUp(options.db, options.auth, "globe.play.review.appeal.decide"), async (context) => {
     const body = await context.req.json().catch(() => null) as { outcome?: unknown; reasonCode?: unknown; note?: unknown } | null;
     if (!body || (body.outcome !== "upheld" && body.outcome !== "overturned") || typeof body.reasonCode !== "string" || typeof body.note !== "string") return privateJson({ error: { code: "INVALID_INPUT", message: "An appeal outcome, reason code and decision note are required." } }, 400);
-    try { return privateJson({ data: await decideReviewAppeal(options.db, { appealId: context.req.param("appealId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId, idempotencyKey: context.req.header("Idempotency-Key") ?? "", outcome: body.outcome, reasonCode: body.reasonCode, note: body.note }) }); }
+    try { return privateJson({ data: await decideReviewAppeal(options.db, { appealId: context.req.param("appealId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId, idempotencyKey: context.req.header("Idempotency-Key") ?? "", outcome: body.outcome, reasonCode: body.reasonCode, note: body.note , auditKeyring: options.auditKeyring!}) }); }
     catch (error) { if (error instanceof ReviewAppealError) return privateJson({ error: { code: error.code, message: error.message } }, error.code === "NOT_FOUND" ? 404 : error.code === "INVALID_INPUT" ? 400 : error.code === "FOUR_EYES_REQUIRED" || error.code === "FORBIDDEN" ? 403 : 422); throw error; }
   });
 
@@ -784,15 +858,20 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
         reason: "Read restricted report evidence metadata for an assigned report."
       });
       if (restrictedReads.length > 0) {
+        const auditKeyring = options.auditKeyring;
+        if (!auditKeyring) return privateJson({ error: { code: "AUDIT_SIGNING_UNAVAILABLE", message: "Staff audit signing is not configured." } }, 503);
         const now = new Date();
-        await options.db.insert(staffAuditEvents).values(restrictedReads.map((read, index) => ({
-          id: createUuidV7(now.getTime() + index),
-          actorStaffId: staff.staffPrincipalId,
-          action: read.action,
-          reason: read.reason,
-          metadata: { reportId },
-          createdAt: now
-        })));
+        await options.db.transaction(async (tx) => {
+          for (const read of restrictedReads) {
+            await appendTamperEvidentStaffAuditEvent(tx, auditKeyring, {
+              actorStaffId: staff.staffPrincipalId,
+              action: read.action,
+              reason: read.reason,
+              metadata: { reportId },
+              now
+            });
+          }
+        });
       }
       const report = await getMarketplaceListingReportForStaff(options.db, reportId, {
         includeEvidence: canReadEvidence,
@@ -831,7 +910,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
           reportId: context.req.param("reportId"),
           staffPrincipalId: context.get("staffAuth").staffPrincipalId,
           idempotencyKey: context.req.header("Idempotency-Key") ?? ""
-        });
+        , auditKeyring: options.auditKeyring!});
         return privateJson({ data: result }, result.replayed ? 200 : 201);
       } catch (error) {
         if (error instanceof MarketplaceReportError) {
@@ -862,7 +941,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
           reasonCode: body.reasonCode,
           note: body.note,
           evidence: body.evidence as Record<string, unknown> | undefined
-        });
+        , auditKeyring: options.auditKeyring!});
         return privateJson({ data: result }, result.replayed ? 200 : 201);
       } catch (error) {
         if (error instanceof MarketplaceReportError) {
@@ -892,7 +971,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
           idempotencyKey: context.req.header("Idempotency-Key") ?? "",
           reasonCode: body.reasonCode,
           note: body.note
-        });
+        , auditKeyring: options.auditKeyring!});
         return privateJson({ data: result }, result.replayed ? 200 : 201);
       } catch (error) {
         if (error instanceof MarketplaceReportError) {
@@ -922,7 +1001,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
           idempotencyKey: context.req.header("Idempotency-Key") ?? "",
           reasonCode: body.reasonCode,
           note: body.note
-        });
+        , auditKeyring: options.auditKeyring!});
         return privateJson({ data: result }, result.replayed ? 200 : 201);
       } catch (error) {
         if (error instanceof MarketplaceReportError) {
@@ -971,7 +1050,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     const body = await context.req.json().catch(() => null) as { reason?: unknown } | null;
     if (!body || typeof body.reason !== "string") return privateJson({ error: { code: "INVALID_INPUT", message: "A claim reason is required." } }, 400);
     try {
-      const result = await claimReviewModeration(options.db, { reviewId: context.req.param("reviewId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId, idempotencyKey: context.req.header("Idempotency-Key") ?? "", reason: body.reason });
+      const result = await claimReviewModeration(options.db, { reviewId: context.req.param("reviewId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId, idempotencyKey: context.req.header("Idempotency-Key") ?? "", reason: body.reason , auditKeyring: options.auditKeyring!});
       return privateJson({ data: result }, result.replayed ? 200 : 201);
     } catch (error) {
       if (error instanceof ReviewModerationAssignmentError) {
@@ -986,7 +1065,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     const body = await context.req.json().catch(() => null) as { reasonCode?: unknown; note?: unknown } | null;
     if (!body || typeof body.reasonCode !== "string" || typeof body.note !== "string") return privateJson({ error: { code: "INVALID_INPUT", message: "A finding reason code and note are required." } }, 400);
     try {
-      const result = await recordReviewModerationFinding(options.db, { reviewId: context.req.param("reviewId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId, idempotencyKey: context.req.header("Idempotency-Key") ?? "", reasonCode: body.reasonCode, note: body.note });
+      const result = await recordReviewModerationFinding(options.db, { reviewId: context.req.param("reviewId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId, idempotencyKey: context.req.header("Idempotency-Key") ?? "", reasonCode: body.reasonCode, note: body.note , auditKeyring: options.auditKeyring!});
       return privateJson({ data: result }, result.replayed ? 200 : 201);
     } catch (error) {
       if (error instanceof ReviewModerationDecisionError) {
@@ -1001,7 +1080,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     const body = await context.req.json().catch(() => null) as { decision?: unknown; reasonCode?: unknown; note?: unknown } | null;
     if (!body || (body.decision !== "approved" && body.decision !== "rejected") || typeof body.reasonCode !== "string" || typeof body.note !== "string") return privateJson({ error: { code: "INVALID_INPUT", message: "A valid decision, policy reason code and note are required." } }, 400);
     try {
-      const result = await decideReviewModeration(options.db, { reviewId: context.req.param("reviewId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId, idempotencyKey: context.req.header("Idempotency-Key") ?? "", decision: body.decision, reasonCode: body.reasonCode, note: body.note });
+      const result = await decideReviewModeration(options.db, { reviewId: context.req.param("reviewId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId, idempotencyKey: context.req.header("Idempotency-Key") ?? "", decision: body.decision, reasonCode: body.reasonCode, note: body.note , auditKeyring: options.auditKeyring!});
       return privateJson({ data: result }, result.replayed ? 200 : 200);
     } catch (error) {
       if (error instanceof ReviewModerationDecisionError) {
@@ -1016,13 +1095,13 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
   reviewRoutes.post("/reviews/:reviewId/enforcement-requests", createRequireStaffPermission(options.db, options.auth, "globe.play.review.enforce"), async (context) => {
     const body = await context.req.json().catch(() => null) as { action?: unknown; reasonCode?: unknown; note?: unknown } | null;
     if (!body || !["hide", "remove", "restore"].includes(String(body.action)) || typeof body.reasonCode !== "string" || typeof body.note !== "string") return privateJson({ error: { code: "INVALID_INPUT", message: "An enforcement action, reason code and note are required." } }, 400);
-    try { return privateJson({ data: await requestReviewEnforcement(options.db, { reviewId: context.req.param("reviewId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId, idempotencyKey: context.req.header("Idempotency-Key") ?? "", action: body.action as "hide" | "remove" | "restore", reasonCode: body.reasonCode, note: body.note }) }, 201); }
+    try { return privateJson({ data: await requestReviewEnforcement(options.db, { reviewId: context.req.param("reviewId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId, idempotencyKey: context.req.header("Idempotency-Key") ?? "", action: body.action as "hide" | "remove" | "restore", reasonCode: body.reasonCode, note: body.note , auditKeyring: options.auditKeyring!}) }, 201); }
     catch (error) { if (error instanceof ReviewEnforcementError) return privateJson({ error: { code: error.code, message: error.message } }, error.code === "NOT_FOUND" ? 404 : error.code === "INVALID_INPUT" ? 400 : 422); throw error; }
   });
   reviewRoutes.post("/review-enforcement-requests/:requestId/decision", createRequireStaffPermissionWithStepUp(options.db, options.auth, "globe.play.review.enforce"), async (context) => {
     const body = await context.req.json().catch(() => null) as { decision?: unknown; note?: unknown } | null;
     if (!body || (body.decision !== "approved" && body.decision !== "rejected") || typeof body.note !== "string") return privateJson({ error: { code: "INVALID_INPUT", message: "An enforcement decision and note are required." } }, 400);
-    try { return privateJson({ data: await decideReviewEnforcement(options.db, { requestId: context.req.param("requestId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId, idempotencyKey: context.req.header("Idempotency-Key") ?? "", decision: body.decision, note: body.note }) }); }
+    try { return privateJson({ data: await decideReviewEnforcement(options.db, { requestId: context.req.param("requestId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId, idempotencyKey: context.req.header("Idempotency-Key") ?? "", decision: body.decision, note: body.note , auditKeyring: options.auditKeyring!}) }); }
     catch (error) { if (error instanceof ReviewEnforcementError) return privateJson({ error: { code: error.code, message: error.message } }, error.code === "NOT_FOUND" ? 404 : error.code === "INVALID_INPUT" ? 400 : error.code === "FOUR_EYES_REQUIRED" ? 403 : 422); throw error; }
   });
   reviewRoutes.get("/publisher-responses", createRequireStaffPermission(options.db, options.auth, "globe.play.review.read"), async () => {
@@ -1032,7 +1111,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
   reviewRoutes.post("/publisher-responses/:responseId/decision", createRequireStaffPermission(options.db, options.auth, "globe.play.review.moderate"), async (context) => {
     const body = await context.req.json().catch(() => null) as { decision?: unknown; reasonCode?: unknown; note?: unknown } | null;
     if (!body || (body.decision !== "approved" && body.decision !== "rejected") || typeof body.reasonCode !== "string" || typeof body.note !== "string") return privateJson({ error: { code: "INVALID_INPUT", message: "A response decision, reason and note are required." } }, 400);
-    try { return privateJson({ data: await decidePublisherResponse(options.db, { responseId: context.req.param("responseId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId, idempotencyKey: context.req.header("Idempotency-Key") ?? "", decision: body.decision, reasonCode: body.reasonCode, note: body.note }) }); }
+    try { return privateJson({ data: await decidePublisherResponse(options.db, { responseId: context.req.param("responseId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId, idempotencyKey: context.req.header("Idempotency-Key") ?? "", decision: body.decision, reasonCode: body.reasonCode, note: body.note , auditKeyring: options.auditKeyring!}) }); }
     catch (error) { if (error instanceof ReviewEnforcementError) return privateJson({ error: { code: error.code, message: error.message } }, error.code === "NOT_FOUND" ? 404 : error.code === "INVALID_INPUT" ? 400 : 422); throw error; }
   });
 
@@ -1044,6 +1123,9 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
   app.route("/api/v1/staff/step-up", createStaffStepUpRoutes(options.db, options.auth));
   app.notFound(() => privateJson({ error: { code: "NOT_FOUND", message: "The requested endpoint does not exist." } }, 404));
   app.onError((error) => {
+    if (error instanceof StaffAuditSigningUnavailableError) {
+      return privateJson({ error: { code: error.code, message: error.message } }, 503);
+    }
     console.error("[globe-play-staff-review] Request failed", { errorType: error instanceof Error ? error.name : "unknown" });
     return privateJson({ error: { code: "INTERNAL_SERVER_ERROR", message: "The request could not be completed." } }, 500);
   });

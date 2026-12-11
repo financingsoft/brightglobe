@@ -26,7 +26,9 @@ const environmentSchema = z.object({
   BG_PAYOUT_RECONCILIATION_BATCH_SIZE: z.preprocess(
     emptyToUndefined,
     z.coerce.number().int().min(1).max(50).default(10)
-  )
+  ),
+  STAFF_AUDIT_HMAC_KEYS: z.preprocess(emptyToUndefined, z.string().min(1).optional()),
+  STAFF_AUDIT_HMAC_ACTIVE_KEY_ID: z.preprocess(emptyToUndefined, z.string().min(1).optional())
 }).superRefine((value, context) => {
   let solanaRpcHostname = "";
   try {
@@ -112,6 +114,8 @@ export interface WorkerBindings {
   BG_PAYOUT_RECONCILIATION_ENABLED?: string;
   BG_PAYOUT_ARCHIVE_HISTORY_ENABLED?: string;
   BG_PAYOUT_RECONCILIATION_BATCH_SIZE?: string;
+  STAFF_AUDIT_HMAC_KEYS?: string;
+  STAFF_AUDIT_HMAC_ACTIVE_KEY_ID?: string;
 }
 
 export function parseEnvironment(bindings: WorkerBindings): AppEnvironment {

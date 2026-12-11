@@ -1,0 +1,150 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "BrightGlobe Staff Audit Operations API",
+    "version": "1.0.0",
+    "description": "Private staff-only audit-chain verification endpoints. Requests require a valid Better Auth staff session and the endpoint-specific server-resolved permission. Responses are private and never shared-cacheable."
+  },
+  "paths": {
+    "/api/v1/staff/access/audit/verify": {
+      "post": {
+        "operationId": "verifyStaffAccessAuditChain",
+        "summary": "Verify the staff access audit HMAC chain",
+        "description": "Requires an authenticated active staff principal with bg.staff.access.read. Verifies up to 10,000 chained audit events using the configured historical HMAC keyring. Successful verification is itself appended to the chain. Legacy pre-chain rows are reported separately and are not counted as verified.",
+        "responses": {
+          "200": {
+            "description": "Chain is valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "valid": {
+                          "type": "boolean",
+                          "const": true
+                        },
+                        "checked": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "verifiedThroughSequence": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "legacyUnchainedEvents": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "failure": {
+                          "type": "null"
+                        }
+                      },
+                      "required": [
+                        "valid",
+                        "checked",
+                        "verifiedThroughSequence",
+                        "legacyUnchainedEvents",
+                        "failure"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Staff session is missing or invalid"
+          },
+          "403": {
+            "description": "Staff permission is missing"
+          },
+          "409": {
+            "description": "HMAC integrity verification failed"
+          },
+          "413": {
+            "description": "More than 10,000 chained events; use an offline verifier"
+          },
+          "503": {
+            "description": "HMAC signing keyring is unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/staff/play/audit/verify": {
+      "post": {
+        "operationId": "verifyGlobePlayStaffAuditChain",
+        "summary": "Verify the Globe Play staff audit HMAC chain",
+        "description": "Requires an authenticated active staff principal with globe.play.audit.read. Verifies up to 10,000 chained audit events using the configured historical HMAC keyring. Successful verification is itself appended to the chain. Legacy pre-chain rows are reported separately and are not counted as verified.",
+        "responses": {
+          "200": {
+            "description": "Chain is valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "valid": {
+                          "type": "boolean",
+                          "const": true
+                        },
+                        "checked": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "verifiedThroughSequence": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "legacyUnchainedEvents": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "failure": {
+                          "type": "null"
+                        }
+                      },
+                      "required": [
+                        "valid",
+                        "checked",
+                        "verifiedThroughSequence",
+                        "legacyUnchainedEvents",
+                        "failure"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Staff session is missing or invalid"
+          },
+          "403": {
+            "description": "Staff permission is missing"
+          },
+          "409": {
+            "description": "HMAC integrity verification failed"
+          },
+          "413": {
+            "description": "More than 10,000 chained events; use an offline verifier"
+          },
+          "503": {
+            "description": "HMAC signing keyring is unavailable"
+          }
+        }
+      }
+    }
+  }
+}

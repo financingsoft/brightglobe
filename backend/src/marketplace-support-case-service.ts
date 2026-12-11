@@ -5,6 +5,7 @@ import { staffPrincipals } from "./db/schema.js";
 import { createUuidV7 } from "./identity/ids.js";
 import { transitionSupportCase, type SupportCaseAction, type SupportCaseStatus } from "./marketplace/support-case-policy.js";
 import { getSupportCaseSlaDueAt } from "./marketplace-support-sla-service.js";
+import { appendTamperEvidentStaffAuditEvent, type StaffAuditKeyring } from "./staff-audit-chain.js";
 
 export class SupportCaseServiceError extends Error {
   constructor(readonly code: "NOT_FOUND" | "INVALID_INPUT" | "CONFLICT" | "IDEMPOTENCY_CONFLICT" | "FORBIDDEN", message: string) {
@@ -33,25 +34,42 @@ export async function listStaffSupportCases(db: Database, input: {
   return rows;
 }
 
-export async function getStaffSupportCase(db: Database, caseId: string, canReadRestricted = false) {
-  const [record] = await db.select().from(supportCases).where(eq(supportCases.id, caseId)).limit(1);
-  if (!record) throw new SupportCaseServiceError("NOT_FOUND", "The support case does not exist.");
-  if (record.privacyClassification === "restricted" && !canReadRestricted) throw new SupportCaseServiceError("FORBIDDEN", "Restricted support case access requires evidence permission.");
-  const messages = await db.select().from(supportCaseMessages)
-    .where(eq(supportCaseMessages.caseId, caseId))
-    .orderBy(supportCaseMessages.createdAt, supportCaseMessages.id);
-  const events = await db.select({
-    id: supportCaseEvents.id, eventType: supportCaseEvents.eventType,
-    reasonCode: supportCaseEvents.reasonCode, fromVersion: supportCaseEvents.fromVersion,
-    toVersion: supportCaseEvents.toVersion, createdAt: supportCaseEvents.createdAt
-  }).from(supportCaseEvents).where(eq(supportCaseEvents.caseId, caseId))
-    .orderBy(supportCaseEvents.createdAt, supportCaseEvents.id);
-  return { ...record, messages, events };
+export async function getStaffSupportCase(db: Database, caseId: string, input: {
+  canReadRestricted: boolean;
+  staffPrincipalId: string;
+  auditKeyring: StaffAuditKeyring;
+  requestId?: string;
+}) {
+  return db.transaction(async (tx) => {
+    const [record] = await tx.select().from(supportCases).where(eq(supportCases.id, caseId)).limit(1);
+    if (!record) throw new SupportCaseServiceError("NOT_FOUND", "The support case does not exist.");
+    if (record.privacyClassification === "restricted" && !input.canReadRestricted) throw new SupportCaseServiceError("FORBIDDEN", "Restricted support case access requires evidence permission.");
+    const messages = await tx.select().from(supportCaseMessages)
+      .where(eq(supportCaseMessages.caseId, caseId))
+      .orderBy(supportCaseMessages.createdAt, supportCaseMessages.id);
+    const events = await tx.select({
+      id: supportCaseEvents.id, eventType: supportCaseEvents.eventType,
+      reasonCode: supportCaseEvents.reasonCode, fromVersion: supportCaseEvents.fromVersion,
+      toVersion: supportCaseEvents.toVersion, createdAt: supportCaseEvents.createdAt
+    }).from(supportCaseEvents).where(eq(supportCaseEvents.caseId, caseId))
+      .orderBy(supportCaseEvents.createdAt, supportCaseEvents.id);
+    if (record.privacyClassification === "restricted") {
+      await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {
+        actorStaffId: input.staffPrincipalId,
+        action: "globe.play.support.restricted_case.read",
+        reason: "Read restricted support case details and internal history.",
+        requestId: input.requestId,
+        metadata: { caseId },
+        now: new Date()
+      });
+    }
+    return { ...record, messages, events };
+  });
 }
 
 export async function appendStaffSupportMessage(db: Database, input: {
   caseId: string; staffPrincipalId: string; body: string; visibility: "requester" | "internal";
-  idempotencyKey: string; requestId?: string; canReadRestricted?: boolean;
+  idempotencyKey: string; requestId?: string; canReadRestricted?: boolean; auditKeyring: StaffAuditKeyring;
 }) {
   const body = input.body.trim();
   if (!validIdempotencyKey(input.idempotencyKey) || body.length < 1 || body.length > 8000) {
@@ -89,13 +107,21 @@ export async function appendStaffSupportMessage(db: Database, input: {
       idempotencyKey: input.idempotencyKey, fromVersion: record.aggregateVersion,
       toVersion: record.aggregateVersion, metadata: { visibility: input.visibility, messageId }, createdAt: now
     });
+    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {
+      actorStaffId: input.staffPrincipalId,
+      action: "globe.play.support.message.added",
+      reason: input.visibility === "internal" ? "Staff-only support note added." : "Requester-visible support response added.",
+      requestId: input.requestId,
+      metadata: { caseId: input.caseId, messageId, visibility: input.visibility },
+      now
+    });
     return { message, replayed: false };
   });
 }
 
 export async function transitionStaffSupportCase(db: Database, input: {
   caseId: string; staffPrincipalId: string; action: SupportCaseAction; expectedVersion: number;
-  permissions: ReadonlySet<string>; reasonCode: string; idempotencyKey: string; requestId?: string; canReadRestricted?: boolean;
+  permissions: ReadonlySet<string>; reasonCode: string; idempotencyKey: string; requestId?: string; canReadRestricted?: boolean; auditKeyring: StaffAuditKeyring;
 }) {
   if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1 ||
       !validIdempotencyKey(input.idempotencyKey) || !/^[a-z][a-z0-9_.-]{1,47}$/.test(input.reasonCode)) {
@@ -137,6 +163,14 @@ export async function transitionStaffSupportCase(db: Database, input: {
       idempotencyKey: input.idempotencyKey, fromVersion: record.aggregateVersion,
       toVersion: updated.aggregateVersion, metadata: { fromStatus: record.status, toStatus: nextStatus }, createdAt: now
     });
+    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {
+      actorStaffId: input.staffPrincipalId,
+      action: "globe.play.support.case.transitioned",
+      reason: input.reasonCode,
+      requestId: input.requestId,
+      metadata: { caseId: input.caseId, fromStatus: record.status, toStatus: nextStatus, action: input.action },
+      now
+    });
     return { case: updated, replayed: false };
   });
 }
@@ -144,7 +178,7 @@ export async function transitionStaffSupportCase(db: Database, input: {
 
 export async function assignStaffSupportCase(db: Database, input: {
   caseId: string; staffPrincipalId: string; assigneeStaffPrincipalId: string;
-  expectedVersion: number; idempotencyKey: string; requestId?: string; canReadRestricted?: boolean;
+  expectedVersion: number; idempotencyKey: string; requestId?: string; canReadRestricted?: boolean; auditKeyring: StaffAuditKeyring;
 }) {
   if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1 ||
       !validIdempotencyKey(input.idempotencyKey)) {
@@ -184,6 +218,15 @@ export async function assignStaffSupportCase(db: Database, input: {
       toVersion: updated.aggregateVersion,
       metadata: { previousAssigneeStaffPrincipalId: record.assignedStaffPrincipalId, assigneeStaffPrincipalId: input.assigneeStaffPrincipalId },
       createdAt: now
+    });
+    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {
+      actorStaffId: input.staffPrincipalId,
+      subjectStaffId: input.assigneeStaffPrincipalId,
+      action: "globe.play.support.case.assigned",
+      reason: "Staff support case assignment changed.",
+      requestId: input.requestId,
+      metadata: { caseId: input.caseId, previousAssigneeStaffPrincipalId: record.assignedStaffPrincipalId, assigneeStaffPrincipalId: input.assigneeStaffPrincipalId },
+      now
     });
     return { case: updated, replayed: false };
   });

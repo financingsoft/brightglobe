@@ -1251,6 +1251,40 @@
       "invalidationTags": [],
       "notes": "Appends a requester-visible message to the requester's own non-closed case using an idempotency key; private no-store.",
       "implementationStatus": "implemented-module"
+    },
+    {
+      "id": "staff-access-audit-verify-api",
+      "pattern": "/api/v1/staff/access/audit/verify",
+      "surface": "admin-console",
+      "access": "privileged",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "methods": [
+        "POST"
+      ],
+      "notes": "Verifies the HMAC-SHA-256 chain over staff audit events; requires bg.staff.access.read, is bounded to 10,000 chained events, reports pre-chain legacy rows separately, and appends a verification event on success.",
+      "implementationStatus": "implemented-module"
+    },
+    {
+      "id": "staff-play-audit-verify-api",
+      "pattern": "/api/v1/staff/play/audit/verify",
+      "surface": "staff-review-api",
+      "access": "privileged",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "methods": [
+        "POST"
+      ],
+      "notes": "Verifies the HMAC-SHA-256 chain over staff audit events; requires globe.play.audit.read, is bounded to 10,000 chained events, reports pre-chain legacy rows separately, and appends a verification event on success.",
+      "implementationStatus": "implemented-module"
     }
   ]
 }

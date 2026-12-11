@@ -2,6 +2,7 @@ import { and, asc, desc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-o
 import type { Database } from "../db/client.js";
 import { CLASSIC_SPL_TOKEN_PROGRAM_ID } from "../blockchain/solana/token/classic-token.js";
 import { createUuidV7 } from "../identity/ids.js";
+import { appendTamperEvidentStaffAuditEvent, type StaffAuditKeyring } from "../staff-audit-chain.js";
 import {
   assetRegistry,
   bgTreasuryReconciliationSnapshots,
@@ -71,6 +72,7 @@ export interface TreasuryRecoveryProposalInput {
   idempotencyKey: string;
   actor: TreasuryRecoveryActor;
   requestId?: string | null;
+  auditKeyring: StaffAuditKeyring;
 }
 
 export interface TreasuryRecoveryProposalResult {
@@ -222,23 +224,23 @@ async function appendAudit(
   db: Database,
   input: {
     actorStaffId: string;
-    subjectStaffId: string;
+    subjectStaffId: string | null;
     action: string;
     reason: string;
     requestId?: string | null;
     metadata: Record<string, unknown>;
     now: Date;
-  }
+  },
+  keyring: StaffAuditKeyring
 ) {
-  await db.insert(staffAuditEvents).values({
-    id: createUuidV7(input.now.getTime()),
+  await appendTamperEvidentStaffAuditEvent(db, keyring, {
     actorStaffId: input.actorStaffId,
     subjectStaffId: input.subjectStaffId,
     action: input.action,
     reason: input.reason,
     requestId: input.requestId ?? null,
     metadata: input.metadata,
-    createdAt: input.now
+    now: input.now
   });
 }
 
@@ -320,7 +322,7 @@ export async function proposeBgTreasuryRecovery(
         requestId: input.requestId,
         metadata: { proposalId: pending.id, treasuryAccountId: pending.treasuryAccountId, snapshotId: pending.snapshotId },
         now
-      });
+      }, input.auditKeyring);
     } else if (pending) {
       throw new TreasuryRecoveryWorkflowError("PENDING_PROPOSAL_EXISTS", "A non-expired recovery proposal already exists for this Treasury.");
     }
@@ -356,7 +358,7 @@ export async function proposeBgTreasuryRecovery(
         expiresAt: expiresAt.toISOString()
       },
       now
-    });
+    }, input.auditKeyring);
 
     return toResult(created);
   });
@@ -369,6 +371,7 @@ export async function approveBgTreasuryRecovery(
     reason: string;
     actor: TreasuryRecoveryActor;
     requestId?: string | null;
+    auditKeyring: StaffAuditKeyring;
   },
   now = new Date()
 ): Promise<TreasuryRecoveryProposalResult> {
@@ -461,7 +464,7 @@ export async function approveBgTreasuryRecovery(
         requestId: input.requestId,
         metadata: { proposalId: proposal.id, treasuryAccountId: proposal.treasuryAccountId, snapshotId: proposal.snapshotId },
         now
-      });
+      }, input.auditKeyring);
       return toResult({ ...proposal, status: "expired" });
     }
 
@@ -502,7 +505,7 @@ export async function approveBgTreasuryRecovery(
         approverStaffId: input.actor.staffPrincipalId
       },
       now
-    });
+    }, input.auditKeyring);
 
     return toResult(approved);
   });
@@ -515,6 +518,7 @@ export async function executeBgTreasuryRecovery(
     reason: string;
     actor: TreasuryRecoveryActor;
     requestId?: string | null;
+    auditKeyring: StaffAuditKeyring;
   },
   now = new Date()
 ): Promise<TreasuryRecoveryProposalResult> {
@@ -654,7 +658,7 @@ export async function executeBgTreasuryRecovery(
         afterStatus: "active"
       },
       now
-    });
+    }, input.auditKeyring);
 
     return toResult(consumed);
   });

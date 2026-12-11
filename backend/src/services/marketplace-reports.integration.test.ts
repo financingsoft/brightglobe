@@ -11,10 +11,25 @@ import {
 import { createUuidV7 } from "../identity/ids.js";
 import { createDeveloperOrganization } from "./marketplace-developers.js";
 import {
-  claimMarketplaceListingReport, executeMarketplaceListingTakedown,
+  claimMarketplaceListingReport as claimMarketplaceListingReportRaw,
+  executeMarketplaceListingTakedown as executeMarketplaceListingTakedownRaw,
   getMarketplaceListingReportForReporter, isMarketplaceListingReportAssignedToStaff, MarketplaceReportError,
-  recordMarketplaceListingReportFinding, submitMarketplaceListingReport
+  recordMarketplaceListingReportFinding as recordMarketplaceListingReportFindingRaw,
+  submitMarketplaceListingReport
 } from "./marketplace-reports.js";
+import { parseStaffAuditKeyring } from "../staff-audit-chain.js";
+
+const testAuditKeyring = parseStaffAuditKeyring(
+  JSON.stringify({ "integration-test": btoa("01234567890123456789012345678901") }),
+  "integration-test"
+)!;
+
+const claimMarketplaceListingReport = (db: Database, input: Omit<Parameters<typeof claimMarketplaceListingReportRaw>[1], "auditKeyring">) =>
+  claimMarketplaceListingReportRaw(db, { ...input, auditKeyring: testAuditKeyring });
+const recordMarketplaceListingReportFinding = (db: Database, input: Omit<Parameters<typeof recordMarketplaceListingReportFindingRaw>[1], "auditKeyring">) =>
+  recordMarketplaceListingReportFindingRaw(db, { ...input, auditKeyring: testAuditKeyring });
+const executeMarketplaceListingTakedown = (db: Database, input: Omit<Parameters<typeof executeMarketplaceListingTakedownRaw>[1], "auditKeyring">) =>
+  executeMarketplaceListingTakedownRaw(db, { ...input, auditKeyring: testAuditKeyring });
 
 const connectionString = process.env.LOCAL_DATABASE_URL;
 

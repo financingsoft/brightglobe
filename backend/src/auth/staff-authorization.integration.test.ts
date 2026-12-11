@@ -14,9 +14,11 @@ import {
   schema
 } from "../db/schema.js";
 import { createUuidV7 } from "../identity/ids.js";
+import { appendTamperEvidentStaffAuditEvent, parseStaffAuditKeyring } from "../staff-audit-chain.js";
 import { resolveStaffAuthorization, staffHasPermission } from "./staff-authorization.js";
 
 const connectionString = process.env.BG_REWARD_TEST_DATABASE_URL ?? process.env.LOCAL_DATABASE_URL;
+const testAuditKeyring = parseStaffAuditKeyring(JSON.stringify({ "integration-test": btoa("01234567890123456789012345678901") }), "integration-test")!;
 
 test("staff RBAC resolves only active, current server-side grants and protects audit history", {
   skip: !connectionString ? "BG_REWARD_TEST_DATABASE_URL is not configured; PostgreSQL integration test skipped." : false
@@ -148,14 +150,14 @@ test("staff RBAC resolves only active, current server-side grants and protects a
     assert.equal(outsideWindow.ok, true);
     if (outsideWindow.ok) assert.equal(outsideWindow.staff.permissions.size, 0);
 
-    await db.insert(staffAuditEvents).values({
+    await appendTamperEvidentStaffAuditEvent(db, testAuditKeyring, {
       id: auditId,
       actorStaffId: principalId,
       subjectStaffId: principalId,
       action: "staff.rbac.integration_test",
       reason: "Verify append-only staff audit protection.",
       metadata: { test: true },
-      createdAt: now
+      now
     });
     // PostgreSQL aborts the current transaction after a trigger raises. Use
     // savepoints so both UPDATE and DELETE guards are independently exercised.

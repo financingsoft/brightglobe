@@ -2,6 +2,7 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import type { Database } from "./db/client.js";
 import { reviewModerationAssignments, reviewModerationEvents, reviewRevisions, reviews, reviewAppeals, reviewAppealEvents, reviewEnforcementRequests, publisherResponses, publisherResponseRevisions, appRatingAggregates, domainOutbox, apps } from "./db/marketplace-schema.js";
 import { staffAuditEvents, canonicalUserProfiles } from "./db/schema.js";
+import { appendTamperEvidentStaffAuditEvent, type StaffAuditKeyring } from "./staff-audit-chain.js";
 import { createUuidV7, isUuidV7 } from "./identity/ids.js";
 
 export class ReviewModerationAssignmentError extends Error {
@@ -11,7 +12,7 @@ export class ReviewModerationAssignmentError extends Error {
   }
 }
 
-export async function claimReviewModeration(db: Database, input: { reviewId: string; staffPrincipalId: string; reason: string; idempotencyKey: string; now?: Date }): Promise<{ assignmentId: string; reviewId: string; revisionId: string; status: "active"; replayed: boolean }> {
+export async function claimReviewModeration(db: Database, input: { reviewId: string; staffPrincipalId: string; reason: string; idempotencyKey: string; now?: Date;auditKeyring:StaffAuditKeyring }): Promise<{ assignmentId: string; reviewId: string; revisionId: string; status: "active"; replayed: boolean }> {
   const now = input.now ?? new Date();
   const reason = typeof input.reason === "string" ? input.reason.trim() : "";
   const key = typeof input.idempotencyKey === "string" ? input.idempotencyKey.trim() : "";
@@ -39,7 +40,7 @@ export async function claimReviewModeration(db: Database, input: { reviewId: str
     const assignmentId = createUuidV7(now.getTime());
     await tx.insert(reviewModerationAssignments).values({ id: assignmentId, reviewId: review.id, revisionId: revision.id, reviewerStaffPrincipalId: input.staffPrincipalId, assignedByStaffPrincipalId: input.staffPrincipalId, status: "active", assignedAt: now, completedAt: null, reason });
     await tx.insert(reviewModerationEvents).values({ id: createUuidV7(now.getTime() + 1), reviewId: review.id, revisionId: revision.id, actorStaffPrincipalId: input.staffPrincipalId, eventType: "assigned", reasonCode: "reviewer_claimed", note: reason, evidence: {}, idempotencyKey: key, createdAt: now });
-    await tx.insert(staffAuditEvents).values({ id: createUuidV7(now.getTime() + 2), actorStaffId: input.staffPrincipalId, subjectStaffId: null, action: "globe.play.review.claim", reason, metadata: { reviewId: review.id, revisionId: revision.id, assignmentId }, createdAt: now });
+    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {actorStaffId: input.staffPrincipalId, subjectStaffId: null, action: "globe.play.review.claim", reason, metadata: { reviewId: review.id, revisionId: revision.id, assignmentId }, now: now });
     return { assignmentId, reviewId: review.id, revisionId: revision.id, status: "active", replayed: false };
   });
 }
@@ -55,7 +56,7 @@ export class ReviewModerationDecisionError extends Error {
 
 const REVIEW_REASON_CODES = new Set(["spam_or_advertising", "off_topic_or_not_firsthand", "abusive_or_hateful", "threat_or_violence", "personal_or_sensitive_data", "impersonation_or_fraud", "illegal_or_dangerous_content", "sexual_or_exploitative_content", "copyright_or_ip", "undisclosed_publisher_affiliation", "coordinated_rating_manipulation", "other_policy_violation"]);
 
-export async function recordReviewModerationFinding(db: Database, input: { reviewId: string; staffPrincipalId: string; idempotencyKey: string; reasonCode: string; note: string; now?: Date }): Promise<{ eventId: string; replayed: boolean }> {
+export async function recordReviewModerationFinding(db: Database, input: { reviewId: string; staffPrincipalId: string; idempotencyKey: string; reasonCode: string; note: string; now?: Date;auditKeyring:StaffAuditKeyring }): Promise<{ eventId: string; replayed: boolean }> {
   const now = input.now ?? new Date();
   const key = typeof input.idempotencyKey === "string" ? input.idempotencyKey.trim() : "";
   const reasonCode = typeof input.reasonCode === "string" ? input.reasonCode.trim() : "";
@@ -74,12 +75,12 @@ export async function recordReviewModerationFinding(db: Database, input: { revie
     if (!assignment) throw new ReviewModerationDecisionError("NOT_ASSIGNED", "An active reviewer assignment is required to record findings.");
     const eventId = createUuidV7(now.getTime());
     await tx.insert(reviewModerationEvents).values({ id: eventId, reviewId: review.id, revisionId: review.pendingRevisionId, actorStaffPrincipalId: input.staffPrincipalId, eventType: "finding", reasonCode, note, evidence: {}, idempotencyKey: key, createdAt: now });
-    await tx.insert(staffAuditEvents).values({ id: createUuidV7(now.getTime() + 1), actorStaffId: input.staffPrincipalId, subjectStaffId: null, action: "globe.play.review.finding", reason: note.slice(0, 1000), metadata: { reviewId: review.id, revisionId: review.pendingRevisionId, reasonCode }, createdAt: now });
+    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {actorStaffId: input.staffPrincipalId, subjectStaffId: null, action: "globe.play.review.finding", reason: note.slice(0, 1000), metadata: { reviewId: review.id, revisionId: review.pendingRevisionId, reasonCode }, now: now });
     return { eventId, replayed: false };
   });
 }
 
-export async function decideReviewModeration(db: Database, input: { reviewId: string; staffPrincipalId: string; idempotencyKey: string; decision: ReviewModerationDecision; reasonCode: string; note: string; now?: Date }): Promise<{ reviewId: string; revisionId: string; status: "published" | "rejected"; eventId: string; replayed: boolean }> {
+export async function decideReviewModeration(db: Database, input: { reviewId: string; staffPrincipalId: string; idempotencyKey: string; decision: ReviewModerationDecision; reasonCode: string; note: string; now?: Date;auditKeyring:StaffAuditKeyring }): Promise<{ reviewId: string; revisionId: string; status: "published" | "rejected"; eventId: string; replayed: boolean }> {
   const now = input.now ?? new Date();
   const key = typeof input.idempotencyKey === "string" ? input.idempotencyKey.trim() : "";
   const reasonCode = typeof input.reasonCode === "string" ? input.reasonCode.trim() : "";
@@ -132,7 +133,7 @@ export async function decideReviewModeration(db: Database, input: { reviewId: st
     await tx.update(reviewModerationAssignments).set({ status: "completed", completedAt: now }).where(eq(reviewModerationAssignments.id, assignment.id));
     const eventId = createUuidV7(now.getTime());
     await tx.insert(reviewModerationEvents).values({ id: eventId, reviewId: review.id, revisionId, actorStaffPrincipalId: input.staffPrincipalId, eventType: input.decision, reasonCode, note, evidence: {}, idempotencyKey: key, createdAt: now });
-    await tx.insert(staffAuditEvents).values({ id: createUuidV7(now.getTime() + 1), actorStaffId: input.staffPrincipalId, subjectStaffId: null, action: "globe.play.review." + input.decision, reason: note.slice(0, 1000), metadata: { reviewId: review.id, revisionId, reasonCode, status: nextStatus }, createdAt: now });
+    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {actorStaffId: input.staffPrincipalId, subjectStaffId: null, action: "globe.play.review." + input.decision, reason: note.slice(0, 1000), metadata: { reviewId: review.id, revisionId, reasonCode, status: nextStatus }, now: now });
     return { reviewId: review.id, revisionId, status: nextStatus, eventId, replayed: false };
   });
 }
@@ -271,7 +272,7 @@ function validModerationInput(id: string, staffId: string, key: string, reasonCo
 export class ReviewAppealError extends Error {
   constructor(readonly code: "INVALID_INPUT" | "NOT_FOUND" | "INVALID_STATE" | "FORBIDDEN" | "FOUR_EYES_REQUIRED" | "IDEMPOTENCY_CONFLICT", message: string) { super(message); this.name = "ReviewAppealError"; }
 }
-export async function claimReviewAppeal(db: Database, input: { appealId: string; staffPrincipalId: string; idempotencyKey: string; reason: string; now?: Date }) {
+export async function claimReviewAppeal(db: Database, input: { appealId: string; staffPrincipalId: string; idempotencyKey: string; reason: string; now?: Date;auditKeyring:StaffAuditKeyring }) {
   const now=input.now??new Date(), key=input.idempotencyKey.trim(), reason=input.reason.trim();
   if(!isUuidV7(input.appealId)||!isUuidV7(input.staffPrincipalId)||key.length<16||key.length>128||!/^[A-Za-z0-9._:-]+$/.test(key)||reason.length<8||reason.length>1000||Number.isNaN(now.getTime())) throw new ReviewAppealError("INVALID_INPUT","A valid appeal, claim reason and idempotency key are required.");
   return db.transaction(async tx=>{
@@ -285,11 +286,11 @@ export async function claimReviewAppeal(db: Database, input: { appealId: string;
     if(appeal.assignedToStaffPrincipalId){if(appeal.assignedToStaffPrincipalId===input.staffPrincipalId)return {appealId:appeal.id,assignedToStaffPrincipalId:input.staffPrincipalId,replayed:true};throw new ReviewAppealError("INVALID_STATE","The appeal is already assigned.");}
     await tx.update(reviewAppeals).set({assignedToStaffPrincipalId:input.staffPrincipalId,assignedAt:now,updatedAt:now}).where(eq(reviewAppeals.id,appeal.id));
     await tx.insert(reviewAppealEvents).values({id:createUuidV7(now.getTime()),appealId:appeal.id,actorType:"staff",actorCanonicalUserId:null,actorStaffPrincipalId:input.staffPrincipalId,eventType:"assigned",reasonCode:null,note:reason,evidence:{},idempotencyKey:key,createdAt:now});
-    await tx.insert(staffAuditEvents).values({id:createUuidV7(now.getTime()+1),actorStaffId:input.staffPrincipalId,subjectStaffId:null,action:"globe.play.review.appeal.claim",reason,metadata:{appealId:appeal.id},createdAt:now});
+    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {actorStaffId:input.staffPrincipalId,subjectStaffId:null,action:"globe.play.review.appeal.claim",reason,metadata:{appealId:appeal.id},now: now});
     return {appealId:appeal.id,assignedToStaffPrincipalId:input.staffPrincipalId,replayed:false};
   });
 }
-export async function recordReviewAppealFinding(db: Database,input:{appealId:string;staffPrincipalId:string;idempotencyKey:string;reasonCode:string;note:string;now?:Date}){
+export async function recordReviewAppealFinding(db: Database,input:{appealId:string;staffPrincipalId:string;idempotencyKey:string;reasonCode:string;note:string;now?:Date;auditKeyring:StaffAuditKeyring}){
   const now=input.now??new Date(),key=input.idempotencyKey.trim(),reasonCode=input.reasonCode.trim(),note=input.note.trim();
   if(!validModerationInput(input.appealId,input.staffPrincipalId,key,reasonCode,note,now))throw new ReviewAppealError("INVALID_INPUT","A valid finding, reason and idempotency key are required.");
   return db.transaction(async tx=>{
@@ -302,11 +303,11 @@ export async function recordReviewAppealFinding(db: Database,input:{appealId:str
     if(appeal.status!=="open"||appeal.assignedToStaffPrincipalId!==input.staffPrincipalId)throw new ReviewAppealError("FORBIDDEN","Only the assigned reviewer of an open appeal can record findings.");
     const eventId=createUuidV7(now.getTime());
     await tx.insert(reviewAppealEvents).values({id:eventId,appealId:appeal.id,actorType:"staff",actorCanonicalUserId:null,actorStaffPrincipalId:input.staffPrincipalId,eventType:"finding",reasonCode,note,evidence:{},idempotencyKey:key,createdAt:now});
-    await tx.insert(staffAuditEvents).values({id:createUuidV7(now.getTime()+1),actorStaffId:input.staffPrincipalId,subjectStaffId:null,action:"globe.play.review.appeal.finding",reason:note.slice(0,1000),metadata:{appealId:appeal.id,reasonCode},createdAt:now});
+    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {actorStaffId:input.staffPrincipalId,subjectStaffId:null,action:"globe.play.review.appeal.finding",reason:note.slice(0,1000),metadata:{appealId:appeal.id,reasonCode},now: now});
     return {appealId:appeal.id,eventId,replayed:false};
   });
 }
-export async function decideReviewAppeal(db:Database,input:{appealId:string;staffPrincipalId:string;idempotencyKey:string;outcome:"upheld"|"overturned";reasonCode:string;note:string;now?:Date}){
+export async function decideReviewAppeal(db:Database,input:{appealId:string;staffPrincipalId:string;idempotencyKey:string;outcome:"upheld"|"overturned";reasonCode:string;note:string;now?:Date;auditKeyring:StaffAuditKeyring}){
   const now=input.now??new Date(),key=input.idempotencyKey.trim(),reasonCode=input.reasonCode.trim(),note=input.note.trim();
   if(!validModerationInput(input.appealId,input.staffPrincipalId,key,reasonCode,note,now)||(input.outcome!=="upheld"&&input.outcome!=="overturned"))throw new ReviewAppealError("INVALID_INPUT","A valid appeal outcome, reason and decision note are required.");
   return db.transaction(async tx=>{
@@ -355,14 +356,14 @@ export async function decideReviewAppeal(db:Database,input:{appealId:string;staf
     await tx.update(reviewAppeals).set({status:input.outcome,decisionCode:reasonCode,decisionNote:note,decidedByStaffPrincipalId:input.staffPrincipalId,decidedAt:now,updatedAt:now}).where(eq(reviewAppeals.id,appeal.id));
     const eventId=createUuidV7(now.getTime());
     await tx.insert(reviewAppealEvents).values({id:eventId,appealId:appeal.id,actorType:"staff",actorCanonicalUserId:null,actorStaffPrincipalId:input.staffPrincipalId,eventType:"decided",reasonCode,note,evidence:{outcome:input.outcome},idempotencyKey:key,createdAt:now});
-    await tx.insert(staffAuditEvents).values({id:createUuidV7(now.getTime()+1),actorStaffId:input.staffPrincipalId,subjectStaffId:null,action:"globe.play.review.appeal."+input.outcome,reason:note.slice(0,1000),metadata:{appealId:appeal.id,reviewId:review.id,revisionId:appeal.revisionId},createdAt:now});
+    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {actorStaffId:input.staffPrincipalId,subjectStaffId:null,action:"globe.play.review.appeal."+input.outcome,reason:note.slice(0,1000),metadata:{appealId:appeal.id,reviewId:review.id,revisionId:appeal.revisionId},now: now});
     return {appealId:appeal.id,status:input.outcome,replayed:false};
   });
 }
 export class ReviewEnforcementError extends Error {
   constructor(readonly code:"INVALID_INPUT"|"NOT_FOUND"|"INVALID_STATE"|"FOUR_EYES_REQUIRED"|"IDEMPOTENCY_CONFLICT",message:string){super(message);this.name="ReviewEnforcementError";}
 }
-export async function requestReviewEnforcement(db:Database,input:{reviewId:string;staffPrincipalId:string;idempotencyKey:string;action:"hide"|"remove"|"restore";reasonCode:string;note:string;now?:Date}){
+export async function requestReviewEnforcement(db:Database,input:{reviewId:string;staffPrincipalId:string;idempotencyKey:string;action:"hide"|"remove"|"restore";reasonCode:string;note:string;now?:Date;auditKeyring:StaffAuditKeyring}){
   const now=input.now??new Date(),key=input.idempotencyKey.trim(),reasonCode=input.reasonCode.trim(),note=input.note.trim();
   if(!validModerationInput(input.reviewId,input.staffPrincipalId,key,reasonCode,note,now)||!REVIEW_POLICY_REASONS.has(reasonCode)||!["hide","remove","restore"].includes(input.action))throw new ReviewEnforcementError("INVALID_INPUT","A valid enforcement action, policy reason and note are required.");
   return db.transaction(async tx=>{
@@ -376,11 +377,11 @@ export async function requestReviewEnforcement(db:Database,input:{reviewId:strin
     if(input.action==="remove"&&review.status!=="published"&&review.status!=="hidden")throw new ReviewEnforcementError("INVALID_STATE","Only a published or hidden review can be removed.");
     const requestId=createUuidV7(now.getTime());
     await tx.insert(reviewEnforcementRequests).values({id:requestId,reviewId:review.id,actionType:input.action,requestedByStaffPrincipalId:input.staffPrincipalId,approvedByStaffPrincipalId:null,status:"pending",reasonCode,note,idempotencyKey:key,createdAt:now,decidedAt:null});
-    await tx.insert(staffAuditEvents).values({id:createUuidV7(now.getTime()+1),actorStaffId:input.staffPrincipalId,subjectStaffId:null,action:"globe.play.review.enforcement.requested",reason:note.slice(0,1000),metadata:{requestId,reviewId:review.id,action:input.action},createdAt:now});
+    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {actorStaffId:input.staffPrincipalId,subjectStaffId:null,action:"globe.play.review.enforcement.requested",reason:note.slice(0,1000),metadata:{requestId,reviewId:review.id,action:input.action},now: now});
     return {requestId,status:"pending",replayed:false};
   });
 }
-export async function decideReviewEnforcement(db:Database,input:{requestId:string;staffPrincipalId:string;idempotencyKey:string;decision:"approved"|"rejected";note:string;now?:Date}){
+export async function decideReviewEnforcement(db:Database,input:{requestId:string;staffPrincipalId:string;idempotencyKey:string;decision:"approved"|"rejected";note:string;now?:Date;auditKeyring:StaffAuditKeyring}){
   const now=input.now??new Date(),key=input.idempotencyKey.trim(),note=input.note.trim();
   if(!isUuidV7(input.requestId)||!isUuidV7(input.staffPrincipalId)||key.length<16||key.length>128||!/^[A-Za-z0-9._:-]+$/.test(key)||!["approved","rejected"].includes(input.decision)||note.length<8||note.length>10000||Number.isNaN(now.getTime()))throw new ReviewEnforcementError("INVALID_INPUT","A valid enforcement decision and note are required.");
   return db.transaction(async tx=>{
@@ -421,11 +422,11 @@ export async function decideReviewEnforcement(db:Database,input:{requestId:strin
       const revisionId=review.publishedRevisionId;
       if(revisionId)await tx.insert(reviewModerationEvents).values({id:createUuidV7(now.getTime()),reviewId:review.id,revisionId,actorStaffPrincipalId:input.staffPrincipalId,eventType:request.actionType==="hide"?"hidden":request.actionType==="remove"?"removed":"restored",reasonCode:request.reasonCode,note:request.note,evidence:{requestId:request.id,requestedByStaffPrincipalId:request.requestedByStaffPrincipalId},idempotencyKey:key,createdAt:now});
     }
-    await tx.insert(staffAuditEvents).values({id:createUuidV7(now.getTime()+1),actorStaffId:input.staffPrincipalId,subjectStaffId:request.requestedByStaffPrincipalId,action:decisionAction,reason:note.slice(0,1000),metadata:decisionMetadata,createdAt:now});
+    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {actorStaffId:input.staffPrincipalId,subjectStaffId:request.requestedByStaffPrincipalId,action:decisionAction,reason:note.slice(0,1000),metadata:decisionMetadata,now: now});
     return {requestId:request.id,status:input.decision,replayed:false};
   });
 }
-export async function decidePublisherResponse(db:Database,input:{responseId:string;staffPrincipalId:string;idempotencyKey:string;decision:"approved"|"rejected";reasonCode:string;note:string;now?:Date}){
+export async function decidePublisherResponse(db:Database,input:{responseId:string;staffPrincipalId:string;idempotencyKey:string;decision:"approved"|"rejected";reasonCode:string;note:string;now?:Date;auditKeyring:StaffAuditKeyring}){
   const now=input.now??new Date(),key=input.idempotencyKey.trim(),reasonCode=input.reasonCode.trim(),note=input.note.trim();
   if(!validModerationInput(input.responseId,input.staffPrincipalId,key,reasonCode,note,now)||!REVIEW_POLICY_REASONS.has(reasonCode)||!["approved","rejected"].includes(input.decision))throw new ReviewEnforcementError("INVALID_INPUT","A valid publisher response decision, policy reason and note are required.");
   return db.transaction(async tx=>{
@@ -473,7 +474,7 @@ export async function decidePublisherResponse(db:Database,input:{responseId:stri
         publishedRevisionId: review.publishedRevisionId, operation: "upsert", now
       });
     }
-    await tx.insert(staffAuditEvents).values({id:createUuidV7(now.getTime()),actorStaffId:input.staffPrincipalId,subjectStaffId:null,action:responseAction,reason:note.slice(0,1000),metadata:responseMetadata,createdAt:now});
+    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {actorStaffId:input.staffPrincipalId,subjectStaffId:null,action:responseAction,reason:note.slice(0,1000),metadata:responseMetadata,now: now});
     return {responseId:response.id,revisionId:revision.id,status:input.decision,replayed:false};
   });
 }

@@ -41,6 +41,13 @@ Do not create a second identity provider, parallel staff principal, duplicate qu
 - Audit reads and exports are themselves audited.
 - Audit integrity must be verifiable (stable canonical serialization plus hash chaining or an equivalent repository-approved tamper-evident mechanism); do not claim WORM immutability unless storage enforces it.
 - Application-level append-only behavior is not a substitute for privileged database/storage controls. Database grants and triggers must deny ordinary UPDATE/DELETE where supported.
+- The existing `public.staff_audit_events` table is the canonical log. New events use an HMAC-SHA-256 chain with stable canonical JSON, monotonic sequence, previous-event hash, event hash and key ID. A transaction-scoped advisory lock serializes writers across Worker isolates.
+- Every new insert must carry valid chain fields; a database insert trigger rejects unchained new records. The existing append-only UPDATE/DELETE trigger remains in force.
+- HMAC key material is held only in Worker secrets. Both the main `globe` Worker and `globe-play-staff-review` Worker use the same versioned keyring. Rotation retains historical keys for verification; no key material is committed.
+- Staff access governance, treasury recovery, support mutations, restricted evidence access, and audit-read/verification events use the shared chained writer. Business mutation and audit append share one transaction.
+- Verification is bounded to 10,000 chained events per online request. Legacy rows predating the chain remain visible as `legacyUnchainedEvents` and are explicitly excluded from the verified count.
+- A database-only HMAC chain does not detect truncation of the entire tail if a privileged database operator can delete rows. External signed checkpoints or immutable off-database retention remain required before stronger tamper-evidence/retention claims. Do not call this WORM.
+- This tranche chains staff access governance, treasury recovery, support mutations and restricted support access, listing review claims/findings/change requests/decisions, listing appeal and report actions, review moderation/appeals/enforcement, publisher-response decisions, restricted evidence access, and audit-read/verification events. Distribution changes and incident-management actions still use their domain event records and remain OPEN for HMAC-chain integration.
 
 ### 2.3 Support cases
 

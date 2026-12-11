@@ -15,15 +15,17 @@ import { createCommunityRoutes } from "./routes/community.js";
 import { createStaffStepUpRoutes } from "./routes/staff-step-up.js";
 import { createStaffTreasuryRecoveryRoutes } from "./routes/staff-treasury-recovery.js";
 import { createStaffAccessGovernanceRoutes } from "./routes/staff-access-governance.js";
+import type { StaffAuditKeyring } from "./staff-audit-chain.js";
 import { createMarketplaceReportRoutes } from "./marketplace-report-routes.js";
 
 interface AppDependencies {
   db: Database;
   auth: BetterAuthInstance;
   env: AppEnvironment;
+  auditKeyring: StaffAuditKeyring | null;
 }
 
-export function createApp({ db, auth, env }: AppDependencies) {
+export function createApp({ db, auth, env, auditKeyring }: AppDependencies) {
   const app = new Hono();
 
   app.use("*", cors({
@@ -63,8 +65,8 @@ export function createApp({ db, auth, env }: AppDependencies) {
   app.route("/api/v1/community", createCommunityRoutes(db, auth));
   app.route("/api/v1/play/reports", createMarketplaceReportRoutes(db, auth));
   app.route("/api/v1/staff/step-up", createStaffStepUpRoutes(db, auth));
-  app.route("/api/v1/staff/treasury/recovery", createStaffTreasuryRecoveryRoutes(db, auth));
-  app.route("/api/v1/staff/access", createStaffAccessGovernanceRoutes(db, auth));
+  app.route("/api/v1/staff/treasury/recovery", createStaffTreasuryRecoveryRoutes(db, auth, auditKeyring));
+  app.route("/api/v1/staff/access", createStaffAccessGovernanceRoutes(db, auth, auditKeyring));
 
   app.notFound((context) => context.json({
     error: { code: "NOT_FOUND", message: "The requested endpoint does not exist." }

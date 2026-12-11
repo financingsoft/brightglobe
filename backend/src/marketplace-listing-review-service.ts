@@ -12,6 +12,7 @@ import {
   apps
 } from "./db/marketplace-schema.js";
 import { staffAuditEvents } from "./db/schema.js";
+import { appendTamperEvidentStaffAuditEvent, type StaffAuditKeyring } from "./staff-audit-chain.js";
 import { createUuidV7, isUuidV7 } from "./identity/ids.js";
 
 export type ListingReviewAssignmentErrorCode =
@@ -41,6 +42,7 @@ export async function claimListingReview(
     staffPrincipalId: string;
     reason: string;
     now?: Date;
+    auditKeyring: StaffAuditKeyring;
   }
 ): Promise<{ assignmentId: string; submissionId: string; status: "active" }> {
   const now = input.now ?? new Date();
@@ -101,14 +103,12 @@ export async function claimListingReview(
       evidence: { assignmentId },
       createdAt: now
     });
-    await tx.insert(staffAuditEvents).values({
-      id: createUuidV7(now.getTime() + 2),
-      actorStaffId: input.staffPrincipalId,
+    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {actorStaffId: input.staffPrincipalId,
       subjectStaffId: null,
       action: "globe.play.listing.review.claim",
       reason,
       metadata: { submissionId: submission.id, assignmentId },
-      createdAt: now
+      now: now
     });
 
     return { assignmentId, submissionId: submission.id, status: "active" };
@@ -134,6 +134,7 @@ export type ListingReviewFindingInput = {
   note: string;
   evidence?: Record<string, unknown>;
   now?: Date;
+  auditKeyring: StaffAuditKeyring;
 };
 
 export class ListingReviewFindingError extends Error {
@@ -215,14 +216,12 @@ export async function recordListingReviewFinding(
       idempotencyKey: key,
       createdAt: now
     });
-    await tx.insert(staffAuditEvents).values({
-      id: createUuidV7(now.getTime() + 1),
-      actorStaffId: input.staffPrincipalId,
+    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {actorStaffId: input.staffPrincipalId,
       subjectStaffId: null,
       action: "globe.play.listing.review.finding",
       reason: note.slice(0, 1000),
       metadata: { submissionId: submission.id, eventId, reasonCode },
-      createdAt: now
+      now: now
     });
     return { eventId, submissionId: submission.id, status: "recorded", replayed: false };
   });
@@ -236,6 +235,7 @@ export type ListingReviewChangesRequestedInput = {
   reasonCode: string;
   note: string;
   now?: Date;
+  auditKeyring: StaffAuditKeyring;
 };
 
 export class ListingReviewChangesRequestedError extends Error {
@@ -430,14 +430,12 @@ export async function requestListingChanges(
       idempotencyKey: key,
       createdAt: now
     });
-    await tx.insert(staffAuditEvents).values({
-      id: createUuidV7(now.getTime() + 101),
-      actorStaffId: input.staffPrincipalId,
+    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {actorStaffId: input.staffPrincipalId,
       subjectStaffId: null,
       action: "globe.play.listing.review.request_changes",
       reason: note.slice(0, 1000),
       metadata: { submissionId: submission.id, draftRevisionIds, reasonCode },
-      createdAt: now
+      now: now
     });
     return { submissionId: submission.id, status: "changes_requested", draftRevisionIds, replayed: false };
   });
@@ -468,6 +466,7 @@ export async function decideListingReview(
     reasonCode: string;
     note: string;
     now?: Date;
+    auditKeyring: StaffAuditKeyring;
   }
 ): Promise<{ submissionId: string; status: ListingReviewDecision; eventId: string; replayed: boolean }> {
   const now = input.now ?? new Date();
@@ -582,14 +581,12 @@ export async function decideListingReview(
       idempotencyKey: key,
       createdAt: now
     });
-    await tx.insert(staffAuditEvents).values({
-      id: createUuidV7(now.getTime() + 1),
-      actorStaffId: input.approverStaffPrincipalId,
+    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {actorStaffId: input.approverStaffPrincipalId,
       subjectStaffId: assignment.reviewerStaffPrincipalId,
       action: "globe.play.listing." + input.decision,
       reason: note.slice(0, 1000),
       metadata: { submissionId: submission.id, reasonCode, revisionIds },
-      createdAt: now
+      now: now
     });
     return { submissionId: submission.id, status: input.decision, eventId, replayed: false };
   });

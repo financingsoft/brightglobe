@@ -11,7 +11,7 @@ import { claimReviewModeration, ReviewModerationAssignmentError, recordReviewMod
 import { staffAuditEvents } from "./db/schema.js";
 import { createUuidV7, isUuidV7 } from "./identity/ids.js";
 import { appendStaffSupportMessage, assignStaffSupportCase, getStaffSupportCase, listStaffSupportCases, SupportCaseServiceError, transitionStaffSupportCase } from "./marketplace-support-case-service.js";
-import { appendTamperEvidentStaffAuditEvent, verifyStaffAuditChain, type StaffAuditKeyring } from "./staff-audit-chain.js";
+import { appendTamperEvidentStaffAuditEvent, verifyStaffAuditChain, StaffAuditSigningUnavailableError, type StaffAuditKeyring } from "./staff-audit-chain.js";
 import { claimListingReview, ListingReviewAssignmentError, recordListingReviewFinding, ListingReviewFindingError, requestListingChanges, ListingReviewChangesRequestedError, decideListingReview, ListingReviewDecisionError } from "./marketplace-listing-review-service.js";
 import { claimMarketplaceListingAppeal, decideMarketplaceListingAppeal, MarketplaceAppealError, recordMarketplaceListingAppealFinding } from "./services/marketplace-appeals.js";
 import {
@@ -461,7 +461,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
           submissionId,
           staffPrincipalId: context.get("staffAuth").staffPrincipalId,
           reason: body.reason
-        });
+        , auditKeyring: options.auditKeyring!});
         return privateJson({ data: result }, 201);
       } catch (error) {
         if (error instanceof ListingReviewAssignmentError) {
@@ -500,7 +500,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
           reasonCode: body.reasonCode,
           note: body.note,
           evidence: body.evidence as Record<string, unknown> | undefined
-        });
+        , auditKeyring: options.auditKeyring!});
         return privateJson({ data: result }, result.replayed ? 200 : 201);
       } catch (error) {
         if (error instanceof ListingReviewFindingError) {
@@ -539,7 +539,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
           decision: body.decision,
           reasonCode: body.reasonCode,
           note: body.note
-        });
+        , auditKeyring: options.auditKeyring!});
         return privateJson({ data: result }, result.replayed ? 200 : 201);
       } catch (error) {
         if (error instanceof ListingReviewDecisionError) {
@@ -573,7 +573,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
           idempotencyKey: context.req.header("Idempotency-Key") ?? "",
           reasonCode: body.reasonCode,
           note: body.note
-        });
+        , auditKeyring: options.auditKeyring!});
         return privateJson({ data: result }, result.replayed ? 200 : 201);
       } catch (error) {
         if (error instanceof ListingReviewChangesRequestedError) {
@@ -698,7 +698,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
           staffPrincipalId: context.get("staffAuth").staffPrincipalId,
           idempotencyKey: context.req.header("Idempotency-Key") ?? "",
           reason: body.reason
-        });
+        , auditKeyring: options.auditKeyring!});
         return privateJson({ data: result }, result.replayed ? 200 : 201);
       } catch (error) {
         if (error instanceof MarketplaceAppealError) {
@@ -734,7 +734,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
           reasonCode: body.reasonCode,
           note: body.note,
           evidence: body.evidence as Record<string, unknown> | undefined
-        });
+        , auditKeyring: options.auditKeyring!});
         return privateJson({ data: result }, result.replayed ? 200 : 201);
       } catch (error) {
         if (error instanceof MarketplaceAppealError) {
@@ -770,7 +770,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
           outcome: body.outcome,
           reasonCode: body.reasonCode,
           note: body.note
-        });
+        , auditKeyring: options.auditKeyring!});
         return privateJson({ data: result }, result.replayed ? 200 : 201);
       } catch (error) {
         if (error instanceof MarketplaceAppealError) {
@@ -791,19 +791,19 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
   appealRoutes.post("/review-appeals/:appealId/claim", createRequireStaffPermission(options.db, options.auth, "globe.play.review.appeal.decide"), async (context) => {
     const body = await context.req.json().catch(() => null) as { reason?: unknown } | null;
     if (!body || typeof body.reason !== "string") return privateJson({ error: { code: "INVALID_INPUT", message: "A claim reason is required." } }, 400);
-    try { return privateJson({ data: await claimReviewAppeal(options.db, { appealId: context.req.param("appealId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId, idempotencyKey: context.req.header("Idempotency-Key") ?? "", reason: body.reason }) }, 201); }
+    try { return privateJson({ data: await claimReviewAppeal(options.db, { appealId: context.req.param("appealId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId, idempotencyKey: context.req.header("Idempotency-Key") ?? "", reason: body.reason , auditKeyring: options.auditKeyring!}) }, 201); }
     catch (error) { if (error instanceof ReviewAppealError) return privateJson({ error: { code: error.code, message: error.message } }, error.code === "NOT_FOUND" ? 404 : error.code === "INVALID_INPUT" ? 400 : error.code === "FOUR_EYES_REQUIRED" ? 403 : 422); throw error; }
   });
   appealRoutes.post("/review-appeals/:appealId/findings", createRequireStaffPermission(options.db, options.auth, "globe.play.review.appeal.decide"), async (context) => {
     const body = await context.req.json().catch(() => null) as { reasonCode?: unknown; note?: unknown } | null;
     if (!body || typeof body.reasonCode !== "string" || typeof body.note !== "string") return privateJson({ error: { code: "INVALID_INPUT", message: "A finding reason and note are required." } }, 400);
-    try { return privateJson({ data: await recordReviewAppealFinding(options.db, { appealId: context.req.param("appealId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId, idempotencyKey: context.req.header("Idempotency-Key") ?? "", reasonCode: body.reasonCode, note: body.note }) }, 201); }
+    try { return privateJson({ data: await recordReviewAppealFinding(options.db, { appealId: context.req.param("appealId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId, idempotencyKey: context.req.header("Idempotency-Key") ?? "", reasonCode: body.reasonCode, note: body.note , auditKeyring: options.auditKeyring!}) }, 201); }
     catch (error) { if (error instanceof ReviewAppealError) return privateJson({ error: { code: error.code, message: error.message } }, error.code === "NOT_FOUND" ? 404 : error.code === "INVALID_INPUT" ? 400 : error.code === "FOUR_EYES_REQUIRED" ? 403 : 422); throw error; }
   });
   appealRoutes.post("/review-appeals/:appealId/decision", createRequireStaffPermissionWithStepUp(options.db, options.auth, "globe.play.review.appeal.decide"), async (context) => {
     const body = await context.req.json().catch(() => null) as { outcome?: unknown; reasonCode?: unknown; note?: unknown } | null;
     if (!body || (body.outcome !== "upheld" && body.outcome !== "overturned") || typeof body.reasonCode !== "string" || typeof body.note !== "string") return privateJson({ error: { code: "INVALID_INPUT", message: "An appeal outcome, reason code and decision note are required." } }, 400);
-    try { return privateJson({ data: await decideReviewAppeal(options.db, { appealId: context.req.param("appealId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId, idempotencyKey: context.req.header("Idempotency-Key") ?? "", outcome: body.outcome, reasonCode: body.reasonCode, note: body.note }) }); }
+    try { return privateJson({ data: await decideReviewAppeal(options.db, { appealId: context.req.param("appealId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId, idempotencyKey: context.req.header("Idempotency-Key") ?? "", outcome: body.outcome, reasonCode: body.reasonCode, note: body.note , auditKeyring: options.auditKeyring!}) }); }
     catch (error) { if (error instanceof ReviewAppealError) return privateJson({ error: { code: error.code, message: error.message } }, error.code === "NOT_FOUND" ? 404 : error.code === "INVALID_INPUT" ? 400 : error.code === "FOUR_EYES_REQUIRED" || error.code === "FORBIDDEN" ? 403 : 422); throw error; }
   });
 
@@ -910,7 +910,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
           reportId: context.req.param("reportId"),
           staffPrincipalId: context.get("staffAuth").staffPrincipalId,
           idempotencyKey: context.req.header("Idempotency-Key") ?? ""
-        });
+        , auditKeyring: options.auditKeyring!});
         return privateJson({ data: result }, result.replayed ? 200 : 201);
       } catch (error) {
         if (error instanceof MarketplaceReportError) {
@@ -941,7 +941,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
           reasonCode: body.reasonCode,
           note: body.note,
           evidence: body.evidence as Record<string, unknown> | undefined
-        });
+        , auditKeyring: options.auditKeyring!});
         return privateJson({ data: result }, result.replayed ? 200 : 201);
       } catch (error) {
         if (error instanceof MarketplaceReportError) {
@@ -971,7 +971,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
           idempotencyKey: context.req.header("Idempotency-Key") ?? "",
           reasonCode: body.reasonCode,
           note: body.note
-        });
+        , auditKeyring: options.auditKeyring!});
         return privateJson({ data: result }, result.replayed ? 200 : 201);
       } catch (error) {
         if (error instanceof MarketplaceReportError) {
@@ -1001,7 +1001,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
           idempotencyKey: context.req.header("Idempotency-Key") ?? "",
           reasonCode: body.reasonCode,
           note: body.note
-        });
+        , auditKeyring: options.auditKeyring!});
         return privateJson({ data: result }, result.replayed ? 200 : 201);
       } catch (error) {
         if (error instanceof MarketplaceReportError) {
@@ -1050,7 +1050,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     const body = await context.req.json().catch(() => null) as { reason?: unknown } | null;
     if (!body || typeof body.reason !== "string") return privateJson({ error: { code: "INVALID_INPUT", message: "A claim reason is required." } }, 400);
     try {
-      const result = await claimReviewModeration(options.db, { reviewId: context.req.param("reviewId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId, idempotencyKey: context.req.header("Idempotency-Key") ?? "", reason: body.reason });
+      const result = await claimReviewModeration(options.db, { reviewId: context.req.param("reviewId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId, idempotencyKey: context.req.header("Idempotency-Key") ?? "", reason: body.reason , auditKeyring: options.auditKeyring!});
       return privateJson({ data: result }, result.replayed ? 200 : 201);
     } catch (error) {
       if (error instanceof ReviewModerationAssignmentError) {
@@ -1065,7 +1065,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     const body = await context.req.json().catch(() => null) as { reasonCode?: unknown; note?: unknown } | null;
     if (!body || typeof body.reasonCode !== "string" || typeof body.note !== "string") return privateJson({ error: { code: "INVALID_INPUT", message: "A finding reason code and note are required." } }, 400);
     try {
-      const result = await recordReviewModerationFinding(options.db, { reviewId: context.req.param("reviewId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId, idempotencyKey: context.req.header("Idempotency-Key") ?? "", reasonCode: body.reasonCode, note: body.note });
+      const result = await recordReviewModerationFinding(options.db, { reviewId: context.req.param("reviewId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId, idempotencyKey: context.req.header("Idempotency-Key") ?? "", reasonCode: body.reasonCode, note: body.note , auditKeyring: options.auditKeyring!});
       return privateJson({ data: result }, result.replayed ? 200 : 201);
     } catch (error) {
       if (error instanceof ReviewModerationDecisionError) {
@@ -1080,7 +1080,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     const body = await context.req.json().catch(() => null) as { decision?: unknown; reasonCode?: unknown; note?: unknown } | null;
     if (!body || (body.decision !== "approved" && body.decision !== "rejected") || typeof body.reasonCode !== "string" || typeof body.note !== "string") return privateJson({ error: { code: "INVALID_INPUT", message: "A valid decision, policy reason code and note are required." } }, 400);
     try {
-      const result = await decideReviewModeration(options.db, { reviewId: context.req.param("reviewId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId, idempotencyKey: context.req.header("Idempotency-Key") ?? "", decision: body.decision, reasonCode: body.reasonCode, note: body.note });
+      const result = await decideReviewModeration(options.db, { reviewId: context.req.param("reviewId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId, idempotencyKey: context.req.header("Idempotency-Key") ?? "", decision: body.decision, reasonCode: body.reasonCode, note: body.note , auditKeyring: options.auditKeyring!});
       return privateJson({ data: result }, result.replayed ? 200 : 200);
     } catch (error) {
       if (error instanceof ReviewModerationDecisionError) {
@@ -1095,13 +1095,13 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
   reviewRoutes.post("/reviews/:reviewId/enforcement-requests", createRequireStaffPermission(options.db, options.auth, "globe.play.review.enforce"), async (context) => {
     const body = await context.req.json().catch(() => null) as { action?: unknown; reasonCode?: unknown; note?: unknown } | null;
     if (!body || !["hide", "remove", "restore"].includes(String(body.action)) || typeof body.reasonCode !== "string" || typeof body.note !== "string") return privateJson({ error: { code: "INVALID_INPUT", message: "An enforcement action, reason code and note are required." } }, 400);
-    try { return privateJson({ data: await requestReviewEnforcement(options.db, { reviewId: context.req.param("reviewId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId, idempotencyKey: context.req.header("Idempotency-Key") ?? "", action: body.action as "hide" | "remove" | "restore", reasonCode: body.reasonCode, note: body.note }) }, 201); }
+    try { return privateJson({ data: await requestReviewEnforcement(options.db, { reviewId: context.req.param("reviewId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId, idempotencyKey: context.req.header("Idempotency-Key") ?? "", action: body.action as "hide" | "remove" | "restore", reasonCode: body.reasonCode, note: body.note , auditKeyring: options.auditKeyring!}) }, 201); }
     catch (error) { if (error instanceof ReviewEnforcementError) return privateJson({ error: { code: error.code, message: error.message } }, error.code === "NOT_FOUND" ? 404 : error.code === "INVALID_INPUT" ? 400 : 422); throw error; }
   });
   reviewRoutes.post("/review-enforcement-requests/:requestId/decision", createRequireStaffPermissionWithStepUp(options.db, options.auth, "globe.play.review.enforce"), async (context) => {
     const body = await context.req.json().catch(() => null) as { decision?: unknown; note?: unknown } | null;
     if (!body || (body.decision !== "approved" && body.decision !== "rejected") || typeof body.note !== "string") return privateJson({ error: { code: "INVALID_INPUT", message: "An enforcement decision and note are required." } }, 400);
-    try { return privateJson({ data: await decideReviewEnforcement(options.db, { requestId: context.req.param("requestId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId, idempotencyKey: context.req.header("Idempotency-Key") ?? "", decision: body.decision, note: body.note }) }); }
+    try { return privateJson({ data: await decideReviewEnforcement(options.db, { requestId: context.req.param("requestId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId, idempotencyKey: context.req.header("Idempotency-Key") ?? "", decision: body.decision, note: body.note , auditKeyring: options.auditKeyring!}) }); }
     catch (error) { if (error instanceof ReviewEnforcementError) return privateJson({ error: { code: error.code, message: error.message } }, error.code === "NOT_FOUND" ? 404 : error.code === "INVALID_INPUT" ? 400 : error.code === "FOUR_EYES_REQUIRED" ? 403 : 422); throw error; }
   });
   reviewRoutes.get("/publisher-responses", createRequireStaffPermission(options.db, options.auth, "globe.play.review.read"), async () => {
@@ -1111,7 +1111,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
   reviewRoutes.post("/publisher-responses/:responseId/decision", createRequireStaffPermission(options.db, options.auth, "globe.play.review.moderate"), async (context) => {
     const body = await context.req.json().catch(() => null) as { decision?: unknown; reasonCode?: unknown; note?: unknown } | null;
     if (!body || (body.decision !== "approved" && body.decision !== "rejected") || typeof body.reasonCode !== "string" || typeof body.note !== "string") return privateJson({ error: { code: "INVALID_INPUT", message: "A response decision, reason and note are required." } }, 400);
-    try { return privateJson({ data: await decidePublisherResponse(options.db, { responseId: context.req.param("responseId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId, idempotencyKey: context.req.header("Idempotency-Key") ?? "", decision: body.decision, reasonCode: body.reasonCode, note: body.note }) }); }
+    try { return privateJson({ data: await decidePublisherResponse(options.db, { responseId: context.req.param("responseId"), staffPrincipalId: context.get("staffAuth").staffPrincipalId, idempotencyKey: context.req.header("Idempotency-Key") ?? "", decision: body.decision, reasonCode: body.reasonCode, note: body.note , auditKeyring: options.auditKeyring!}) }); }
     catch (error) { if (error instanceof ReviewEnforcementError) return privateJson({ error: { code: error.code, message: error.message } }, error.code === "NOT_FOUND" ? 404 : error.code === "INVALID_INPUT" ? 400 : 422); throw error; }
   });
 
@@ -1123,6 +1123,9 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
   app.route("/api/v1/staff/step-up", createStaffStepUpRoutes(options.db, options.auth));
   app.notFound(() => privateJson({ error: { code: "NOT_FOUND", message: "The requested endpoint does not exist." } }, 404));
   app.onError((error) => {
+    if (error instanceof StaffAuditSigningUnavailableError) {
+      return privateJson({ error: { code: error.code, message: error.message } }, 503);
+    }
     console.error("[globe-play-staff-review] Request failed", { errorType: error instanceof Error ? error.name : "unknown" });
     return privateJson({ error: { code: "INTERNAL_SERVER_ERROR", message: "The request could not be completed." } }, 500);
   });

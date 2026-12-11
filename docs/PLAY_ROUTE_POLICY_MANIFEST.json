@@ -1351,6 +1351,59 @@
       ],
       "notes": "Controls only optional email delivery, disabled by default, with immediate/daily/weekly UTC delivery windows. Mandatory security, account and policy email notices cannot be disabled. Disabling optional email cancels pending optional deliveries; in-app notifications remain.",
       "implementationStatus": "implemented-module"
+    },
+    {
+      "surface": "staff-review-api",
+      "access": "privileged",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "implementationStatus": "implemented-module",
+      "id": "staff-play-operations-health-api",
+      "pattern": "/api/v1/staff/play/operations/health",
+      "methods": [
+        "GET"
+      ],
+      "notes": "Requires globe.play.incident.read. Returns aggregate open incident severity, support backlog and notification dead-letter signals; private no-store."
+    },
+    {
+      "surface": "staff-review-api",
+      "access": "privileged",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "implementationStatus": "implemented-module",
+      "id": "staff-play-incidents-collection-api",
+      "pattern": "/api/v1/staff/play/incidents",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "notes": "GET requires globe.play.incident.read. POST requires globe.play.incident.manage plus fresh session-bound step-up, Idempotency-Key and HMAC audit signing; writes incident and audit event in one transaction."
+    },
+    {
+      "surface": "staff-review-api",
+      "access": "privileged",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "implementationStatus": "implemented-module",
+      "id": "staff-play-incident-detail-api",
+      "pattern": "/api/v1/staff/play/incidents/{incidentId}",
+      "methods": [
+        "GET",
+        "PATCH"
+      ],
+      "notes": "GET requires globe.play.incident.read. PATCH requires globe.play.incident.manage plus fresh session-bound step-up, expectedVersion, Idempotency-Key and HMAC audit signing. Lifecycle is forward-only; all mutations are audited."
     }
   ]
 }

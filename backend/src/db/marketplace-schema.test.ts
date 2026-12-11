@@ -55,6 +55,7 @@ const expectedTables = [
   "domainOutbox",
   "projectionEventReceipts",
   "projectionAggregateWatermarks",
+  "marketplaceAnalyticsEvents",
   "supportCases",
   "supportCaseMessages",
   "supportCaseEvents"
@@ -187,4 +188,22 @@ test("APK scanner artifact grants are limited to intake and scan-status updates"
   assert.match(migration, /GRANT SELECT \(storage_object_version_id, sha256\),\s+UPDATE \(scan_status\)\s+ON marketplace\.app_artifacts TO brightglobe_play_scanner/i);
   assert.doesNotMatch(migration, /GRANT[^;]+\bDELETE\b/i);
   assert.doesNotMatch(migration, /GRANT UPDATE[^;]+\bapproval_status\b/i);
+});
+
+test("Round 10 analytics schema has stable deduplication and privacy constraints", () => {
+  const table = getTableConfig(marketplaceSchema.marketplaceAnalyticsEvents);
+  assert.equal(table.name, "marketplace_analytics_events");
+  assert.ok(table.columns.some((column) => column.name === "event_id" && column.isPrimaryKey));
+  for (const name of [
+    "marketplace_analytics_event_name_check",
+    "marketplace_analytics_schema_version_check",
+    "marketplace_analytics_install_evidence_check"
+  ]) {
+    assert.ok(table.checks.some((entry) => entry.name === name), `missing analytics constraint: ${name}`);
+  }
+  const migration = readFileSync(new URL("../../drizzle-drafts/0043_marketplace_analytics_events.sql", import.meta.url), "utf8");
+  assert.match(migration, /CREATE TABLE marketplace\.marketplace_analytics_events/i);
+  assert.match(migration, /event_id uuid PRIMARY KEY/i);
+  assert.match(migration, /ON DELETE SET NULL/i);
+  assert.doesNotMatch(migration, /raw_ip|precise_latitude|device_fingerprint/i);
 });

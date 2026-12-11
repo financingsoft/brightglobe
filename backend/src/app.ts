@@ -65,7 +65,7 @@ export function createApp({ db, auth, env }: AppDependencies) {
   app.route("/api/v1/community", createCommunityRoutes(db, auth));
   app.route("/api/v1/play/reports", createMarketplaceReportRoutes(db, auth));
   app.route("/api/v1/staff/step-up", createStaffStepUpRoutes(db, auth));
-  app.route("/api/v1/staff/treasury/recovery", createStaffTreasuryRecoveryRoutes(db, auth));
+  app.route("/api/v1/staff/treasury/recovery", createStaffTreasuryRecoveryRoutes(db, auth, auditKeyring));
   app.route("/api/v1/staff/access", createStaffAccessGovernanceRoutes(db, auth, auditKeyring));
 
   app.notFound((context) => context.json({

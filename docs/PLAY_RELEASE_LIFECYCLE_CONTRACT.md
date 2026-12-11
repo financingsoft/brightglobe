@@ -197,3 +197,8 @@ Source-level comparison:
 - **Conformance oracle — [Android apksig](https://android.googlesource.com/platform/tools/apksig):** official Java implementation and test resources remain the independent reference for fixture expectations; it is not directly executable in the existing Worker JavaScript runtime.
 
 **Decision:** proceed with an isolated POC of Avast's verifier first, using the official Android apksig test corpus and a bounded JS-backed `io.ReadSeeker`. Patch the max-SDK defect and prove malformed ZIP handling, v1/v2/v3/v3.1 signature and digest checks, lineage binding, WASM startup, bundle size, CPU and peak memory. Keep the LGPL decision explicit. If license approval is not obtained, evaluate the BSD-3-Clause droidsaw signing module as the fallback. Do not ship or enable any candidate until all checks pass; v4 remains blocked until a verifier validates the separate .idsig sidecar against the APK's computed Merkle root.
+
+
+### 11.3 Isolated verifier Wasm POC — 2026-12-12
+
+An experiment-only harness is implemented at `backend/tools/apk-verifier-poc/`. It pins Avast source, applies the one-line v3 max-SDK correction only when the exact vulnerable expression occurs once, runs upstream Android apksig tests, builds Go js/wasm and smoke-tests a v3 rotation fixture from Node using a bounded JS-backed ReadSeeker. It is not imported by the backend Worker and writes no marketplace scan evidence. Cloudflare workerd, full Worker size, CPU, peak isolate memory, concurrency, malformed ZIP limits and LGPL legal approval remain open. No production integration, migration, Worker deployment or provider activation is authorized.

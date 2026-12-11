@@ -436,3 +436,8 @@ The existing scanner reads each quarantine APK into a JavaScript ArrayBuffer (32
 - Android's official apksig remains the conformance oracle, not a runtime dependency.
 
 Next: isolated Avast Wasm POC over a bounded JS-backed ReadSeeker, official Android fixture matrix, patched max-SDK regression, malformed ZIP tests and CPU/memory/bundle measurements. This is not approval to integrate, provision or activate a Worker. Keep v4 blocked until the .idsig sidecar and APK Merkle root are verified together.
+
+
+### Isolated Avast Wasm POC — 2026-12-12
+
+An experiment-only harness is implemented at `backend/tools/apk-verifier-poc/`. It pins Avast source, applies the one-line v3 max-SDK correction only when the exact vulnerable expression occurs once, runs upstream Android apksig tests, builds Go js/wasm and smoke-tests a v3 rotation fixture from Node using a bounded JS-backed ReadSeeker. It is not imported by the backend Worker and writes no marketplace scan evidence. Cloudflare workerd, full Worker size, CPU, peak isolate memory, concurrency, malformed ZIP limits and LGPL legal approval remain open. No production integration or provider activation is authorized.

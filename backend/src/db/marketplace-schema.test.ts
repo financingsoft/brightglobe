@@ -54,7 +54,10 @@ const expectedTables = [
   "auditEvents",
   "domainOutbox",
   "projectionEventReceipts",
-  "projectionAggregateWatermarks"
+  "projectionAggregateWatermarks",
+  "supportCases",
+  "supportCaseMessages",
+  "supportCaseEvents"
 ];
 
 test("marketplace Drizzle schema exports the complete V1 source table set", () => {

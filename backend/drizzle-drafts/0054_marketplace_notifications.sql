@@ -48,6 +48,7 @@ CREATE TABLE marketplace.notification_deliveries (
   id uuid PRIMARY KEY,
   notification_id uuid NOT NULL REFERENCES marketplace.notifications(id) ON DELETE CASCADE,
   channel varchar(16) NOT NULL,
+  frequency varchar(16) NOT NULL DEFAULT 'immediate',
   status varchar(16) NOT NULL DEFAULT 'pending',
   attempt_count integer NOT NULL DEFAULT 0,
   next_attempt_at timestamptz NOT NULL DEFAULT now(),
@@ -62,6 +63,7 @@ CREATE TABLE marketplace.notification_deliveries (
   CONSTRAINT notification_deliveries_notification_channel_uidx UNIQUE (notification_id, channel),
   CONSTRAINT notification_deliveries_idempotency_uidx UNIQUE (idempotency_key),
   CONSTRAINT notification_deliveries_channel_check CHECK (channel IN ('email')),
+  CONSTRAINT notification_deliveries_frequency_check CHECK (frequency IN ('immediate','daily','weekly')),
   CONSTRAINT notification_deliveries_status_check CHECK (status IN ('pending','processing','submitted','skipped','dead_letter')),
   CONSTRAINT notification_deliveries_attempt_count_check CHECK (attempt_count >= 0),
   CONSTRAINT notification_deliveries_lease_check

@@ -215,6 +215,20 @@
       "implementationStatus": "implemented"
     },
     {
+      "id": "notifications",
+      "pattern": "/{locale}/notifications",
+      "surface": "play-web",
+      "access": "authenticated",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "path",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "notes": "Authenticated canonical-user notification inbox and optional email preferences. Uses private no-store APIs; unread count, read mutations and preferences are scoped to the active account.",
+      "implementationStatus": "implemented"
+    },
+    {
       "id": "developer-console",
       "pattern": "/",
       "surface": "developer-console",

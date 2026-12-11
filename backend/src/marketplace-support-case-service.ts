@@ -5,6 +5,7 @@ import { staffPrincipals } from "./db/schema.js";
 import { createUuidV7 } from "./identity/ids.js";
 import { transitionSupportCase, type SupportCaseAction, type SupportCaseStatus } from "./marketplace/support-case-policy.js";
 import { getSupportCaseSlaDueAt } from "./marketplace-support-sla-service.js";
+import { appendTamperEvidentStaffAuditEvent, type StaffAuditKeyring } from "./staff-audit-chain.js";
 
 export class SupportCaseServiceError extends Error {
   constructor(readonly code: "NOT_FOUND" | "INVALID_INPUT" | "CONFLICT" | "IDEMPOTENCY_CONFLICT" | "FORBIDDEN", message: string) {
@@ -89,13 +90,21 @@ export async function appendStaffSupportMessage(db: Database, input: {
       idempotencyKey: input.idempotencyKey, fromVersion: record.aggregateVersion,
       toVersion: record.aggregateVersion, metadata: { visibility: input.visibility, messageId }, createdAt: now
     });
+    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {
+      actorStaffId: input.staffPrincipalId,
+      action: "globe.play.support.message.added",
+      reason: input.visibility === "internal" ? "Staff-only support note added." : "Requester-visible support response added.",
+      requestId: input.requestId,
+      metadata: { caseId: input.caseId, messageId, visibility: input.visibility },
+      now
+    });
     return { message, replayed: false };
   });
 }
 
 export async function transitionStaffSupportCase(db: Database, input: {
   caseId: string; staffPrincipalId: string; action: SupportCaseAction; expectedVersion: number;
-  permissions: ReadonlySet<string>; reasonCode: string; idempotencyKey: string; requestId?: string; canReadRestricted?: boolean;
+  permissions: ReadonlySet<string>; reasonCode: string; idempotencyKey: string; requestId?: string; canReadRestricted?: boolean; auditKeyring: StaffAuditKeyring;
 }) {
   if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1 ||
       !validIdempotencyKey(input.idempotencyKey) || !/^[a-z][a-z0-9_.-]{1,47}$/.test(input.reasonCode)) {
@@ -137,6 +146,14 @@ export async function transitionStaffSupportCase(db: Database, input: {
       idempotencyKey: input.idempotencyKey, fromVersion: record.aggregateVersion,
       toVersion: updated.aggregateVersion, metadata: { fromStatus: record.status, toStatus: nextStatus }, createdAt: now
     });
+    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {
+      actorStaffId: input.staffPrincipalId,
+      action: "globe.play.support.case.transitioned",
+      reason: input.reasonCode,
+      requestId: input.requestId,
+      metadata: { caseId: input.caseId, fromStatus: record.status, toStatus: nextStatus, action: input.action },
+      now
+    });
     return { case: updated, replayed: false };
   });
 }
@@ -144,7 +161,7 @@ export async function transitionStaffSupportCase(db: Database, input: {
 
 export async function assignStaffSupportCase(db: Database, input: {
   caseId: string; staffPrincipalId: string; assigneeStaffPrincipalId: string;
-  expectedVersion: number; idempotencyKey: string; requestId?: string; canReadRestricted?: boolean;
+  expectedVersion: number; idempotencyKey: string; requestId?: string; canReadRestricted?: boolean; auditKeyring: StaffAuditKeyring;
 }) {
   if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1 ||
       !validIdempotencyKey(input.idempotencyKey)) {
@@ -184,6 +201,15 @@ export async function assignStaffSupportCase(db: Database, input: {
       toVersion: updated.aggregateVersion,
       metadata: { previousAssigneeStaffPrincipalId: record.assignedStaffPrincipalId, assigneeStaffPrincipalId: input.assigneeStaffPrincipalId },
       createdAt: now
+    });
+    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {
+      actorStaffId: input.staffPrincipalId,
+      subjectStaffId: input.assigneeStaffPrincipalId,
+      action: "globe.play.support.case.assigned",
+      reason: "Staff support case assignment changed.",
+      requestId: input.requestId,
+      metadata: { caseId: input.caseId, previousAssigneeStaffPrincipalId: record.assignedStaffPrincipalId, assigneeStaffPrincipalId: input.assigneeStaffPrincipalId },
+      now
     });
     return { case: updated, replayed: false };
   });

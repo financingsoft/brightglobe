@@ -211,6 +211,10 @@
                             "expiredNotificationLeases": {
                               "type": "integer",
                               "minimum": 0
+                            },
+                            "overdueSupportCases": {
+                              "type": "integer",
+                              "minimum": 0
                             }
                           }
                         }

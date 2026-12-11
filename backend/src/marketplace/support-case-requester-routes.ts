@@ -105,7 +105,7 @@ export function createMarketplaceSupportCaseRoutes(dependencies: MarketplaceSupp
     if (!parsed.success) return respond(context, { error: { code: "INVALID_INPUT", message: "A non-empty message of at most 8000 characters is required." } }, 400);
     try {
       const result = await dependencies.cases.appendMessage({ caseId, canonicalUserId: user.canonicalUserId, ...parsed.data, idempotencyKey: idempotencyKey(context), requestId: requestId(context) });
-      return respond(context, { data: result }, result.replayed ? 200 : 201);
+      return respond(context, { data: result }, typeof result === "object" && result !== null && "replayed" in result && result.replayed === true ? 200 : 201);
     } catch (error) { return errorResponse(context, error); }
   });
   return routes;

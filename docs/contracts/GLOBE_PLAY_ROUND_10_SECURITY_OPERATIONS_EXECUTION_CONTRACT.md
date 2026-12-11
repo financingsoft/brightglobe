@@ -316,3 +316,8 @@ The experiment-only harness lives at `backend/tools/apk-verifier-poc/`. Its CI p
 ## Local workerd verifier experiment — PR #185 scope
 
 The isolated verifier POC is being extended with a local-only Wrangler/workerd fixture, not a deployed Worker. CI will run concurrent v3 rotation verification and a generated 16 MiB v1-signed sample, recording startup time, verification duration, Wasm linear-memory allocation and full dry-run bundle size. Wasm linear memory excludes JS heap/request buffers and does not prove the 128 MB isolate limit; local timing is not production CPU evidence. No runtime integration, deployment or provider activation is included.
+
+
+## Local workerd verifier evidence — PR #185 merged (2026-12-12)
+
+PR #185 passed all four exact-head checks and ran the isolated Go/Wasm verifier in Wrangler local workerd. Two concurrent v3 rotation samples and a generated 16 MiB v1-signed APK passed. Observed local startup 20 ms, large APK verification 159 ms, Wasm linear memory 8 MiB and complete dry-run bundle 7,005,605 bytes. This does not measure total isolate memory or hosted Cloudflare CPU. Remain blocked on ZIP/resource-abuse testing, sustained concurrency, hosted limits and LGPL-3.0 legal review; no production Worker integration or release evidence is authorized.

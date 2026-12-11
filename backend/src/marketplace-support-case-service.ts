@@ -4,6 +4,7 @@ import { supportCases, supportCaseEvents, supportCaseMessages } from "./db/marke
 import { staffPrincipals } from "./db/schema.js";
 import { createUuidV7 } from "./identity/ids.js";
 import { transitionSupportCase, type SupportCaseAction, type SupportCaseStatus } from "./marketplace/support-case-policy.js";
+import { getSupportCaseSlaDueAt } from "./marketplace-support-sla-service.js";
 
 export class SupportCaseServiceError extends Error {
   constructor(readonly code: "NOT_FOUND" | "INVALID_INPUT" | "CONFLICT" | "IDEMPOTENCY_CONFLICT" | "FORBIDDEN", message: string) {
@@ -118,9 +119,14 @@ export async function transitionStaffSupportCase(db: Database, input: {
     const nextStatus = transitionSupportCase(record.status as SupportCaseStatus, input.action, input.permissions);
     if (!nextStatus) throw new SupportCaseServiceError("FORBIDDEN", "The staff role cannot perform this transition.");
     const now = new Date();
+    const slaDueAt = input.action === "wait_for_requester" || input.action === "resolve" || input.action === "close" || input.action === "escalate"
+      ? null
+      : input.action === "reopen" || (input.action === "start" && (record.status === "waiting_requester" || record.status === "escalated"))
+        ? getSupportCaseSlaDueAt(now)
+        : record.slaDueAt;
     const [updated] = await tx.update(supportCases).set({
       status: nextStatus, aggregateVersion: record.aggregateVersion + 1,
-      updatedAt: now, closedAt: nextStatus === "closed" ? now : null
+      slaDueAt, updatedAt: now, closedAt: nextStatus === "closed" ? now : null
     }).where(and(eq(supportCases.id, input.caseId), eq(supportCases.aggregateVersion, input.expectedVersion)))
       .returning();
     if (!updated) throw new SupportCaseServiceError("CONFLICT", "The support case changed; reload before retrying.");

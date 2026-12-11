@@ -345,13 +345,18 @@ export async function updateMarketplaceIncident(db: Database, input: {
 }
 
 export async function getMarketplaceOperationsHealth(db: Database, now = new Date()) {
-  const [incidentRows, deadLetterRows, supportRows] = await Promise.all([
+  const [incidentRows, deadLetterRows, stuckLeaseRows, supportRows] = await Promise.all([
     db.select({ severity: marketplaceIncidents.severity, value: count() })
       .from(marketplaceIncidents)
       .where(notInArray(marketplaceIncidents.status, ["resolved", "closed"]))
       .groupBy(marketplaceIncidents.severity),
     db.select({ value: count() }).from(marketplaceNotificationDeliveries)
       .where(eq(marketplaceNotificationDeliveries.status, "dead_letter")),
+    db.select({ value: count() }).from(marketplaceNotificationDeliveries)
+      .where(and(
+        eq(marketplaceNotificationDeliveries.status, "processing"),
+        lt(marketplaceNotificationDeliveries.leaseExpiresAt, now)
+      )),
     db.select({ status: supportCases.status, value: count() }).from(supportCases)
       .where(notInArray(supportCases.status, ["resolved", "closed"]))
       .groupBy(supportCases.status)
@@ -364,8 +369,9 @@ export async function getMarketplaceOperationsHealth(db: Database, now = new Dat
   const openSupportCases = supportRows.reduce((sum, row) => sum + Number(row.value), 0);
   const escalatedSupportCases = Number(supportRows.find((row) => row.status === "escalated")?.value ?? 0);
   const deadLetterNotifications = Number(deadLetterRows[0]?.value ?? 0);
+  const expiredNotificationLeases = Number(stuckLeaseRows[0]?.value ?? 0);
   const status = incidentsBySeverity.sev1 > 0 ? "critical" :
-    incidentsBySeverity.sev2 > 0 || deadLetterNotifications > 0 || escalatedSupportCases > 0 ? "degraded" : "healthy";
+    incidentsBySeverity.sev2 > 0 || deadLetterNotifications > 0 || expiredNotificationLeases > 0 || escalatedSupportCases > 0 ? "degraded" : "healthy";
   return {
     status,
     generatedAt: now.toISOString(),
@@ -374,7 +380,8 @@ export async function getMarketplaceOperationsHealth(db: Database, now = new Dat
       incidentsBySeverity,
       openSupportCases,
       escalatedSupportCases,
-      deadLetterNotifications
+      deadLetterNotifications,
+      expiredNotificationLeases
     }
   };
 }

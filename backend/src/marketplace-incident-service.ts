@@ -58,6 +58,13 @@ function validateCommon(input: {
   if (input.idempotencyKey !== undefined && !/^[A-Za-z0-9._:-]{16,128}$/.test(input.idempotencyKey)) throw new MarketplaceIncidentError("INVALID_INPUT");
 }
 
+function sameFingerprint(recorded: unknown, expected: Record<string, unknown>): boolean {
+  if (!recorded || typeof recorded !== "object" || Array.isArray(recorded)) return false;
+  const source = recorded as Record<string, unknown>;
+  return Object.keys(source).length === Object.keys(expected).length &&
+    Object.entries(expected).every(([key, value]) => source[key] === value);
+}
+
 function requireAuditKeyring(keyring: StaffAuditKeyring | null | undefined): asserts keyring is StaffAuditKeyring {
   if (!keyring) throw new MarketplaceIncidentError("AUDIT_SIGNING_UNAVAILABLE");
 }
@@ -252,7 +259,7 @@ export async function updateMarketplaceIncident(db: Database, input: {
     if (existingEvent) {
       const recorded = (existingEvent.metadata as Record<string, unknown>).requestFingerprint;
       if (existingEvent.reasonCode !== input.reasonCode || existingEvent.note !== (input.note?.trim() || null) ||
-          JSON.stringify(recorded) !== JSON.stringify(requestFingerprint)) throw new MarketplaceIncidentError("CONFLICT");
+          !sameFingerprint(recorded, requestFingerprint)) throw new MarketplaceIncidentError("CONFLICT");
       return { incident: current, replayed: true };
     }
     if (current.version !== input.expectedVersion) throw new MarketplaceIncidentError("CONFLICT");
@@ -272,8 +279,9 @@ export async function updateMarketplaceIncident(db: Database, input: {
       summary !== current.summary || impactSummary !== current.impactSummary || Boolean(input.note?.trim());
     if (!changed) throw new MarketplaceIncidentError("INVALID_INPUT");
 
-    const resolvedAt = nextStatus === "resolved" ? now : current.resolvedAt;
-    const closedAt = nextStatus === "closed" ? now : current.closedAt;
+    const statusChanged = nextStatus !== current.status;
+    const resolvedAt = statusChanged && nextStatus === "resolved" ? now : current.resolvedAt;
+    const closedAt = statusChanged && nextStatus === "closed" ? now : current.closedAt;
     const [incident] = await tx.update(marketplaceIncidents).set({
       status: nextStatus,
       severity: nextSeverity,
@@ -291,7 +299,7 @@ export async function updateMarketplaceIncident(db: Database, input: {
     )).returning();
     if (!incident) throw new MarketplaceIncidentError("CONFLICT");
 
-    const eventType = nextStatus === "closed" ? "closed" : nextStatus === "resolved" ? "resolved" :
+    const eventType = statusChanged && nextStatus === "closed" ? "closed" : statusChanged && nextStatus === "resolved" ? "resolved" :
       (input.note?.trim() && nextStatus === current.status && nextSeverity === current.severity &&
        nextCommander === current.commanderStaffPrincipalId && title === current.title &&
        summary === current.summary && impactSummary === current.impactSummary) ? "note_added" : "updated";

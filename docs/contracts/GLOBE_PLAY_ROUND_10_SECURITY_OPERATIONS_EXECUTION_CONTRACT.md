@@ -137,7 +137,6 @@ Deliver one coherent, reviewable round rather than artificial micro-PRs:
 7. open one Round 10 PR, wait for all required checks, remediate failures, then merge only when required checks are green and repository policy permits.
 
 Mature-code-first requirement: search for and evaluate maintained, license-compatible GitHub implementations before adding new libraries or bespoke subsystems. Reuse only components whose maintenance, security posture, license, runtime compatibility, data handling, and integration cost are evidenced. Do not import an entire admin/helpdesk/analytics platform when the existing modular monolith can implement the bounded workflow safely.
-
 ## 6. Explicit non-goals and approval boundaries
 
 - No Production Worker/DNS/R2/Neon mutation or deployment.
@@ -226,3 +225,9 @@ The connected Cloudflare account lists only four R2 buckets: `fanshut`, `globe`,
 Cloudflare's current Worker inventory marks `globe-play`, `globe-play-staging`, `globe-play-private`, and `globe-play-private-staging` with `provisioned-not-activated` tags, empty deployment IDs, and no bindings in their current script settings. This is provisioned metadata, not an active runtime or a verified R2 connection.
 
 **Disposition:** Globe Play R2 artifact storage/protection is **BLOCKED / NOT PROVISIONED**; no matching bucket, lock/retention evidence or active Worker binding exists in the inspected account. Staging/Production Worker activation remains **NOT VERIFIED**. Do not substitute the existing `globe` bucket, create buckets, change bindings, activate scripts, or expose objects without a separately approved environment/resource plan. No R2 or Worker configuration was changed during this read-only inspection.
+
+## Cloudflare incident alerting evidence — read-only observation (2026-12-11)
+
+The connected Cloudflare account currently has two enabled default notification policies only: an image-resizing notification and a billing-budget alert. It has no configured webhook destination, no PagerDuty service, and no alert history. Email and webhook delivery mechanisms are eligible/ready, but the existing email destination is attached only to generic defaults; it is not a verified Globe Play on-call or escalation roster. No application-specific Worker error, R2 storage, artifact quarantine, Neon recovery or incident-severity thresholds are configured.
+
+**Disposition:** incident escalation roster, severity thresholds, alert policy routing and test delivery remain **OPEN / OWNER DECISION REQUIRED**. The owner must approve named on-call contacts, threshold values, quiet-hours/acknowledgement expectations and delivery channels before any policy or test notification is created. No alert policy, destination or notification was changed or sent during this inspection.

@@ -10,16 +10,29 @@ import {
   appListingReviewEvents, appListingSubmissions, marketplaceSchema
 } from "../db/marketplace-schema.js";
 import { createUuidV7 } from "../identity/ids.js";
+import { parseStaffAuditKeyring } from "../staff-audit-chain.js";
 import { createDeveloperOrganization } from "./marketplace-developers.js";
 import {
-  claimMarketplaceListingAppeal,
-  decideMarketplaceListingAppeal,
+  claimMarketplaceListingAppeal as claimMarketplaceListingAppealRaw,
+  decideMarketplaceListingAppeal as decideMarketplaceListingAppealRaw,
   MarketplaceAppealError,
-  recordMarketplaceListingAppealFinding,
+  recordMarketplaceListingAppealFinding as recordMarketplaceListingAppealFindingRaw,
   submitMarketplaceListingAppeal
 } from "./marketplace-appeals.js";
 
 const connectionString = process.env.LOCAL_DATABASE_URL;
+
+const claimMarketplaceListingAppeal = (db: Database, input: Omit<Parameters<typeof claimMarketplaceListingAppealRaw>[1], "auditKeyring">) =>
+  claimMarketplaceListingAppealRaw(db, { ...input, auditKeyring: testAuditKeyring });
+const recordMarketplaceListingAppealFinding = (db: Database, input: Omit<Parameters<typeof recordMarketplaceListingAppealFindingRaw>[1], "auditKeyring">) =>
+  recordMarketplaceListingAppealFindingRaw(db, { ...input, auditKeyring: testAuditKeyring });
+const decideMarketplaceListingAppeal = (db: Database, input: Omit<Parameters<typeof decideMarketplaceListingAppealRaw>[1], "auditKeyring">) =>
+  decideMarketplaceListingAppealRaw(db, { ...input, auditKeyring: testAuditKeyring });
+
+const testAuditKeyring = parseStaffAuditKeyring(
+  JSON.stringify({ "integration-test": btoa("01234567890123456789012345678901") }),
+  "integration-test"
+)!;
 
 test("listing appeals are tenant-authorized, idempotent, append-only and four-eyes", {
   skip: !connectionString ? "LOCAL_DATABASE_URL is not configured; PostgreSQL integration test skipped." : false

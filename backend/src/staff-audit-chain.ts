@@ -75,15 +75,21 @@ export function canonicalizeStaffAuditPayload(value: unknown): string {
   return JSON.stringify(stableValue(value));
 }
 
+function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const buffer = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(buffer).set(bytes);
+  return buffer;
+}
+
 async function hmacSha256(keyBase64: string, payload: string): Promise<string> {
   const key = await crypto.subtle.importKey(
     "raw",
-    decodeBase64(keyBase64),
+    toArrayBuffer(decodeBase64(keyBase64)),
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["sign", "verify"]
   );
-  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payload));
+  const signature = await crypto.subtle.sign("HMAC", key, toArrayBuffer(new TextEncoder().encode(payload)));
   return Array.from(new Uint8Array(signature), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 

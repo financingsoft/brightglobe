@@ -44,6 +44,7 @@ export function AccountNav({ locale }: { locale: string }) {
       {session ? (
         <>
           <Link className="locale-link" href={`/${locale}/library`}>{t("library")}</Link>
+          <Link className="locale-link" href={`/${locale}/notifications`}>{t("notifications")}</Link>
           <Link className="locale-link" href={`/${locale}/my-reviews`}>{t("myReviews")}</Link>
           <button className="account-signout" type="button" onClick={async () => { await authClient.signOut(); router.refresh(); }}>{t("signOut")}</button>
         </>
@@ -561,5 +562,198 @@ export function PrivateReviewHistory({ locale }: { locale: string }) {
         );
       }) : <div className="empty-state">{t("empty")}</div>}
     </section>
+  );
+}
+
+type MarketplaceNotification = {
+  id: string;
+  eventType: string;
+  category: "security" | "account" | "app_update" | "review" | "policy" | "support";
+  classification: "mandatory" | "optional";
+  title: string;
+  body: string;
+  targetPath: string | null;
+  readAt: string | null;
+  createdAt: string;
+};
+type NotificationInboxData = { items: MarketplaceNotification[]; unreadCount: number };
+type NotificationPreferences = {
+  emailOptionalEnabled: boolean;
+  emailFrequency: "immediate" | "daily" | "weekly";
+};
+
+export function PrivateNotifications({ locale }: { locale: string }) {
+  const t = useTranslations("notifications");
+  const authT = useTranslations("account");
+  const { data: session, isPending } = authClient.useSession();
+  const [data, setData] = useState<NotificationInboxData | null>(null);
+  const [preferences, setPreferences] = useState<NotificationPreferences | null>(null);
+  const [loadedForUser, setLoadedForUser] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [markingId, setMarkingId] = useState("");
+  const [savingPreferences, setSavingPreferences] = useState(false);
+  const [savedPreferences, setSavedPreferences] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const actorId = session?.user?.id;
+    if (!actorId) {
+      setData(null);
+      setPreferences(null);
+      setLoadedForUser("");
+      setLoading(false);
+      setError("");
+      return;
+    }
+    const controller = new AbortController();
+    setData(null);
+    setPreferences(null);
+    setLoadedForUser("");
+    setLoading(true);
+    setError("");
+    setSavedPreferences(false);
+    Promise.all([
+      playUserApi<NotificationInboxData>("/me/notifications?limit=50", { signal: controller.signal }),
+      playUserApi<NotificationPreferences>("/me/notification-preferences", { signal: controller.signal })
+    ]).then(([inbox, preferenceData]) => {
+      if (!controller.signal.aborted) {
+        setData(inbox);
+        setPreferences(preferenceData);
+        setLoadedForUser(actorId);
+      }
+    }).catch((caught) => {
+      if (!controller.signal.aborted) {
+        setError(errorMessage(caught));
+        setLoadedForUser(actorId);
+      }
+    }).finally(() => {
+      if (!controller.signal.aborted) setLoading(false);
+    });
+    return () => controller.abort();
+  }, [session?.user?.id]);
+
+  async function markRead(notificationId: string) {
+    const actorId = session?.user?.id;
+    if (!actorId) return;
+    setMarkingId(notificationId);
+    setError("");
+    try {
+      await playUserApi(`/me/notifications/${encodeURIComponent(notificationId)}/read`, {
+        method: "POST",
+        body: "{}"
+      });
+      const stillActor = authClient.getSession
+        ? (await authClient.getSession()).data?.user?.id === actorId
+        : session?.user?.id === actorId;
+      if (stillActor) {
+        setData((value) => {
+          if (!value) return value;
+          const target = value.items.find((item) => item.id === notificationId);
+          if (!target || target.readAt) return value;
+          return {
+            ...value,
+            unreadCount: Math.max(0, value.unreadCount - 1),
+            items: value.items.map((item) => item.id === notificationId
+              ? { ...item, readAt: new Date().toISOString() }
+              : item)
+          };
+        });
+      }
+    } catch (caught) {
+      setError(errorMessage(caught));
+    } finally {
+      setMarkingId("");
+    }
+  }
+
+  async function savePreferences(patch: Partial<NotificationPreferences>) {
+    const actorId = session?.user?.id;
+    if (!actorId || !preferences) return;
+    const next = { ...preferences, ...patch };
+    setSavingPreferences(true);
+    setSavedPreferences(false);
+    setError("");
+    try {
+      const saved = await playUserApi<NotificationPreferences>("/me/notification-preferences", {
+        method: "PATCH",
+        body: JSON.stringify(next)
+      });
+      const stillActor = authClient.getSession
+        ? (await authClient.getSession()).data?.user?.id === actorId
+        : session?.user?.id === actorId;
+      if (stillActor) {
+        setPreferences(saved);
+        setSavedPreferences(true);
+      }
+    } catch (caught) {
+      setError(errorMessage(caught));
+    } finally {
+      setSavingPreferences(false);
+    }
+  }
+
+  if (isPending) return <div className="empty-state">{t("checking")}</div>;
+  if (!session) return <div className="empty-state"><p>{t("privatePrompt")}</p><Link className="primary-link" href={`/${locale}/login`}>{authT("signIn")}</Link></div>;
+  const visibleData = loadedForUser === session.user.id ? data : null;
+  const visiblePreferences = loadedForUser === session.user.id ? preferences : null;
+
+  return (
+    <div className="account-content">
+      {error ? <p className="interaction-error" role="alert">{error}</p> : null}
+      <section className="detail-panel">
+        <div className="account-panel-heading">
+          <h2>{t("title")}</h2>
+          {visibleData ? <span className="pill gray">{t("unreadCount")}: {visibleData.unreadCount}</span> : null}
+        </div>
+        {loading && !visibleData ? <p className="muted-copy">{t("loading")}</p> : visibleData?.items.length ? (
+          <ul className="notification-list">
+            {visibleData.items.map((item) => (
+              <li className={item.readAt ? "notification-card" : "notification-card unread"} key={item.id}>
+                <div className="notification-card-heading">
+                  <strong>{item.title}</strong>
+                  <span className="pill gray">{t(`categories.${item.category}`)}</span>
+                </div>
+                <p>{item.body}</p>
+                <div className="notification-card-meta">
+                  <span>{item.classification === "mandatory" ? t("mandatory") : t("optional")}</span>
+                  <time dateTime={item.createdAt}>{new Intl.DateTimeFormat(locale === "zh-CN" ? "zh-CN" : "en-US", { dateStyle: "medium", timeStyle: "short" }).format(new Date(item.createdAt))}</time>
+                  <div className="notification-card-actions">
+                    {item.targetPath ? <Link className="text-link" href={item.targetPath}>{t("open")}</Link> : null}
+                    {!item.readAt ? <button className="text-button" type="button" disabled={markingId === item.id} onClick={() => void markRead(item.id)}>{t("markRead")}</button> : null}
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : visibleData ? <p className="muted-copy">{t("empty")}</p> : null}
+      </section>
+      {visiblePreferences ? (
+        <section className="detail-panel notification-preferences">
+          <h2>{t("emailTitle")}</h2>
+          <p className="muted-copy">{t("emailDescription")}</p>
+          <label className="notification-toggle">
+            <input
+              type="checkbox"
+              checked={visiblePreferences.emailOptionalEnabled}
+              disabled={savingPreferences}
+              onChange={(event) => void savePreferences({ emailOptionalEnabled: event.target.checked })}
+            />
+            <span>{t("emailEnabled")}</span>
+          </label>
+          <label className="notification-frequency" htmlFor="play-notification-frequency">{t("frequency")}</label>
+          <select
+            id="play-notification-frequency"
+            value={visiblePreferences.emailFrequency}
+            disabled={savingPreferences}
+            onChange={(event) => void savePreferences({ emailFrequency: event.target.value as NotificationPreferences["emailFrequency"] })}
+          >
+            <option value="immediate">{t("immediate")}</option>
+            <option value="daily">{t("daily")}</option>
+            <option value="weekly">{t("weekly")}</option>
+          </select>
+          {savingPreferences ? <span className="muted-copy" role="status">{t("saving")}</span> : savedPreferences ? <span className="interaction-success" role="status">{t("saved")}</span> : null}
+        </section>
+      ) : null}
+    </div>
   );
 }

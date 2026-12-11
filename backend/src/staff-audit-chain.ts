@@ -84,6 +84,12 @@ async function hmacSha256(keyBase64: string, payload: string): Promise<string> {
   return Array.from(new Uint8Array(signature), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+export async function computeStaffAuditHmac(keyring: StaffAuditKeyring, keyId: string, payload: unknown): Promise<string> {
+  const key = keyring.keys[keyId];
+  if (!key) throw new Error("The requested staff audit verification key is unavailable.");
+  return hmacSha256(key, canonicalizeStaffAuditPayload(payload));
+}
+
 export type StaffAuditChainRow = {
   id: string;
   actorStaffId: string | null;

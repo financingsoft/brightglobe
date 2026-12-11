@@ -154,6 +154,7 @@ export async function dispatchMarketplaceNotificationEmails(db: Database, input:
       const chunk = group.slice(offset, offset + MAX_DIGEST_ITEMS);
       tasks.push(async () => {
         const first = chunk[0];
+        if (!first) return;
         if (!first.emailVerified) {
           await db.update(marketplaceNotificationDeliveries).set({
             status: "skipped", leaseOwner: null, leaseExpiresAt: null,

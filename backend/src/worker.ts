@@ -3,7 +3,7 @@ import { createApp } from "./app.js";
 import { createAuth } from "./auth.js";
 import { parseEnvironment, type WorkerBindings } from "./config/env.js";
 import { createDatabase } from "./db/client.js";
-import { parseStaffAuditKeyring } from "./staff-audit-chain.js";
+import { parseStaffAuditKeyring, type StaffAuditKeyring } from "./staff-audit-chain.js";
 import { treasuryAccounts } from "./db/schema.js";
 import { createSolanaGateway } from "./blockchain/solana/gateway.js";
 import { scanConfiguredBgAsset, IndexerAssetNotConfiguredError } from "./indexer/indexer-service.js";
@@ -44,7 +44,7 @@ const worker = {
       }, { status: 503 });
     }
 
-    let auditKeyring;
+    let auditKeyring: StaffAuditKeyring | null;
     try {
       auditKeyring = parseStaffAuditKeyring(env.STAFF_AUDIT_HMAC_KEYS, env.STAFF_AUDIT_HMAC_ACTIVE_KEY_ID);
     } catch (error: unknown) {

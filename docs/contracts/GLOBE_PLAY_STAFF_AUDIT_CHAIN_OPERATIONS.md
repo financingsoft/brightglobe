@@ -42,10 +42,10 @@ Generate keys outside the repository and secret manager, e.g. with an approved c
 
 Staging setup, after separately authorized migration application:
 ```sh
-wrangler secret put STAFF_AUDIT_HMAC_KEYS --config backend/wrangler.jsonc
-wrangler secret put STAFF_AUDIT_HMAC_ACTIVE_KEY_ID --config backend/wrangler.jsonc
-wrangler secret put STAFF_AUDIT_HMAC_KEYS --config backend/wrangler.staff-review.jsonc
-wrangler secret put STAFF_AUDIT_HMAC_ACTIVE_KEY_ID --config backend/wrangler.staff-review.jsonc
+wrangler secret put STAFF_AUDIT_HMAC_KEYS --config backend/wrangler.jsonc --env staging
+wrangler secret put STAFF_AUDIT_HMAC_ACTIVE_KEY_ID --config backend/wrangler.jsonc --env staging
+wrangler secret put STAFF_AUDIT_HMAC_KEYS --config backend/wrangler.staff-review.jsonc --env staging
+wrangler secret put STAFF_AUDIT_HMAC_ACTIVE_KEY_ID --config backend/wrangler.staff-review.jsonc --env staging
 ```
 
 The commands prompt for values; do not put secrets in shell history or command arguments. Production secret provisioning and deployment require separate authorization.

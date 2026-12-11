@@ -15,6 +15,7 @@ import {
 } from "../db/marketplace-schema.js";
 import { auditEvents } from "../db/marketplace-schema.js";
 import { staffAuditEvents } from "../db/schema.js";
+import { appendTamperEvidentStaffAuditEvent, type StaffAuditKeyring } from "../staff-audit-chain.js";
 import { createUuidV7, isUuidV7 } from "../identity/ids.js";
 
 export class MarketplaceAppealError extends Error {
@@ -197,7 +198,7 @@ export async function getMarketplaceListingAppeal(
 
 export async function claimMarketplaceListingAppeal(
   db: Database,
-  input: { appealId: string; staffPrincipalId: string; idempotencyKey: string; reason: string; now?: Date }
+  input: { appealId: string; staffPrincipalId: string; idempotencyKey: string; reason: string; now?: Date; auditKeyring: StaffAuditKeyring }
 ): Promise<{ appealId: string; assignedToStaffPrincipalId: string; replayed: boolean }> {
   const now = input.now ?? new Date();
   const key = typeof input.idempotencyKey === "string" ? input.idempotencyKey.trim() : "";
@@ -267,14 +268,14 @@ export async function claimMarketplaceListingAppeal(
       idempotencyKey: key,
       createdAt: now
     });
-    await tx.insert(staffAuditEvents).values({
-      id: createUuidV7(now.getTime() + 1),
+    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {
+      + 1),
       actorStaffId: input.staffPrincipalId,
       subjectStaffId: null,
       action: "globe.play.listing.appeal_claimed",
       reason,
       metadata: { appealId: appeal.id },
-      createdAt: now
+      now: now
     });
     return { appealId: appeal.id, assignedToStaffPrincipalId: input.staffPrincipalId, replayed: false };
   });
@@ -284,7 +285,7 @@ export async function recordMarketplaceListingAppealFinding(
   db: Database,
   input: {
     appealId: string; staffPrincipalId: string; idempotencyKey: string;
-    reasonCode: string; note: string; evidence?: Record<string, unknown>; now?: Date;
+    reasonCode: string; note: string; evidence?: Record<string, unknown>; now?: Date; auditKeyring: StaffAuditKeyring;
   }
 ): Promise<{ appealId: string; eventId: string; replayed: boolean }> {
   const now = input.now ?? new Date();
@@ -358,14 +359,14 @@ export async function recordMarketplaceListingAppealFinding(
       idempotencyKey: key,
       createdAt: now
     });
-    await tx.insert(staffAuditEvents).values({
-      id: createUuidV7(now.getTime() + 1),
+    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {
+      + 1),
       actorStaffId: input.staffPrincipalId,
       subjectStaffId: null,
       action: "globe.play.listing.appeal_finding_recorded",
       reason: note.slice(0, 1000),
       metadata: { appealId: appeal.id, reasonCode },
-      createdAt: now
+      now: now
     });
     return { appealId: appeal.id, eventId, replayed: false };
   });
@@ -375,7 +376,7 @@ export async function decideMarketplaceListingAppeal(
   db: Database,
   input: {
     appealId: string; staffPrincipalId: string; idempotencyKey: string;
-    outcome: "upheld" | "overturned"; reasonCode: string; note: string; now?: Date;
+    outcome: "upheld" | "overturned"; reasonCode: string; note: string; now?: Date; auditKeyring: StaffAuditKeyring;
   }
 ): Promise<{ appealId: string; submissionId: string; status: "upheld" | "overturned"; draftRevisionIds: string[]; replayed: boolean }> {
   const now = input.now ?? new Date();
@@ -558,14 +559,14 @@ export async function decideMarketplaceListingAppeal(
       idempotencyKey: null,
       createdAt: now
     });
-    await tx.insert(staffAuditEvents).values({
-      id: createUuidV7(now.getTime() + 2),
+    await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {
+      + 2),
       actorStaffId: input.staffPrincipalId,
       subjectStaffId: null,
       action: "globe.play.listing.appeal_decided",
       reason: note.slice(0, 1000),
       metadata: { appealId: appeal.id, submissionId: submission.id, outcome: input.outcome, reasonCode, draftRevisionIds },
-      createdAt: now
+      now: now
     });
     return { appealId: appeal.id, submissionId: submission.id, status: input.outcome, draftRevisionIds, replayed: false };
   });

@@ -77,6 +77,7 @@ Audit read endpoints also append a minimal audit-read event. Read events are ret
 - Staff access proposal, approval, expiry, execution, principal provisioning, role assignment/revocation, suspension and activation.
 - Treasury recovery proposal, approval, expiry and execution.
 - Globe Play support messages/notes, case assignment, case status transitions, restricted queue visibility, and restricted support-case detail reads.
+- Globe Play listing review claims, findings, change requests and independent decisions; listing appeal claims/findings/decisions; listing report claims/findings/dismissals/takedowns; review moderation claims/findings/decisions; review appeals; enforcement requests/decisions; and publisher-response decisions.
 - Restricted listing appeal evidence metadata and restricted report evidence/copyright fields.
 - Staff audit-chain verification and staff access/treasury audit reads.
 
@@ -88,5 +89,5 @@ Support-case domain events remain separately append-only and continue to carry c
 - No Worker deployment or Production secret provisioning has been performed.
 - A successful Staging migration, secret provisioning, append/verify rehearsal, key-rotation rehearsal, and authorization-negative tests are required before marking this control VERIFIED.
 - External signed checkpoints or immutable off-database retention remain OPEN. The HMAC chain alone is not WORM and does not prevent privileged deletion of the entire tail.
-- Marketplace listing review decisions, moderation/enforcement, distribution changes, and incident-management actions still have their own domain event records; they are not yet all HMAC-chained by this tranche and remain OPEN for a later integration pass.
+- Distribution changes and incident-management actions still have their own domain event records and are not yet HMAC-chained by this tranche; they remain OPEN for a later integration pass.
 - Audit rows contain minimal metadata only. Never add message bodies, raw APK/evidence, access tokens, identity documents, or unrestricted personal data to audit metadata.

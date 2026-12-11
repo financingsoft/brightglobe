@@ -73,11 +73,25 @@ export async function createMarketplaceNotificationInTransaction(
   }).onConflictDoNothing({ target: marketplaceNotifications.idempotencyKey })
     .returning({ id: marketplaceNotifications.id });
   if (!inserted) {
-    const [existing] = await tx.select({ id: marketplaceNotifications.id })
-      .from(marketplaceNotifications)
+    const [existing] = await tx.select({
+      id: marketplaceNotifications.id,
+      recipientCanonicalUserId: marketplaceNotifications.recipientCanonicalUserId,
+      eventType: marketplaceNotifications.eventType,
+      category: marketplaceNotifications.category,
+      classification: marketplaceNotifications.classification,
+      title: marketplaceNotifications.title,
+      body: marketplaceNotifications.body,
+      targetPath: marketplaceNotifications.targetPath
+    }).from(marketplaceNotifications)
       .where(eq(marketplaceNotifications.idempotencyKey, input.idempotencyKey))
       .limit(1);
     if (!existing) throw new Error("Notification idempotency conflict could not be reconciled.");
+    if (existing.recipientCanonicalUserId !== input.recipientCanonicalUserId ||
+        existing.eventType !== input.eventType || existing.category !== input.category ||
+        existing.classification !== input.classification || existing.title !== title ||
+        existing.body !== body || existing.targetPath !== (input.targetPath ?? null)) {
+      throw new TypeError("Notification idempotency key was reused for a different event.");
+    }
     return { id: existing.id, replayed: true };
   }
 

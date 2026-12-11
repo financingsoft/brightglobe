@@ -225,7 +225,7 @@
       "locale": "path",
       "cacheKey": [],
       "invalidationTags": [],
-      "notes": "Authenticated canonical-user notification inbox and optional email preferences. Uses private no-store APIs; unread count, read mutations and preferences are scoped to the active account.",
+      "notes": "Authenticated canonical-user notification inbox and optional email preferences. Uses private no-store APIs; unread count, read mutations and preferences are scoped to the active account. Locale-specific page heading and metadata title follow the en/zh-CN route locale.",
       "implementationStatus": "implemented"
     },
     {

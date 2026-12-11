@@ -3,6 +3,14 @@ import type { Database } from "./db/client.js";
 import { staffAuditEvents } from "./db/schema.js";
 import { createUuidV7 } from "./identity/ids.js";
 
+export class StaffAuditSigningUnavailableError extends Error {
+  readonly code = "AUDIT_SIGNING_UNAVAILABLE";
+  constructor() {
+    super("Staff audit signing is not configured.");
+    this.name = "StaffAuditSigningUnavailableError";
+  }
+}
+
 export interface StaffAuditKeyring {
   activeKeyId: string;
   keys: Record<string, string>;
@@ -180,6 +188,7 @@ export async function appendTamperEvidentStaffAuditEvent(
   input: StaffAuditInput
 ): Promise<{ id: string; chainSequence: number; eventHash: string; keyId: string }> {
   const now = input.now ?? new Date();
+  if (!keyring || !keyring.activeKeyId || !keyring.keys) throw new StaffAuditSigningUnavailableError();
   if (!Number.isFinite(now.getTime())) throw new RangeError("Audit event timestamp is invalid.");
   if (!input.action.trim() || input.action.length > 96 || !input.reason.trim() || input.reason.length > 1000) {
     throw new RangeError("Audit action and reason are required and must fit their storage limits.");

@@ -477,7 +477,7 @@ export async function approveStaffAccessChange(
         requestId: input.requestIdHeader,
         metadata: { requestId: request.id, changeAction: request.action },
         now
-      });
+      }, input.auditKeyring);
       return toResult({ ...request, status: "expired" });
     }
 
@@ -512,7 +512,7 @@ export async function approveStaffAccessChange(
 
 export async function executeStaffAccessChange(
   db: Database,
-  input: { requestId: string; reason: string; actor: StaffAccessActor; requestIdHeader?: string | null },
+  input: { requestId: string; reason: string; actor: StaffAccessActor; requestIdHeader?: string | null; auditKeyring: StaffAuditKeyring },
   now = new Date()
 ): Promise<StaffAccessRequestResult> {
   const reason = input.reason.trim();
@@ -575,7 +575,7 @@ export async function executeStaffAccessChange(
         requestId: input.requestIdHeader,
         metadata: { requestId: request.id, changeAction: request.action },
         now
-      });
+      }, input.auditKeyring);
       return toResult({ ...request, status: "expired", approverStaffId: null, approvedAt: null });
     }
 
@@ -622,7 +622,7 @@ export async function executeStaffAccessChange(
         requestId: input.requestIdHeader,
         metadata: { requestId: request.id, authUserId: request.targetAuthUserId, roleId: request.roleId },
         now
-      });
+      }, input.auditKeyring);
     } else if (request.action === "assign_role") {
       await tx.insert(staffRoleAssignments).values({
         id: createUuidV7(now.getTime()),
@@ -642,7 +642,7 @@ export async function executeStaffAccessChange(
         requestId: input.requestIdHeader,
         metadata: { requestId: request.id, roleId: request.roleId },
         now
-      });
+      }, input.auditKeyring);
     } else if (request.action === "revoke_role") {
       const [assignment] = await tx.select({ id: staffRoleAssignments.id })
         .from(staffRoleAssignments)
@@ -664,7 +664,7 @@ export async function executeStaffAccessChange(
         requestId: input.requestIdHeader,
         metadata: { requestId: request.id, roleId: request.roleId, assignmentId: assignment.id },
         now
-      });
+      }, input.auditKeyring);
     } else if (request.action === "suspend_principal") {
       const [suspended] = await tx.update(staffPrincipals)
         .set({ status: "suspended", updatedAt: now })
@@ -703,7 +703,7 @@ export async function executeStaffAccessChange(
           invalidatedStepUpGrantCount: invalidatedStepUpGrants.length
         },
         now
-      });
+      }, input.auditKeyring);
     } else {
       const [activated] = await tx.update(staffPrincipals)
         .set({ status: "active", updatedAt: now })
@@ -721,7 +721,7 @@ export async function executeStaffAccessChange(
         requestId: input.requestIdHeader,
         metadata: { requestId: request.id },
         now
-      });
+      }, input.auditKeyring);
     }
 
     const [consumed] = await tx.update(staffAccessChangeRequests)

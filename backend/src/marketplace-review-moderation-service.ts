@@ -4,6 +4,7 @@ import { reviewModerationAssignments, reviewModerationEvents, reviewRevisions, r
 import { staffAuditEvents, canonicalUserProfiles } from "./db/schema.js";
 import { appendTamperEvidentStaffAuditEvent, type StaffAuditKeyring } from "./staff-audit-chain.js";
 import { createUuidV7, isUuidV7 } from "./identity/ids.js";
+import { createMarketplaceNotificationInTransaction } from "./marketplace-notification-service.js";
 
 export class ReviewModerationAssignmentError extends Error {
   constructor(readonly code: "INVALID_INPUT" | "NOT_FOUND" | "INVALID_STATE" | "ALREADY_ASSIGNED" | "IDEMPOTENCY_CONFLICT", message: string) {
@@ -472,6 +473,16 @@ export async function decidePublisherResponse(db:Database,input:{responseId:stri
         reviewId: review.id, appId: review.appId, canonicalUserId: review.canonicalUserId,
         publisherAffiliation: review.publisherAffiliation, aggregateVersion: review.aggregateVersion,
         publishedRevisionId: review.publishedRevisionId, operation: "upsert", now
+      });
+      await createMarketplaceNotificationInTransaction(tx, {
+        recipientCanonicalUserId: review.canonicalUserId,
+        eventType: "review.publisher_response.published",
+        category: "review",
+        classification: "optional",
+        title: "A publisher responded to your review",
+        body: "A publisher response to your review is now available.",
+        idempotencyKey: "publisher-response-published:" + response.id + ":" + revision.id,
+        now
       });
     }
     await appendTamperEvidentStaffAuditEvent(tx, input.auditKeyring, {actorStaffId:input.staffPrincipalId,subjectStaffId:null,action:responseAction,reason:note.slice(0,1000),metadata:responseMetadata,now: now});

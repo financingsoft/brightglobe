@@ -103,6 +103,19 @@ CREATE TRIGGER support_case_events_immutable_trigger
   BEFORE UPDATE OR DELETE ON marketplace.support_case_events
   FOR EACH ROW EXECUTE FUNCTION marketplace.reject_support_history_mutation();
 
+-- Requester-facing private Worker: only create and read own cases/messages/events.
+GRANT SELECT ON TABLE marketplace.support_cases, marketplace.support_case_messages, marketplace.support_case_events TO brightglobe_play_developer_app;
+GRANT INSERT (
+  id, requester_canonical_user_id, developer_id, app_id, category, subject, created_at, updated_at
+) ON TABLE marketplace.support_cases TO brightglobe_play_developer_app;
+GRANT INSERT (
+  id, case_id, author_kind, author_canonical_user_id, visibility, body, created_at
+) ON TABLE marketplace.support_case_messages TO brightglobe_play_developer_app;
+GRANT INSERT (
+  id, case_id, actor_kind, actor_canonical_user_id, event_type, reason_code,
+  request_id, idempotency_key, from_version, to_version, metadata, created_at
+) ON TABLE marketplace.support_case_events TO brightglobe_play_developer_app;
+
 GRANT SELECT, INSERT, UPDATE ON marketplace.support_cases TO brightglobe_play_staff_review_app;
 GRANT SELECT, INSERT ON marketplace.support_case_messages TO brightglobe_play_staff_review_app;
 GRANT SELECT, INSERT ON marketplace.support_case_events TO brightglobe_play_staff_review_app;

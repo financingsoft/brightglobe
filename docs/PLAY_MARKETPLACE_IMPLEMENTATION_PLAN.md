@@ -453,3 +453,11 @@ Read-only inspection of the connected Neon account found one project (`plain-que
 Evidence was recorded in `docs/runbooks/GLOBE_PLAY_ROUND_10_BACKUP_RESTORE.md` (commit `657f2e16e6d2d49e899adee577d0569bb507080f`) and the Round 10 execution contract (commit `31ea002e267e5ddfc475241899c3f5d5dd599104`). No branch was queried or awakened, no restore was run, no project setting/plan/branch protection was changed, and no R2 operation was performed.
 
 Status: **PITR_HISTORY_WINDOW_METADATA_VERIFIED / RPO_RTO_NOT_DEMONSTRATED / BRANCH_PROTECTION_BLOCKED_BY_FREE_PLAN / STAGING_RESTORE_REHEARSAL_BLOCKED**. Six hours of history is not proof of a 15-minute RPO or 4-hour RTO. R2 protection remains unverified. Owner confirmation of project binding and any plan/cost decision are required before operational changes.
+
+## Round 10 Cloudflare R2 and Worker resource observation — 2026-12-11
+
+Read-only Cloudflare inventory found four R2 buckets in the connected account (`fanshut`, `globe`, `luckread-w01-assets-placeholder`, `openthem`). None of the four Globe Play artifact bucket names declared in `backend/wrangler.marketplace.jsonc` exists. The existing `globe` bucket is bound to `static.openthem.com`, has no bucket-lock rules, and has only multipart-abort and `tombstone/` purge lifecycle rules; it must not be repurposed for Globe Play artifacts. The `globe-play`, `globe-play-staging`, `globe-play-private`, and `globe-play-private-staging` Worker scripts are tagged `provisioned-not-activated`, have empty deployment IDs, and no current bindings.
+
+Evidence recorded in `docs/runbooks/GLOBE_PLAY_ROUND_10_BACKUP_RESTORE.md` (commit `ecd5666d7859b37a48555b06ccc7ead33d94d9c1`) and Round 10 execution contract (commit `86ad1ef1cf28c3ea5439820932fc8a5079808891`). No buckets, lock/lifecycle settings, Worker bindings, scripts or deployments were created or changed.
+
+Status: **GLOBE_PLAY_R2_ARTIFACT_STORAGE_NOT_PROVISIONED / WORKERS_NOT_ACTIVATED / STAGING_RESTORE_REHEARSAL_BLOCKED**. Environment/resource mapping and owner-approved provisioning/activation plan required before any write. Existing `globe` bucket is explicitly excluded as a substitute.

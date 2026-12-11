@@ -517,3 +517,12 @@ Signer verification evidence contract is now explicit: the structured verifier p
 
 
 Current accepted APK signature schemes are v1/v2/v3/v3.1 only. v4 remains blocked until a verifier can validate the separate `.idsig` evidence and bind it to the exact APK.
+
+
+## Round 10 signer provenance fail-closed hardening — PR #183 merged (2026-12-11)
+
+PR #183 ([fail closed without bound APK signer evidence](https://github.com/financingsoft/brightglobe/pull/183)) was squash-merged as `e0ab7f80f9dc4045bf3614ff66a12e1b07c33cde` from exact head `64c34166672ea51c355520c15a0fb0d63e598358`. All five exact-head checks passed: Backend CI, Validate BrightGlobe backend, Globe Play Contract Guard, Globe Play Staff Review Console, and Globe Play Developer Portal.
+
+The scan poller no longer treats a fingerprint-shaped string as verified signer identity. A clean verdict now requires structured evidence bound to the exact APK SHA-256, original quarantine object version, artifact signer fingerprint and scan-run signer fingerprint, with verifier version, supported scheme, evidence digest and timestamp. Signer rotation is checked against the latest prior artifact that is both approved and clean, and must include the prior signer in a validated lineage. PostgreSQL 0049 gate/reconciliation/revocation logic enforces the same provenance binding, including after approved-storage promotion. Only APK schemes v1/v2/v3/v3.1 are accepted; v4 remains blocked pending .idsig verification support.
+
+Status: **MERGED / EXACT_HEAD_CI_PASSED / FAIL_CLOSED_PATH_VERIFIED**. This is evidence validation hardening only; no production-grade APK signature verifier has yet been integrated, and hosted APK release remains blocked.

@@ -1,7 +1,7 @@
 import { and, desc, eq, ne } from "drizzle-orm";
 import { Hono } from "hono";
 import { profileUpdateSchema } from "../domain/profile.js";
-import { canRevokeSession } from "../domain/session-revocation.js";
+import { canRevokeSession, sessionRevocationNotificationIdempotencyKey } from "../domain/session-revocation.js";
 import type { Database } from "../db/client.js";
 import type { BetterAuthInstance } from "../auth.js";
 import { providerIdentities, session as sessions, user, userProfile } from "../db/schema.js";
@@ -18,14 +18,7 @@ async function notifySessionRevocation(
   now: Date
 ) {
   if (!revokedSessionIds.length) return;
-  const stableIds = [...revokedSessionIds].sort().join("|");
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(stableIds)
-  );
-  const fingerprint = Array.from(new Uint8Array(digest), (byte) =>
-    byte.toString(16).padStart(2, "0")
-  ).join("");
+  const idempotencyKey = await sessionRevocationNotificationIdempotencyKey(revokedSessionIds);
 
   await createMarketplaceNotificationInTransaction(transaction, {
     recipientCanonicalUserId: canonicalUserId,
@@ -36,7 +29,7 @@ async function notifySessionRevocation(
     body: revokedSessionIds.length === 1
       ? "A sign-in session was revoked from your account."
       : "Other sign-in sessions were revoked from your account.",
-    idempotencyKey: "security.sessions.revoked:" + fingerprint,
+    idempotencyKey,
     now
   });
 }

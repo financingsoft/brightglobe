@@ -1,0 +1,182 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Globe Play Marketplace Analytics API",
+    "version": "1.0.0",
+    "description": "Private authenticated event ingestion. Canonical identity and receipt timestamps are assigned by the server. Client events are deduplicated by event UUID. Verified-install evidence and bot classification cannot be asserted by clients."
+  },
+  "paths": {
+    "/api/v1/play/analytics/events": {
+      "post": {
+        "operationId": "ingestMarketplaceAnalyticsEvents",
+        "summary": "Ingest a bounded batch of marketplace analytics events",
+        "description": "Requires an authenticated canonical BrightGlobe user. Accepts 1-50 versioned events. The server overwrites canonicalUserId, receivedAt and botClassification. Client submissions cannot create install_verified events. Event UUIDs are idempotent. Responses are private no-store.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "events"
+                ],
+                "properties": {
+                  "events": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "eventId",
+                        "schemaVersion",
+                        "eventName",
+                        "occurredAt",
+                        "sessionId",
+                        "appId",
+                        "appVersionId",
+                        "platform",
+                        "locale",
+                        "coarseRegion",
+                        "sourceSurface",
+                        "campaign",
+                        "requestId"
+                      ],
+                      "properties": {
+                        "eventId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "schemaVersion": {
+                          "type": "integer",
+                          "const": 1
+                        },
+                        "eventName": {
+                          "type": "string",
+                          "enum": [
+                            "impression",
+                            "detail_view",
+                            "search",
+                            "search_result_click",
+                            "bookmark",
+                            "follow_developer",
+                            "outbound_store_click",
+                            "download_authorized",
+                            "download_started",
+                            "download_completed",
+                            "review_submitted",
+                            "report_submitted",
+                            "release_published"
+                          ]
+                        },
+                        "occurredAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "sessionId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "minLength": 8,
+                          "maxLength": 128
+                        },
+                        "appId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "uuid"
+                        },
+                        "appVersionId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "uuid"
+                        },
+                        "platform": {
+                          "type": "string",
+                          "enum": [
+                            "android",
+                            "ios",
+                            "web",
+                            "unknown"
+                          ]
+                        },
+                        "locale": {
+                          "type": "string",
+                          "maxLength": 35
+                        },
+                        "coarseRegion": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "pattern": "^[A-Z]{2}$"
+                        },
+                        "sourceSurface": {
+                          "type": "string",
+                          "enum": [
+                            "home",
+                            "search",
+                            "category",
+                            "collection",
+                            "app_detail",
+                            "developer",
+                            "external",
+                            "unknown"
+                          ]
+                        },
+                        "campaign": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 80
+                        },
+                        "requestId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "minLength": 8,
+                          "maxLength": 128
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "All event IDs were already accepted"
+          },
+          "202": {
+            "description": "Events accepted; duplicate event IDs are safely ignored"
+          },
+          "400": {
+            "description": "Invalid event envelope or batch size"
+          },
+          "401": {
+            "description": "Canonical user session is missing or invalid"
+          },
+          "403": {
+            "description": "Client attempted to submit trusted-only verified-install evidence"
+          },
+          "404": {
+            "description": "Referenced app or app version does not exist or does not belong to the app"
+          },
+          "500": {
+            "description": "Unexpected ingestion failure"
+          }
+        }
+      }
+    }
+  }
+}

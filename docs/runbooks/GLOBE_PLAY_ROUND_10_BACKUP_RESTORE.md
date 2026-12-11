@@ -6,7 +6,7 @@
 
 ## 1. Recovery objectives
 
-RPO and RTO remain **owner-approved targets pending** verification of the active Neon plan, configured PITR retention, R2 protection and the actual restore duration. Do not publish or promise numeric recovery objectives until a Staging rehearsal measures them.
+**Proposed planning targets (not guarantees; pending owner approval and capability verification):** transactional Neon data RPO ≤ 15 minutes and RTO ≤ 4 hours. These are planning objectives only. They are not currently demonstrated: the active Neon plan/PITR retention, restore permissions and measured restore duration have not been verified. R2 artifact/object recovery has no numeric RPO/RTO target until its versioning, retention and recovery capabilities are confirmed. Do not publish these proposals as an SLA or promise them to customers.
 
 ## 2. Before an incident
 
@@ -56,4 +56,4 @@ Do not manually edit audit hashes, ledger rows or idempotency records to make ch
 
 ## 6. Rehearsal status and blockers
 
-**Staging restore rehearsal: BLOCKED / NOT PERFORMED.** It requires confirmation of Neon PITR capability and retention, authorized recovery-branch creation, R2 access/protection details, a Staging Worker binding change and an approved test window. No Production restore, shared Neon migration, DNS change or Worker deployment was performed by this runbook work.
+**Staging restore rehearsal: BLOCKED / NOT PERFORMED.** It requires confirmation of Neon PITR capability and retention, authorized recovery-branch creation, R2 access/protection details, a Staging Worker binding change and an approved test window. The proposed Neon RPO/RTO above remain unapproved and unmeasured until this rehearsal and owner review are complete. No Production restore, shared Neon migration, DNS change or Worker deployment was performed by this runbook work.

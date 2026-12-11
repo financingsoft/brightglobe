@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull } from "drizzle-orm";
 import { Pool as PgPool } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import type { Database } from "../db/client.js";
@@ -22,7 +22,7 @@ import {
   StaffAccessGovernanceError,
   type StaffAccessRequestInput
 } from "./staff-access-governance.js";
-import { parseStaffAuditKeyring } from "../staff-audit-chain.js";
+import { parseStaffAuditKeyring, verifyStaffAuditChain } from "../staff-audit-chain.js";
 
 const testAuditKeyring = parseStaffAuditKeyring(
   JSON.stringify({ "integration-test": btoa("01234567890123456789012345678901") }),
@@ -330,6 +330,27 @@ test("staff access provisioning, role changes, suspension, and reactivation requ
       assert.ok(audit.some((item) => item.action === "bg.staff.principal.activated"));
       assert.equal(audit.filter((item) => item.action === "bg.staff.access.executed").length, 5);
       assert.ok(audit.some((item) => item.action === "bg.staff.access.expired"));
+
+      const chain = await tx.select({
+        id: staffAuditEvents.id,
+        actorStaffId: staffAuditEvents.actorStaffId,
+        subjectStaffId: staffAuditEvents.subjectStaffId,
+        action: staffAuditEvents.action,
+        reason: staffAuditEvents.reason,
+        metadata: staffAuditEvents.metadata,
+        requestId: staffAuditEvents.requestId,
+        chainSequence: staffAuditEvents.chainSequence,
+        previousHash: staffAuditEvents.previousHash,
+        eventHash: staffAuditEvents.eventHash,
+        keyId: staffAuditEvents.keyId,
+        createdAt: staffAuditEvents.createdAt
+      }).from(staffAuditEvents)
+        .where(isNotNull(staffAuditEvents.chainSequence))
+        .orderBy(asc(staffAuditEvents.chainSequence));
+      const chainVerification = await verifyStaffAuditChain(chain, testAuditKeyring);
+      assert.equal(chainVerification.valid, true);
+      assert.ok(chain.length >= 10);
+      assert.ok(chain.every((event) => event.eventHash && event.previousHash && event.keyId));
 
       throw rollback;
     });

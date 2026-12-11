@@ -19,6 +19,7 @@ export async function createRequesterSupportCase(db: Database, input: {
     throw new SupportCaseServiceError("INVALID_INPUT", "A valid idempotency key, category, subject and message are required.");
   }
   return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.canonicalUserId}), hashtext(${input.idempotencyKey}))`);
     const [existing] = await tx.select().from(supportCaseEvents).where(and(
       eq(supportCaseEvents.actorCanonicalUserId, input.canonicalUserId),
       eq(supportCaseEvents.eventType, "case_created"),
@@ -105,6 +106,7 @@ export async function appendRequesterSupportMessage(db: Database, input: {
     throw new SupportCaseServiceError("INVALID_INPUT", "A valid idempotency key and message body are required.");
   }
   return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.caseId}), hashtext(${input.idempotencyKey}))`);
     const [existing] = await tx.select().from(supportCaseEvents).where(and(
       eq(supportCaseEvents.caseId, input.caseId),
       eq(supportCaseEvents.idempotencyKey, input.idempotencyKey)

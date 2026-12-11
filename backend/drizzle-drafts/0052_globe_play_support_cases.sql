@@ -116,6 +116,69 @@ GRANT INSERT (
   request_id, idempotency_key, from_version, to_version, metadata, created_at
 ) ON TABLE marketplace.support_case_events TO brightglobe_play_developer_app;
 
+-- Row-level isolation for the requester Worker. The service sets this
+-- transaction-local value only after resolving the Better Auth session to the
+-- canonical user. Staff access remains capability-checked in the Staff Review Worker.
+ALTER TABLE marketplace.support_cases ENABLE ROW LEVEL SECURITY;
+ALTER TABLE marketplace.support_case_messages ENABLE ROW LEVEL SECURITY;
+ALTER TABLE marketplace.support_case_events ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS support_cases_requester_select ON marketplace.support_cases;
+CREATE POLICY support_cases_requester_select ON marketplace.support_cases
+  FOR SELECT TO brightglobe_play_developer_app
+  USING (requester_canonical_user_id = nullif(current_setting('app.canonical_user_id', true), '')::uuid);
+DROP POLICY IF EXISTS support_cases_requester_insert ON marketplace.support_cases;
+CREATE POLICY support_cases_requester_insert ON marketplace.support_cases
+  FOR INSERT TO brightglobe_play_developer_app
+  WITH CHECK (requester_canonical_user_id = nullif(current_setting('app.canonical_user_id', true), '')::uuid);
+
+DROP POLICY IF EXISTS support_case_messages_requester_select ON marketplace.support_case_messages;
+CREATE POLICY support_case_messages_requester_select ON marketplace.support_case_messages
+  FOR SELECT TO brightglobe_play_developer_app
+  USING (visibility = 'requester' AND EXISTS (
+    SELECT 1 FROM marketplace.support_cases c
+    WHERE c.id = case_id
+      AND c.requester_canonical_user_id = nullif(current_setting('app.canonical_user_id', true), '')::uuid
+  ));
+DROP POLICY IF EXISTS support_case_messages_requester_insert ON marketplace.support_case_messages;
+CREATE POLICY support_case_messages_requester_insert ON marketplace.support_case_messages
+  FOR INSERT TO brightglobe_play_developer_app
+  WITH CHECK (author_kind = 'requester' AND visibility = 'requester'
+    AND author_canonical_user_id = nullif(current_setting('app.canonical_user_id', true), '')::uuid
+    AND EXISTS (
+      SELECT 1 FROM marketplace.support_cases c
+      WHERE c.id = case_id
+        AND c.requester_canonical_user_id = nullif(current_setting('app.canonical_user_id', true), '')::uuid
+    ));
+
+DROP POLICY IF EXISTS support_case_events_requester_select ON marketplace.support_case_events;
+CREATE POLICY support_case_events_requester_select ON marketplace.support_case_events
+  FOR SELECT TO brightglobe_play_developer_app
+  USING (actor_kind = 'requester'
+    AND actor_canonical_user_id = nullif(current_setting('app.canonical_user_id', true), '')::uuid
+    AND event_type IN ('case_created', 'message_added'));
+DROP POLICY IF EXISTS support_case_events_requester_insert ON marketplace.support_case_events;
+CREATE POLICY support_case_events_requester_insert ON marketplace.support_case_events
+  FOR INSERT TO brightglobe_play_developer_app
+  WITH CHECK (actor_kind = 'requester'
+    AND actor_canonical_user_id = nullif(current_setting('app.canonical_user_id', true), '')::uuid
+    AND event_type IN ('case_created', 'message_added')
+    AND EXISTS (
+      SELECT 1 FROM marketplace.support_cases c
+      WHERE c.id = case_id
+        AND c.requester_canonical_user_id = nullif(current_setting('app.canonical_user_id', true), '')::uuid
+    ));
+
+DROP POLICY IF EXISTS support_cases_staff_all ON marketplace.support_cases;
+CREATE POLICY support_cases_staff_all ON marketplace.support_cases
+  FOR ALL TO brightglobe_play_staff_review_app USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS support_case_messages_staff_all ON marketplace.support_case_messages;
+CREATE POLICY support_case_messages_staff_all ON marketplace.support_case_messages
+  FOR ALL TO brightglobe_play_staff_review_app USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS support_case_events_staff_all ON marketplace.support_case_events;
+CREATE POLICY support_case_events_staff_all ON marketplace.support_case_events
+  FOR ALL TO brightglobe_play_staff_review_app USING (true) WITH CHECK (true);
+
 GRANT SELECT, INSERT, UPDATE ON marketplace.support_cases TO brightglobe_play_staff_review_app;
 GRANT SELECT, INSERT ON marketplace.support_case_messages TO brightglobe_play_staff_review_app;
 GRANT SELECT, INSERT ON marketplace.support_case_events TO brightglobe_play_staff_review_app;

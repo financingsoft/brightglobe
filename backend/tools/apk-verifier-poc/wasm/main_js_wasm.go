@@ -28,6 +28,12 @@ func verify(_ js.Value, args []js.Value) any {
 	if err != nil {
 		return failure(err.Error())
 	}
+	if err := validateAPKArchiveBounds(reader); err != nil {
+		return failure(fmt.Sprintf("APK archive resource preflight failed: %v", err))
+	}
+	if _, err := reader.Seek(0, 0); err != nil {
+		return failure("could not rewind APK after archive preflight")
+	}
 	result, err := apkverifier.VerifyReader(reader, nil)
 	if err != nil {
 		return failure(fmt.Sprintf("APK signature verification failed: %v", err))

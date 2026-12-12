@@ -195,8 +195,9 @@ test("staff platform analytics enforces read/export permissions and returns only
     assert.match(exportResponse.headers.get("Content-Type") ?? "", /text\/csv/i);
     assert.match(exportResponse.headers.get("Content-Disposition") ?? "", /attachment; filename=/i);
     assert.equal(exportResponse.headers.get("Cache-Control"), "private, no-store, max-age=0");
-    const csv = await exportResponse.text();
-    assert.equal(csv.charCodeAt(0), 0xfeff);
+    const csvBytes = new Uint8Array(await exportResponse.arrayBuffer());
+    assert.deepEqual([...csvBytes.slice(0, 3)], [0xef, 0xbb, 0xbf]);
+    const csv = new TextDecoder().decode(csvBytes);
     assert.match(csv, /SUPPRESSED/);
     assert.match(csv, /NOT_INSTRUMENTED/);
     for (const authUserId of Object.values(authUserIds)) assert.equal(csv.includes(authUserId), false);

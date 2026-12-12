@@ -81,6 +81,41 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
+async function readBoundedBody(request: Request): Promise<Uint8Array | null> {
+  if (!request.body) return new Uint8Array(0);
+  const reader = request.body.getReader();
+  let buffer = new Uint8Array(64 * 1024);
+  let length = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      const required = length + value.byteLength;
+      if (required > MAX_APK_BYTES) {
+        await reader.cancel("APK request exceeds the configured input limit");
+        return null;
+      }
+      if (required > buffer.byteLength) {
+        const capacity = Math.min(
+          MAX_APK_BYTES,
+          Math.max(required, buffer.byteLength * 2),
+        );
+        const expanded = new Uint8Array(capacity);
+        expanded.set(buffer.subarray(0, length));
+        buffer = expanded;
+      }
+      buffer.set(value, length);
+      length = required;
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  return buffer.subarray(0, length);
+}
+
 export default {
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
@@ -121,13 +156,21 @@ export default {
       return json({ error: "verifier_runtime_failed", detail: runtimeFailure ?? "verifier API unavailable" }, 503);
     }
 
-    const body = await request.arrayBuffer();
-    if (body.byteLength === 0 || body.byteLength > MAX_APK_BYTES) {
-      return json({ error: body.byteLength === 0 ? "empty_apk" : "apk_too_large", maxBytes: MAX_APK_BYTES }, 413);
+    let body: Uint8Array | null;
+    try {
+      body = await readBoundedBody(request);
+    } catch {
+      return json({ error: "invalid_request_body" }, 400);
+    }
+    if (body === null) {
+      return json({ error: "apk_too_large", maxBytes: MAX_APK_BYTES }, 413);
+    }
+    if (body.byteLength === 0) {
+      return json({ error: "empty_apk", maxBytes: MAX_APK_BYTES }, 413);
     }
 
     const startedAt = performance.now();
-    const result = globalThis.GlobeApkVerifier.verify(new Uint8Array(body));
+    const result = globalThis.GlobeApkVerifier.verify(body);
     const verifyMs = performance.now() - startedAt;
     const memory = (ready.instance.exports as Record<string, unknown>).mem;
     const wasmMemoryBytes = memory instanceof WebAssembly.Memory ? memory.buffer.byteLength : null;

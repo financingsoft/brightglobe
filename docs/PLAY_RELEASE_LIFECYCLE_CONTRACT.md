@@ -222,3 +222,8 @@ The isolated verifier POC now performs a ZIP end-of-central-directory and centra
 ### 11.7 Compressed APK expansion test evidence — PR #192 merged
 
 PR #192 (81ca3e3e54c748047d8e3e0a48edcaa162302eac) passed all four exact-head checks. A valid v1-signed APK with one 64 MiB zero-filled entry compressed to 68,268 bytes verified in local workerd in 431 ms; Wasm linear memory remained 8 MiB. A valid signed APK containing two 64 MiB compressed entries was rejected by the 128 MiB total expanded-size POC ceiling before signature verification. This exercises actual compressed ZIP input but does not prove all decompression-bomb variants or hosted CPU/memory limits. Limits remain POC-only. ZIP64 edge cases, fuzzing and LGPL legal review remain open.
+
+
+### 11.8 ZIP64 verifier compatibility evidence — PR #193 merged
+
+PR #193 (8eb9241e1fca9d0827f87156ffcd78d9e0c07338) passed all four exact-head checks. A valid v1-signed APK converted to ZIP64 end-of-central-directory form remained verifiable in local workerd (144 ms observed); a ZIP64 archive declaring 10,001 entries was rejected by the POC entry-count ceiling before signature verification. This is bounded compatibility evidence only, not a full ZIP64 adversarial corpus. ZIP64 malformed offsets, comments, parser differential fuzzing, hosted CPU/memory and legal review remain open.

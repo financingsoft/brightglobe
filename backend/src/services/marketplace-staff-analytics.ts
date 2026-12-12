@@ -103,7 +103,7 @@ export async function getStaffMarketplaceAnalytics(
 
 function csvCell(value: string | number) {
   const raw = String(value);
-  const safe = /^[\\u0000-\\u0020]*[=+\\-@]/.test(raw) ? "'" + raw : raw;
+  const safe = /^[\u0000-\u0020]*[=+\-@]/.test(raw) ? "'" + raw : raw;
   return '"' + safe.replace(/"/g, '""') + '"';
 }
 
@@ -129,5 +129,5 @@ export function serializeStaffMarketplaceAnalyticsCsv(data: StaffMarketplaceAnal
       ...keys.map((key) => metricValue(key, day[key]))
     ])
   ];
-  return "\\uFEFF" + rows.map((row) => row.map(csvCell).join(",")).join("\\r\\n");
+  return "\uFEFF" + rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
 }

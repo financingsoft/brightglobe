@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { classifyMarketplaceAnalyticsUserAgent, classifyMarketplaceMetric, marketplaceAnalyticsEventSchema } from "./round-10-analytics-event.js";
+import { buildTrustedMarketplaceAnalyticsEvent, classifyMarketplaceAnalyticsUserAgent, classifyMarketplaceMetric, marketplaceAnalyticsEventSchema } from "./round-10-analytics-event.js";
 import { MarketplaceAnalyticsIngestionError, prepareMarketplaceAnalyticsEvent } from "../marketplace-analytics-ingestion-service.js";
 
 const base = {
@@ -33,6 +33,38 @@ test("analytics event rejects undeclared precise location and device fingerprint
     preciseLatitude: 33.4,
     deviceFingerprint: "persistent-device-id"
   }).success, false);
+});
+
+test("trusted domain events are server-built with minimal fields and canonical identity", () => {
+  const now = new Date("2026-12-12T10:00:00.000Z");
+  const event = buildTrustedMarketplaceAnalyticsEvent({
+    eventId: "018f0000-0000-7000-8000-000000000010",
+    eventName: "review_submitted",
+    occurredAt: now,
+    canonicalUserId: "018f0000-0000-7000-8000-000000000011",
+    appId: "018f0000-0000-7000-8000-000000000012"
+  });
+  assert.equal(event.eventName, "review_submitted");
+  assert.equal(event.canonicalUserId, "018f0000-0000-7000-8000-000000000011");
+  assert.equal(event.appId, "018f0000-0000-7000-8000-000000000012");
+  assert.equal(event.occurredAt, now);
+  assert.equal(event.receivedAt, now);
+  assert.equal(event.locale, "und");
+  assert.equal(event.platform, "unknown");
+  assert.equal(event.sessionId, null);
+  assert.equal(event.verificationEvidenceId, null);
+  assert.equal("details" in event, false);
+  assert.equal("evidence" in event, false);
+});
+
+test("trusted domain events reject malformed canonical identifiers", () => {
+  assert.throws(() => buildTrustedMarketplaceAnalyticsEvent({
+    eventId: "018f0000-0000-7000-8000-000000000010",
+    eventName: "bookmark",
+    occurredAt: new Date("2026-12-12T10:00:00.000Z"),
+    canonicalUserId: "not-a-uuid",
+    appId: null
+  }));
 });
 
 test("verified install requires a trusted evidence reference", () => {

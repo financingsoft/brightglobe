@@ -1,8 +1,9 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
 import type { Database } from "./db/client.js";
-import { apps, auditEvents, developerMemberships, moderationCases, reviewAppeals, reviewModerationAssignments, reviewRevisions, reviews, reviewVotes } from "./db/marketplace-schema.js";
+import { apps, auditEvents, developerMemberships, marketplaceAnalyticsEvents, moderationCases, reviewAppeals, reviewModerationAssignments, reviewRevisions, reviews, reviewVotes } from "./db/marketplace-schema.js";
 import { applyReviewRatingTransition, emitReviewProjectionEvent } from "./marketplace-review-moderation-service.js";
 import { createUuidV7, isUuidV7 } from "./identity/ids.js";
+import { buildTrustedMarketplaceAnalyticsEvent } from "./marketplace/round-10-analytics-event.js";
 
 export type MarketplaceReviewErrorCode = "INVALID_INPUT" | "NOT_FOUND" | "CONFLICT" | "INVALID_STATE";
 export class MarketplaceReviewError extends Error {
@@ -101,6 +102,13 @@ export async function submitMarketplaceReview(db: Database, input: {
     });
     await tx.update(reviews).set({ pendingRevisionId: revisionId, updatedAt: now }).where(eq(reviews.id, reviewId));
     await createModerationCase(tx, reviewId, input.canonicalUserId, revisionId, now);
+    await tx.insert(marketplaceAnalyticsEvents).values(buildTrustedMarketplaceAnalyticsEvent({
+      eventId: createUuidV7(now.getTime() + 3),
+      eventName: "review_submitted",
+      occurredAt: now,
+      canonicalUserId: input.canonicalUserId,
+      appId: input.appId
+    }));
     return { reviewId, revisionId, status: "pending" as const, moderation: "required" as const };
   });
 }

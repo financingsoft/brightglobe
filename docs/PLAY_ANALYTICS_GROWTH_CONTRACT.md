@@ -43,3 +43,10 @@ Support campaign/referral metadata, shareable deep links, SEO landing pages, sit
 ## 8. V1 acceptance criteria
 
 Every metric has a documented formula and source; event ingestion is idempotent; bot filtering is tested; clicks and installs are separate; developer tenant isolation applies to analytics; privacy thresholds and retention are configured; dashboards reconcile against event samples.
+
+
+## Round 10 trusted domain event producers
+
+The existing client ingestion endpoint accepts only observable UI events. Bookmark, developer-follow, review-submission and listing-report events are now emitted by their existing server-side domain transactions. The source mutation and analytics event insert commit or roll back together; duplicate bookmark/follow attempts and idempotent report replays do not create extra analytics events.
+
+Trusted event rows contain only the event name, canonical actor reference, app reference when applicable, event/receipt timestamps, and neutral unknown platform/locale/surface metadata where the source workflow has no reliable value. They do not copy review text, report details, copyright claimant contact data, private evidence, reason codes or session identifiers into analytics. Download lifecycle, verified install and release publication remain blocked until their trusted distribution/release workflows are integrated; client ingestion continues to reject those event names.

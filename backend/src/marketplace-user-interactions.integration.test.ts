@@ -7,7 +7,7 @@ import type { Database } from "./db/client.js";
 import { schema } from "./db/schema.js";
 import {
   appBookmarks, appListingRevisions, apps, appRatingAggregates, auditEvents, domainOutbox, developerFollows, developerMemberships, developers, marketplaceNotifications, marketplaceSchema, moderationCases, publisherResponses,
-  reviewModerationAssignments, reviewRevisions, reviewVotes, reviews
+  reviewModerationAssignments, reviewRevisions, reviewVotes, reviews, marketplaceAnalyticsEvents
 } from "./db/marketplace-schema.js";
 import { createUuidV7 } from "./identity/ids.js";
 import { createDeveloperOrganization } from "./services/marketplace-developers.js";
@@ -162,6 +162,8 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
       appId: app.id, canonicalUserId: ownerId, rating: 5, title: "Useful", body: "A first-hand experience report.", now
     });
     assert.equal(submitted.status, "pending");
+    const reviewAnalytics = await db.select().from(marketplaceAnalyticsEvents).where(eq(marketplaceAnalyticsEvents.canonicalUserId, ownerId));
+    assert.equal(reviewAnalytics.filter((event) => event.eventName === "review_submitted" && event.appId === app.id).length, 1);
     const [createdReview] = await db.select().from(reviews).where(eq(reviews.id, submitted.reviewId)).limit(1);
     assert.equal(createdReview?.publisherAffiliation, "employee");
     assert.equal(createdReview?.pendingRevisionId, submitted.revisionId);
@@ -172,6 +174,9 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
       }),
       (error: unknown) => error instanceof MarketplaceReviewError && error.code === "CONFLICT"
     );
+    const reviewAnalyticsAfterDuplicate = await db.select().from(marketplaceAnalyticsEvents)
+      .where(eq(marketplaceAnalyticsEvents.canonicalUserId, ownerId));
+    assert.equal(reviewAnalyticsAfterDuplicate.filter((event) => event.eventName === "review_submitted" && event.appId === app.id).length, 1);
 
     await db.update(reviewRevisions).set({
       moderationStatus: "approved",
@@ -819,6 +824,8 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
     ]);
     assert.equal(concurrentBookmarks.filter((result) => result.changed).length, 1);
     assert.equal(concurrentBookmarks.every((result) => result.bookmarked), true);
+    const bookmarkAnalytics = await db.select().from(marketplaceAnalyticsEvents).where(eq(marketplaceAnalyticsEvents.canonicalUserId, voterId));
+    assert.equal(bookmarkAnalytics.filter((event) => event.eventName === "bookmark" && event.appId === app.id).length, 1);
 
     const concurrentFollows = await Promise.all([
       followMarketplaceDeveloper(db, { developerId: organization.id, canonicalUserId: voterId, now }),
@@ -827,6 +834,8 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
     ]);
     assert.equal(concurrentFollows.filter((result) => result.changed).length, 1);
     assert.equal(concurrentFollows.every((result) => result.following), true);
+    const followAnalytics = await db.select().from(marketplaceAnalyticsEvents).where(eq(marketplaceAnalyticsEvents.canonicalUserId, voterId));
+    assert.equal(followAnalytics.filter((event) => event.eventName === "follow_developer" && event.appId === null).length, 1);
 
     // A second account cannot remove the owner's saved state.
     const crossAccountUnbookmark = await removeMarketplaceAppBookmark(db, { appId: app.id, canonicalUserId: voterId });

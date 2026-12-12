@@ -8,11 +8,13 @@ import {
   apps,
   categories,
   developers,
-  domainOutbox
+  domainOutbox,
+  marketplaceAnalyticsEvents
 } from "../db/marketplace-schema.js";
 import { canonicalUsers, staffAuditEvents } from "../db/schema.js";
 import { appendTamperEvidentStaffAuditEvent, type StaffAuditKeyring } from "../staff-audit-chain.js";
 import { createUuidV7, isUuidV7 } from "../identity/ids.js";
+import { buildTrustedMarketplaceAnalyticsEvent } from "../marketplace/round-10-analytics-event.js";
 
 export type MarketplaceListingReportType =
   | "copyright" | "trademark" | "impersonation" | "privacy" | "security" | "policy" | "other";
@@ -233,6 +235,13 @@ export async function submitMarketplaceListingReport(
       idempotencyKey,
       createdAt: now
     });
+    await tx.insert(marketplaceAnalyticsEvents).values(buildTrustedMarketplaceAnalyticsEvent({
+      eventId: createUuidV7(now.getTime() + 2),
+      eventName: "report_submitted",
+      occurredAt: now,
+      canonicalUserId: input.reporterCanonicalUserId,
+      appId: input.appId
+    }));
     return { reportId, status: "open", replayed: false };
   });
 }

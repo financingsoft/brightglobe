@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { classifyMarketplaceMetric, marketplaceAnalyticsEventSchema } from "./round-10-analytics-event.js";
+import { classifyMarketplaceAnalyticsUserAgent, classifyMarketplaceMetric, marketplaceAnalyticsEventSchema } from "./round-10-analytics-event.js";
 import { MarketplaceAnalyticsIngestionError, prepareMarketplaceAnalyticsEvent } from "../marketplace-analytics-ingestion-service.js";
 
 const base = {
@@ -61,6 +61,21 @@ test("bot traffic is excluded from analytics metric counts", () => {
     eventName: "impression",
     verificationEvidenceId: null,
     botClassification: "bot"
+  }), "not_a_metric");
+});
+
+test("server classifies known crawlers and automation from transient User-Agent only", () => {
+  assert.equal(classifyMarketplaceAnalyticsUserAgent("Googlebot/2.1 (+http://www.google.com/bot.html)"), "bot");
+  assert.equal(classifyMarketplaceAnalyticsUserAgent("curl/8.4.0"), "suspected");
+  assert.equal(classifyMarketplaceAnalyticsUserAgent("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36"), "human");
+  assert.equal(classifyMarketplaceAnalyticsUserAgent(null), "unknown");
+});
+
+test("suspected automation is excluded from primary metric counts", () => {
+  assert.equal(classifyMarketplaceMetric({
+    eventName: "impression",
+    verificationEvidenceId: null,
+    botClassification: "suspected"
   }), "not_a_metric");
 });
 

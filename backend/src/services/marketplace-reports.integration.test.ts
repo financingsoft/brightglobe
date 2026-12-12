@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import { schema, staffAuditEvents } from "../db/schema.js";
 import {
-  appListingReportEvents, appListingReports, apps, domainOutbox, marketplaceSchema
+  appListingReportEvents, appListingReports, apps, domainOutbox, marketplaceAnalyticsEvents, marketplaceSchema
 } from "../db/marketplace-schema.js";
 import { createUuidV7 } from "../identity/ids.js";
 import { createDeveloperOrganization } from "./marketplace-developers.js";
@@ -117,6 +117,12 @@ test("listing reports enforce copyright notice evidence, reporter privacy and fo
     });
     assert.equal(opened.status, "open");
     assert.equal(opened.replayed, false);
+    const reportAnalytics = await db.select().from(marketplaceAnalyticsEvents)
+      .where(eq(marketplaceAnalyticsEvents.canonicalUserId, reporterId));
+    const submittedReportEvents = reportAnalytics.filter((event) => event.eventName === "report_submitted" && event.appId === appId);
+    assert.equal(submittedReportEvents.length, 1);
+    assert.equal(submittedReportEvents[0]?.platform, "unknown");
+    assert.equal(submittedReportEvents[0]?.locale, "und");
     const replay = await submitMarketplaceListingReport(db, {
       appId, revisionId, reporterCanonicalUserId: reporterId, reportType: "copyright",
       reasonCode: "copyright.infringement", details: "The published listing uses my copyrighted work without permission.",
@@ -125,6 +131,9 @@ test("listing reports enforce copyright notice evidence, reporter privacy and fo
     });
     assert.equal(replay.reportId, opened.reportId);
     assert.equal(replay.replayed, true);
+    const reportAnalyticsAfterReplay = await db.select().from(marketplaceAnalyticsEvents)
+      .where(eq(marketplaceAnalyticsEvents.canonicalUserId, reporterId));
+    assert.equal(reportAnalyticsAfterReplay.filter((event) => event.eventName === "report_submitted" && event.appId === appId).length, 1);
     await assert.rejects(
       () => getMarketplaceListingReportForReporter(db, { reportId: opened.reportId, reporterCanonicalUserId: outsiderId }),
       (error: unknown) => error instanceof MarketplaceReportError && error.code === "NOT_FOUND"

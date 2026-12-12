@@ -10,6 +10,10 @@ const compressedFixture = fs.readFileSync(process.env.COMPRESSED_FIXTURE);
 const expandedTotalFixture = fs.readFileSync(process.env.EXPANDED_TOTAL_FIXTURE);
 const expandedSizeFixture = fs.readFileSync(process.env.ZIP_BOMB_FIXTURE);
 const entryCountFixture = fs.readFileSync(process.env.ENTRY_COUNT_FIXTURE);
+const zip64ValidFixture = fs.readFileSync(process.env.ZIP64_VALID_FIXTURE);
+const zip64OverLimitFixture = fs.readFileSync(process.env.ZIP64_OVER_LIMIT_FIXTURE);
+const zip64BadOffsetFixture = fs.readFileSync(process.env.ZIP64_BAD_OFFSET_FIXTURE);
+const zip64MultiDiskFixture = fs.readFileSync(process.env.ZIP64_MULTI_DISK_FIXTURE);
 const baseUrl = "http://127.0.0.1:8787";
 
 const child = spawn("npx", [
@@ -144,6 +148,11 @@ async function main() {
     malformedResults.push(await verifyChunkedOversize());
     malformedResults.push(await verifyRejected(expandedSizeFixture, 422, "declared-expanded-size-over-limit"));
     malformedResults.push(await verifyRejected(entryCountFixture, 422, "entry-count-over-limit"));
+    const zip64Valid = await verifyRejected(zip64ValidFixture, 422, "valid-zip64-reaches-signature-check");
+    assert.match(zip64Valid.error ?? "", /APK signature verification failed/, JSON.stringify(zip64Valid));
+    malformedResults.push(await verifyRejected(zip64OverLimitFixture, 422, "zip64-entry-count-over-limit"));
+    malformedResults.push(await verifyRejected(zip64BadOffsetFixture, 422, "zip64-locator-offset-out-of-bounds"));
+    malformedResults.push(await verifyRejected(zip64MultiDiskFixture, 422, "zip64-multi-disk-entry-count-mismatch"));
 
     // A sequence of malformed requests must not poison the isolate or verifier.
     const afterMalformed = await verify(smallFixture);

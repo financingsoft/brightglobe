@@ -92,7 +92,7 @@ func zipEntryCount(reader io.ReaderAt, size int64) (uint64, error) {
 	return 0, errors.New("APK ZIP end record is invalid or missing")
 }
 
-func validateAPKArchiveBounds(reader io.ReaderAt, size int64) error {
+func validateAPKArchiveBoundsReader(reader io.ReaderAt, size int64) error {
 	entryCount, err := zipEntryCount(reader, size)
 	if err != nil {
 		return err

@@ -86,6 +86,11 @@ for (const viewport of [
     await expect(verifiedInstalls.getByText("Not instrumented", { exact: true })).toBeVisible();
     await expect(page.getByText(/download completion is not an install/i)).toBeVisible();
 
+    await page.getByLabel("App").selectOption(appId);
+    await page.getByRole("button", { name: "Apply filters" }).click();
+    await expect.poll(() => requestedAppId).toBe(appId);
+    await expect(page.getByRole("button", { name: "Export CSV" })).toBeVisible();
+
     const downloadPromise = page.waitForEvent("download");
     await page.getByRole("button", { name: "Export CSV" }).click();
     const download = await downloadPromise;
@@ -98,10 +103,6 @@ for (const viewport of [
     expect(csv).toContain('"NOT_INSTRUMENTED"');
     expect(csv).toContain('"\'=1+1"');
     expect(csv).not.toMatch(/canonicalUserId|sessionId/);
-
-    await page.getByLabel("App").selectOption(appId);
-    await page.getByRole("button", { name: "Apply filters" }).click();
-    await expect.poll(() => requestedAppId).toBe(appId);
 
     const noHorizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
     expect(noHorizontalOverflow, viewport.name + " analytics layout must not overflow horizontally").toBe(true);

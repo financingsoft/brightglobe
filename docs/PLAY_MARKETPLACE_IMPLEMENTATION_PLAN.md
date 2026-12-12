@@ -575,3 +575,8 @@ PR #189 was squash-merged as b71037ad06da483d672ae171239bbc2cbc6ebb16 from exact
 ### PR #192 — actual compressed APK expansion evidence
 
 PR #192 was squash-merged as 81ca3e3e54c748047d8e3e0a48edcaa162302eac from exact head 46b84a26e4ef3df4fafdde08cc0400dc10ba0460. All four exact-head checks passed. Local workerd verified a valid v1-signed APK with one 64 MiB expanded payload compressed to 68,268 bytes in 431 ms; Wasm linear memory was 8 MiB. A signed APK containing two 64 MiB compressed entries was rejected by the 128 MiB total expanded-size POC ceiling before signature verification. The 10,001-entry, declared per-entry size, malformed-input and streaming-overlimit fixtures remain green. This is bounded fixture evidence only, not comprehensive ZIP bomb coverage or hosted Cloudflare resource acceptance. ZIP64 edge cases, parser differential fuzzing, total isolate memory, hosted CPU and LGPL-3.0 legal approval remain open; POC limits are not approved product policy.
+
+
+### PR #193 — ZIP64 compatibility evidence
+
+PR #193 was squash-merged as 8eb9241e1fca9d0827f87156ffcd78d9e0c07338 from exact head ddb7e0f0d5798ff521b89a60548f8c8677c7b50e. All four exact-head checks passed. A valid v1-signed APK converted to ZIP64 end-of-central-directory format passed local workerd verification (144 ms observed); a ZIP64 archive declaring 10,001 entries was rejected before signature verification. This is bounded compatibility evidence only. Malformed ZIP64 offsets/comments, parser differential fuzzing, total isolate memory, hosted CPU and LGPL-3.0 legal approval remain open.

@@ -52,7 +52,7 @@ export async function staffDownload(path: string, filename: string): Promise<voi
   if (!path.startsWith("/api/v1/staff/") || path.startsWith("//") || path.includes("..")) {
     throw new Error("Invalid Staff Review API path.");
   }
-  if (!/^[A-Za-z0-9._-]+\\.csv$/.test(filename)) {
+  if (!/^[A-Za-z0-9._-]+\.csv$/.test(filename)) {
     throw new Error("Invalid Staff Review export filename.");
   }
   const response = await fetch(apiBase + path, {
@@ -70,7 +70,7 @@ export async function staffDownload(path: string, filename: string): Promise<voi
       body?.error?.code ?? "STAFF_EXPORT_ERROR"
     );
   }
-  if (!/text\\/csv/i.test(response.headers.get("Content-Type") ?? "")) {
+  if (!/text\/csv/i.test(response.headers.get("Content-Type") ?? "")) {
     throw new StaffApiError("The Staff Review API returned an invalid export content type.", 502, "INVALID_EXPORT_CONTENT_TYPE");
   }
   const blob = await response.blob();

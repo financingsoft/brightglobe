@@ -2,11 +2,25 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { authClient } from "@/lib/auth-client";
-import { newIdempotencyKey, staffAction, staffApi, StaffApiError } from "@/lib/staff-api";
+import { newIdempotencyKey, staffAction, staffApi, staffDownload, StaffApiError } from "@/lib/staff-api";
 
 type QueueName = "listings" | "appeals" | "publisher-responses" | "reports" | "copyright" | "takedowns";
 type JsonRecord = Record<string, unknown>;
 type QueueItem = JsonRecord & { id: string; status?: string; createdAt?: string; submittedAt?: string };
+type StaffAnalyticsCapabilities = { analyticsRead: boolean; analyticsExport: boolean };
+type StaffAnalyticsMetric =
+  | "impression" | "detail_view" | "search_result_click" | "outbound_store_click"
+  | "bookmark" | "follow_developer" | "review_submitted" | "report_submitted"
+  | "download_authorized" | "download_started" | "download_completed" | "install_verified" | "release_published";
+type StaffAnalyticsResponse = {
+  from: string;
+  to: string;
+  toExclusive: string;
+  minimumCohortSize: 5;
+  unavailableMetrics: string[];
+  totals: Record<StaffAnalyticsMetric, number | null>;
+  daily: Array<{ date: string } & Record<StaffAnalyticsMetric, number | null>>;
+};
 
 const queueConfig: Record<QueueName, { label: string; path: string; singular: string }> = {
   listings: { label: "Listing review", path: "/api/v1/staff/play/submissions?limit=100", singular: "submission" },
@@ -113,6 +127,8 @@ function StaffLogin() {
 
 export function StaffConsole() {
   const { data: session, isPending } = authClient.useSession();
+  const [activeView, setActiveView] = useState<"queues" | "analytics">("queues");
+  const [analyticsCapabilities, setAnalyticsCapabilities] = useState<StaffAnalyticsCapabilities | null>(null);
   const [queue, setQueue] = useState<QueueName>("listings");
   const [items, setItems] = useState<QueueItem[]>([]);
   const [selected, setSelected] = useState<QueueItem | null>(null);
@@ -191,13 +207,33 @@ export function StaffConsole() {
   }, []);
 
   useEffect(() => {
-    if (session) void loadQueue(queue);
-    else {
+    let active = true;
+    if (!session?.user?.id) {
+      setAnalyticsCapabilities(null);
+      setActiveView("queues");
+      return () => { active = false; };
+    }
+    void staffApi<StaffAnalyticsCapabilities>("/api/v1/staff/play/analytics/capabilities").then((capabilities) => {
+      if (!active) return;
+      setAnalyticsCapabilities(capabilities);
+      if (!capabilities.analyticsRead) setActiveView("queues");
+    }).catch(() => {
+      if (active) {
+        setAnalyticsCapabilities(null);
+        setActiveView("queues");
+      }
+    });
+    return () => { active = false; };
+  }, [session?.user?.id]);
+
+  useEffect(() => {
+    if (session && activeView === "queues") void loadQueue(queue);
+    else if (!session) {
       setItems([]);
       setSelected(null);
       setDetail(null);
     }
-  }, [session, queue, loadQueue]);
+  }, [session?.user?.id, activeView, queue, loadQueue]);
 
   const selectedEvents = useMemo(() => list(detail?.events), [detail]);
   const assignmentRows = useMemo(() => list(assignmentHistory?.assignments), [assignmentHistory]);
@@ -282,6 +318,8 @@ export function StaffConsole() {
     setItems([]);
     setSelected(null);
     setDetail(null);
+    setAnalyticsCapabilities(null);
+    setActiveView("queues");
   }
 
   if (isPending) return <main className="loading">Checking staff session…</main>;
@@ -303,16 +341,18 @@ export function StaffConsole() {
         </div>
       </header>
       <div className="shell">
-        <aside className="sidebar" aria-label="Review queues">
+        <aside className="sidebar" aria-label="Review queues and analytics">
           <div className="sidebar-label">Work queues</div>
           {(["listings", "appeals", "publisher-responses", "reports", "copyright", "takedowns"] as QueueName[]).map((name) => (
-            <button key={name} type="button" className={"nav-button" + (queue === name ? " active" : "")} onClick={() => { setQueue(name); setSelected(null); setDetail(null); setSearchText(""); setStatusFilter("all"); setAssignmentFilter("all"); setNote(""); setTotpCode(""); setClaimReason("Claimed for review from the Staff Review Console."); setReasonCode(name === "publisher-responses" ? "other_policy_violation" : "policy.review"); setError(""); setNotice(""); }}>
+            <button key={name} type="button" className={"nav-button" + (activeView === "queues" && queue === name ? " active" : "")} onClick={() => { setActiveView("queues"); setQueue(name); setSelected(null); setDetail(null); setSearchText(""); setStatusFilter("all"); setAssignmentFilter("all"); setNote(""); setTotpCode(""); setClaimReason("Claimed for review from the Staff Review Console."); setReasonCode(name === "publisher-responses" ? "other_policy_violation" : "policy.review"); setError(""); setNotice(""); }}>
               <span>{queueConfig[name].label}</span>
-              {queue === name ? <span className="nav-count">{items.length}</span> : null}
+              {activeView === "queues" && queue === name ? <span className="nav-count">{items.length}</span> : null}
             </button>
           ))}
+          {analyticsCapabilities?.analyticsRead ? <div className="sidebar-section"><div className="sidebar-label">Insights</div><button type="button" className={"nav-button" + (activeView === "analytics" ? " active" : "")} onClick={() => { setActiveView("analytics"); setError(""); setNotice(""); }}><span>Platform analytics</span></button></div> : null}
         </aside>
         <main className="main">
+          {activeView === "analytics" && analyticsCapabilities?.analyticsRead ? <StaffAnalyticsPanel canExport={analyticsCapabilities.analyticsExport} /> : <>
           <div className="page-heading">
             <div>
               <div className="eyebrow">Privileged operations · Private / no-store</div>
@@ -507,8 +547,129 @@ export function StaffConsole() {
               ) : <div className="empty">Select a case to inspect its details.</div>}
             </section>
           </div>
+          </>}
         </main>
       </div>
     </div>
   );
+}
+
+
+function staffUtcDateDaysAgo(days: number) {
+  const date = new Date();
+  date.setUTCHours(0, 0, 0, 0);
+  date.setUTCDate(date.getUTCDate() - days);
+  return date.toISOString().slice(0, 10);
+}
+
+const staffAnalyticsMetrics: Array<{ key: StaffAnalyticsMetric; label: string }> = [
+  { key: "impression", label: "Impressions" },
+  { key: "detail_view", label: "Detail views" },
+  { key: "search_result_click", label: "Search result clicks" },
+  { key: "outbound_store_click", label: "Store outbound clicks" },
+  { key: "bookmark", label: "Bookmarks" },
+  { key: "follow_developer", label: "Developer follows" },
+  { key: "review_submitted", label: "Reviews submitted" },
+  { key: "report_submitted", label: "Reports submitted" },
+  { key: "download_authorized", label: "Download authorized" },
+  { key: "download_started", label: "Download started" },
+  { key: "download_completed", label: "Download completed" },
+  { key: "install_verified", label: "Verified installs" },
+  { key: "release_published", label: "Releases published" }
+];
+
+function StaffAnalyticsPanel({ canExport }: { canExport: boolean }) {
+  const [initialRange] = useState(() => ({ from: staffUtcDateDaysAgo(6), to: staffUtcDateDaysAgo(0) }));
+  const [from, setFrom] = useState(initialRange.from);
+  const [to, setTo] = useState(initialRange.to);
+  const [applied, setApplied] = useState(initialRange);
+  const [analytics, setAnalytics] = useState<StaffAnalyticsResponse | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [exportBusy, setExportBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError("");
+    setAnalytics(null);
+    const params = new URLSearchParams({ from: applied.from, to: applied.to });
+    void staffApi<StaffAnalyticsResponse>("/api/v1/staff/play/analytics?" + params.toString()).then((data) => {
+      if (active) setAnalytics(data);
+    }).catch((caught) => {
+      if (active) setError(caught instanceof Error ? caught.message : "Platform analytics could not be loaded.");
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, [applied.from, applied.to]);
+
+  function applyFilters(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const fromTime = Date.parse(from + "T00:00:00.000Z");
+    const toTime = Date.parse(to + "T00:00:00.000Z");
+    if (!Number.isFinite(fromTime) || !Number.isFinite(toTime) || toTime < fromTime || toTime - fromTime > 89 * 24 * 60 * 60 * 1_000) {
+      setError("Choose a valid UTC date range of 1–90 days.");
+      return;
+    }
+    setError("");
+    setApplied({ from, to });
+  }
+
+  function metricValue(key: StaffAnalyticsMetric, value: number | null, unavailableMetrics: string[]) {
+    if (unavailableMetrics.includes(key)) return "Not instrumented";
+    if (value === null) return "Suppressed";
+    return value.toLocaleString();
+  }
+
+  async function exportCsv() {
+    if (!canExport) return;
+    setExportBusy(true);
+    setError("");
+    const params = new URLSearchParams({ from: applied.from, to: applied.to });
+    try {
+      await staffDownload(
+        "/api/v1/staff/play/analytics/export?" + params.toString(),
+        "globe-play-staff-analytics-" + applied.from + "-to-" + applied.to + ".csv"
+      );
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Platform analytics export failed.");
+    } finally {
+      setExportBusy(false);
+    }
+  }
+
+  return <>
+    <div className="page-heading">
+      <div>
+        <div className="eyebrow">Privileged operations · Private / no-store</div>
+        <h1>Platform analytics</h1>
+        <div className="subheading">Global Globe Play aggregates across all tenants and apps. No per-app, per-developer, user or session breakdown is exposed.</div>
+      </div>
+      {canExport && analytics ? <button className="btn secondary" type="button" disabled={exportBusy} onClick={() => void exportCsv()}>{exportBusy ? "Preparing export…" : "Export CSV"}</button> : null}
+    </div>
+    <div className="status-strip">Counts with fewer than five distinct signed-in users are suppressed. Known bots and suspected automation are excluded. Download, verified-install and release metrics remain unavailable until trusted server-side producers are integrated.</div>
+    <form className="analytics-filter-form" onSubmit={applyFilters}>
+      <div className="field"><label htmlFor="staff-analytics-from">From (UTC)</label><input id="staff-analytics-from" type="date" required value={from} onChange={(event) => setFrom(event.target.value)} /></div>
+      <div className="field"><label htmlFor="staff-analytics-to">To (UTC)</label><input id="staff-analytics-to" type="date" required value={to} onChange={(event) => setTo(event.target.value)} /></div>
+      <button className="btn" type="submit" disabled={loading}>Apply range</button>
+    </form>
+    {error ? <div className="error" role="alert">{error}</div> : null}
+    {loading ? <div className="empty">Loading platform aggregates…</div> : analytics ? <>
+      <section className="analytics-metrics" aria-label="Platform analytics totals">
+        {staffAnalyticsMetrics.map((metric) => <article className="panel analytics-metric" key={metric.key}>
+          <span className="analytics-metric-label">{metric.label}</span>
+          <strong>{metricValue(metric.key, analytics.totals[metric.key], analytics.unavailableMetrics)}</strong>
+        </article>)}
+      </section>
+      <section className="panel analytics-daily-panel">
+        <div className="panel-head"><h2>Daily activity</h2><span className="pill">UTC · {analytics.from} — {analytics.to}</span></div>
+        {analytics.daily.length ? <div className="analytics-table-wrap"><table className="analytics-table">
+          <thead><tr><th>Date (UTC)</th>{staffAnalyticsMetrics.map((metric) => <th key={metric.key}>{metric.label}</th>)}</tr></thead>
+          <tbody>{analytics.daily.map((day) => <tr key={day.date}><th scope="row">{day.date}</th>{staffAnalyticsMetrics.map((metric) => <td key={metric.key}>{analytics.unavailableMetrics.includes(metric.key) ? "—" : metricValue(metric.key, day[metric.key], analytics.unavailableMetrics)}</td>)}</tr>)}</tbody>
+        </table></div> : <div className="empty">No qualifying platform activity in this period.</div>}
+      </section>
+      <div className="restricted analytics-privacy-note">This dashboard returns aggregate totals and UTC daily buckets only. It does not expose raw events, staff actor IDs, developer identities, canonical user IDs or session IDs.</div>
+    </> : null}
+  </>;
 }

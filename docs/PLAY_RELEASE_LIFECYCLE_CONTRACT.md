@@ -227,3 +227,8 @@ PR #192 (81ca3e3e54c748047d8e3e0a48edcaa162302eac) passed all four exact-head ch
 ### 11.8 ZIP64 verifier compatibility evidence — PR #193 merged
 
 PR #193 (8eb9241e1fca9d0827f87156ffcd78d9e0c07338) passed all four exact-head checks. A valid v1-signed APK converted to ZIP64 end-of-central-directory form remained verifiable in local workerd (144 ms observed); a ZIP64 archive declaring 10,001 entries was rejected by the POC entry-count ceiling before signature verification. This is bounded compatibility evidence only, not a full ZIP64 adversarial corpus. ZIP64 malformed offsets, comments, parser differential fuzzing, hosted CPU/memory and legal review remain open.
+
+
+### 11.9 ZIP parser native tests and fuzz smoke — PR #196 merged
+
+PR #196 (b0ca704c9ecd09303e7ea941ed7e53731827e25a) passed all four exact-head checks. The ZIP metadata parser is now shared between native Go tests and the Wasm POC. Native tests cover classic ZIP, ZIP64, trailing data and multi-disk rejection. A 3-second fuzz smoke completed 137,694 executions with 9 new interesting inputs and no crash. This is not exhaustive fuzzing or parser differential validation; those remain open with hosted CPU/memory and legal gates.

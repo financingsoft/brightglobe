@@ -174,6 +174,9 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
       }),
       (error: unknown) => error instanceof MarketplaceReviewError && error.code === "CONFLICT"
     );
+    const reviewAnalyticsAfterDuplicate = await db.select().from(marketplaceAnalyticsEvents)
+      .where(eq(marketplaceAnalyticsEvents.canonicalUserId, ownerId));
+    assert.equal(reviewAnalyticsAfterDuplicate.filter((event) => event.eventName === "review_submitted" && event.appId === app.id).length, 1);
 
     await db.update(reviewRevisions).set({
       moderationStatus: "approved",

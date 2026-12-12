@@ -127,6 +127,40 @@ entries_path = Path(sys.argv[2])
 with zipfile.ZipFile(entries_path, "w", compression=zipfile.ZIP_STORED) as archive:
     for index in range(10_001):
         archive.writestr(f"entry-{index:05d}.bin", b"x")
+
+# Build small ZIP64 archives with an explicit ZIP64 EOCD and locator. The
+# valid fixture proves ZIP64 preflight reaches signature verification; hostile
+# variants exercise count, offset and multi-disk rejection before allocation.
+def make_zip64(path, entries_on_disk=1, total_entries=1, locator_offset=None):
+    base = Path(path).with_suffix(".base.zip")
+    with zipfile.ZipFile(base, "w", compression=zipfile.ZIP_STORED) as archive:
+        archive.writestr("payload.bin", b"x")
+    raw = bytearray(base.read_bytes())
+    eocd = raw.rfind(b"PK\\x05\\x06")
+    if eocd < 0:
+        raise SystemExit("Could not locate classic EOCD for ZIP64 fixture")
+    classic = bytearray(raw[eocd:eocd + 22])
+    cd_size = struct.unpack_from("<I", classic, 12)[0]
+    cd_offset = struct.unpack_from("<I", classic, 16)[0]
+    zip64_offset = eocd
+    zip64 = struct.pack(
+        "<IQHHIIQQQQ",
+        0x06064b50, 44, 45, 45, 0, 0,
+        entries_on_disk, total_entries, cd_size, cd_offset,
+    )
+    locator = struct.pack(
+        "<IIQI", 0x07064b50, 0,
+        zip64_offset if locator_offset is None else locator_offset, 1,
+    )
+    struct.pack_into("<HHHHII", classic, 4, 0, 0, 0xffff, 0xffff, 0xffffffff, 0xffffffff)
+    result = raw[:eocd] + zip64 + locator + classic + raw[eocd + 22:]
+    Path(path).write_bytes(result)
+    base.unlink()
+
+make_zip64(sys.argv[3])
+make_zip64(sys.argv[4], entries_on_disk=10_001, total_entries=10_001)
+make_zip64(sys.argv[5], locator_offset=0xffffffffffffffff)
+make_zip64(sys.argv[6], entries_on_disk=1, total_entries=2)
 PY
 
 WORKER_DIR="$ROOT/worker"
@@ -155,6 +189,10 @@ COMPRESSED_FIXTURE="$TMP/compressed-64m-v1.apk" \
 EXPANDED_TOTAL_FIXTURE="$TMP/compressed-total-v1.apk" \
 ZIP_BOMB_FIXTURE="$TMP/expanded-size-over-limit.zip" \
 ENTRY_COUNT_FIXTURE="$TMP/entry-count-over-limit.zip" \
+ZIP64_VALID_FIXTURE="$TMP/zip64-valid.zip" \
+ZIP64_OVER_LIMIT_FIXTURE="$TMP/zip64-over-limit.zip" \
+ZIP64_BAD_OFFSET_FIXTURE="$TMP/zip64-bad-offset.zip" \
+ZIP64_MULTI_DISK_FIXTURE="$TMP/zip64-multi-disk.zip" \
 node "$ROOT/scripts/workerd-smoke.cjs"
 
 WASM_BYTES="$(wc -c < "$TMP/apk-verifier.wasm")"

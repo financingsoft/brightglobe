@@ -54,6 +54,31 @@ func (r *jsByteReadSeeker) Read(destination []byte) (int, error) {
 	return copied, nil
 }
 
+func (r *jsByteReadSeeker) ReadAt(destination []byte, offset int64) (int, error) {
+	if offset < 0 {
+		return 0, errors.New("negative read offset")
+	}
+	if len(destination) == 0 {
+		return 0, nil
+	}
+	if offset >= r.length {
+		return 0, io.EOF
+	}
+	count := int64(len(destination))
+	if remaining := r.length - offset; count > remaining {
+		count = remaining
+	}
+	view := r.bytes.Call("subarray", int(offset), int(offset+count))
+	copied := js.CopyBytesToGo(destination[:int(count)], view)
+	if copied != int(count) {
+		return copied, io.ErrUnexpectedEOF
+	}
+	if copied < len(destination) {
+		return copied, io.EOF
+	}
+	return copied, nil
+}
+
 func (r *jsByteReadSeeker) Seek(offset int64, whence int) (int64, error) {
 	var next int64
 	switch whence {

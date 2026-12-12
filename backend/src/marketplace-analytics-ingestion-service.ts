@@ -2,8 +2,10 @@ import { and, eq, inArray } from "drizzle-orm";
 import type { Database } from "./db/client.js";
 import { appVersions, apps, marketplaceAnalyticsEvents } from "./db/marketplace-schema.js";
 import {
+  classifyMarketplaceAnalyticsUserAgent,
   marketplaceAnalyticsEventSchema,
-  type MarketplaceAnalyticsEvent
+  type MarketplaceAnalyticsEvent,
+  type MarketplaceBotClassification
 } from "./marketplace/round-10-analytics-event.js";
 
 export class MarketplaceAnalyticsIngestionError extends Error {
@@ -24,7 +26,8 @@ const CLIENT_INGESTIBLE_EVENT_NAMES = new Set(["impression", "detail_view", "sea
 export function prepareMarketplaceAnalyticsEvent(
   input: unknown,
   actorCanonicalUserId: string,
-  receivedAt = new Date()
+  receivedAt = new Date(),
+  botClassification: MarketplaceBotClassification = "unknown"
 ): MarketplaceAnalyticsEvent {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     throw new MarketplaceAnalyticsIngestionError("INVALID_INPUT", "An analytics event object is required.");
@@ -38,7 +41,7 @@ export function prepareMarketplaceAnalyticsEvent(
     receivedAt: receivedAt.toISOString(),
     canonicalUserId: actorCanonicalUserId,
     verificationEvidenceId: null,
-    botClassification: "unknown"
+    botClassification
   });
   if (!parsed.success) {
     throw new MarketplaceAnalyticsIngestionError("INVALID_INPUT", "The analytics event does not match the supported schema.");
@@ -57,14 +60,16 @@ export async function ingestMarketplaceAnalyticsEvents(
     actorCanonicalUserId: string;
     events: unknown[];
     receivedAt?: Date;
+    userAgent?: string | null;
   }
 ): Promise<{ accepted: number; duplicates: number }> {
   if (!Array.isArray(input.events) || input.events.length < 1 || input.events.length > MAX_BATCH_SIZE) {
     throw new MarketplaceAnalyticsIngestionError("INVALID_INPUT", "Analytics batches must contain between 1 and 50 events.");
   }
   const receivedAt = input.receivedAt ?? new Date();
+  const botClassification = classifyMarketplaceAnalyticsUserAgent(input.userAgent);
   const events = input.events.map((event) =>
-    prepareMarketplaceAnalyticsEvent(event, input.actorCanonicalUserId, receivedAt)
+    prepareMarketplaceAnalyticsEvent(event, input.actorCanonicalUserId, receivedAt, botClassification)
   );
 
   const appIds = [...new Set(events.flatMap((event) => event.appId ? [event.appId] : []))];

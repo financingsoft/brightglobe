@@ -262,6 +262,7 @@ export function CreateOrganizationForm() {
 
 export function OrganizationWorkspace({ developerId }: { developerId: string }) {
   const { data: session, isPending } = authClient.useSession();
+  const { locale } = usePortalLocale();
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -324,6 +325,7 @@ export function OrganizationWorkspace({ developerId }: { developerId: string }) 
 
   const role = workspace?.organization.role;
   const canManage = role === "owner" || role === "admin";
+  const canViewAnalytics = role === "owner" || role === "admin" || role === "analyst";
 
   return (
     <PortalShell>
@@ -334,7 +336,7 @@ export function OrganizationWorkspace({ developerId }: { developerId: string }) 
             {error ? <div className="error" role="alert" style={{ marginBottom: 18 }}>{error}</div> : null}
             {notice ? <div className="notice" role="status" style={{ marginBottom: 18 }}>{notice}</div> : null}
             {workspace ? <>
-              <div className="page-head"><div><div className="eyebrow">Developer organization</div><h1>{workspace.organization.displayName}</h1><p className="lead">{workspace.organization.slug} · {workspace.organization.websiteUrl ?? "No website added"}</p></div><div style={{ display: "grid", gap: 8, justifyItems: "end" }}><span className="pill gray">{workspace.organization.status}</span><span className="muted">Your role: <strong>{role?.replace(/_/g, " ")}</strong></span></div></div>
+              <div className="page-head"><div><div className="eyebrow">Developer organization</div><h1>{workspace.organization.displayName}</h1><p className="lead">{workspace.organization.slug} · {workspace.organization.websiteUrl ?? "No website added"}</p></div><div style={{ display: "grid", gap: 8, justifyItems: "end" }}>{canViewAnalytics ? <Link className="btn secondary small" href={"/organizations/" + developerId + "/analytics"}>{tx(locale, "Developer analytics", "开发者分析")}</Link> : null}<span className="pill gray">{workspace.organization.status}</span><span className="muted">Your role: <strong>{role?.replace(/_/g, " ")}</strong></span></div></div>
               <div className="grid">
                 <div className="stack">
                   <DeveloperAppsPanel developerId={developerId} role={role ?? ""} />
@@ -1180,5 +1182,129 @@ export function EditAppForm({ developerId, appId }: { developerId: string; appId
         </> : <div className="empty">{tx(locale, "Create an Android version to start APK intake.", "创建 Android 版本后即可上传 APK。")}</div>}
       </section>
     </> : null}
+  </main></PortalShell>;
+}
+
+
+type AnalyticsMetricKey =
+  | "impression" | "detail_view" | "search_result_click" | "outbound_store_click"
+  | "download_authorized" | "download_started" | "download_completed" | "install_verified";
+type DeveloperAnalyticsMetrics = Record<AnalyticsMetricKey, number | null>;
+type DeveloperAnalyticsResponse = {
+  from: string;
+  toExclusive: string;
+  appId: string | null;
+  totals: DeveloperAnalyticsMetrics;
+  daily: Array<{ date: string } & DeveloperAnalyticsMetrics>;
+};
+
+function utcDateDaysAgo(days: number) {
+  const date = new Date();
+  date.setUTCHours(0, 0, 0, 0);
+  date.setUTCDate(date.getUTCDate() - days);
+  return date.toISOString().slice(0, 10);
+}
+
+export function AnalyticsWorkspace({ developerId }: { developerId: string }) {
+  const { data: session, isPending } = authClient.useSession();
+  const { locale } = usePortalLocale();
+  const [apps, setApps] = useState<AppListItem[]>([]);
+  const [analytics, setAnalytics] = useState<DeveloperAnalyticsResponse | null>(null);
+  const [from, setFrom] = useState(() => utcDateDaysAgo(6));
+  const [to, setTo] = useState(() => utcDateDaysAgo(0));
+  const [selectedAppId, setSelectedAppId] = useState("");
+  const [applied, setApplied] = useState(() => ({ from: utcDateDaysAgo(6), to: utcDateDaysAgo(0), appId: "" }));
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const metricDefinitions: Array<{ key: AnalyticsMetricKey; label: string; help: string }> = [
+    { key: "impression", label: tx(locale, "Impressions", "展示次数"), help: tx(locale, "Observed listing impressions", "观察到的资料展示") },
+    { key: "detail_view", label: tx(locale, "Detail views", "详情浏览"), help: tx(locale, "Observed app detail views", "观察到的应用详情浏览") },
+    { key: "search_result_click", label: tx(locale, "Search result clicks", "搜索结果点击"), help: tx(locale, "Clicks from search results", "来自搜索结果的点击") },
+    { key: "outbound_store_click", label: tx(locale, "Store outbound clicks", "外部商店跳转"), help: tx(locale, "Clicks to external store listings", "跳转至外部商店的点击") },
+    { key: "download_authorized", label: tx(locale, "Download authorized", "下载授权"), help: tx(locale, "A download authorization was issued", "已签发下载授权") },
+    { key: "download_started", label: tx(locale, "Download started", "下载开始"), help: tx(locale, "A download transfer started", "下载传输已开始") },
+    { key: "download_completed", label: tx(locale, "Download completed", "下载完成"), help: tx(locale, "A download transfer completed; not an install", "下载传输完成，不代表安装") },
+    { key: "install_verified", label: tx(locale, "Verified installs", "已验证安装"), help: tx(locale, "Only installs with trusted evidence", "仅统计具有可信证据的安装") }
+  ];
+
+  useEffect(() => {
+    if (!session?.user?.id) return;
+    let active = true;
+    setLoading(true);
+    setError("");
+    setAnalytics(null);
+    const params = new URLSearchParams({ from: applied.from, to: applied.to });
+    if (applied.appId) params.set("appId", applied.appId);
+    const appRequest = developerApi<AppListItem[]>(
+      "/developers/" + encodeURIComponent(developerId) + "/apps"
+    );
+    const analyticsRequest = developerApi<DeveloperAnalyticsResponse>(
+      "/developers/" + encodeURIComponent(developerId) + "/analytics?" + params.toString()
+    );
+    void Promise.allSettled([appRequest, analyticsRequest]).then(([appResult, analyticsResult]) => {
+      if (!active) return;
+      if (appResult.status === "fulfilled") setApps(appResult.value);
+      if (analyticsResult.status === "rejected") throw analyticsResult.reason;
+      setAnalytics(analyticsResult.value);
+    }).catch((caught) => {
+      if (active) setError(friendlyError(caught));
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, [session?.user?.id, developerId, applied.from, applied.to, applied.appId]);
+
+  function applyFilters(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const fromTime = Date.parse(from + "T00:00:00.000Z");
+    const toTime = Date.parse(to + "T00:00:00.000Z");
+    if (!Number.isFinite(fromTime) || !Number.isFinite(toTime) || toTime < fromTime || toTime - fromTime > 89 * 24 * 60 * 60 * 1000) {
+      setError(tx(locale, "Choose a valid date range of 1–90 days.", "请选择有效的 1–90 天日期范围。"));
+      return;
+    }
+    setApplied({ from, to, appId: selectedAppId });
+  }
+
+  function formatMetric(value: number | null) {
+    if (value === null) return tx(locale, "Suppressed", "已隐藏");
+    return value.toLocaleString(locale === "zh-CN" ? "zh-CN" : "en-US");
+  }
+
+  const appLabel = (app: AppListItem) =>
+    app.localizations.find((item) => item.locale === locale)?.name || app.localizations[0]?.name || app.slug;
+
+  return <PortalShell><main className="container">
+    <div className="breadcrumb"><Link href={"/organizations/" + developerId}>{tx(locale, "Organization", "组织")}</Link><span>/</span><span>{tx(locale, "Analytics", "数据分析")}</span></div>
+    <div className="page-head"><div><div className="eyebrow">Globe Play · Developer</div><h1>{tx(locale, "Developer analytics", "开发者数据分析")}</h1><p className="lead">{tx(locale, "Private, aggregate-only activity for your organization. No individual user or session data is exposed.", "仅显示组织级汇总活动数据，不展示个人用户或会话信息。")}</p></div></div>
+    {!isPending && !session ? <div className="card"><p className="lead">{tx(locale, "Sign in to view developer analytics.", "登录后查看开发者数据分析。")}</p><Link className="btn" href="/login">{tx(locale, "Sign in", "登录")}</Link></div> : isPending ? <div className="card muted">{tx(locale, "Checking your session…", "正在检查登录状态…")}</div> : <>
+      <section className="card analytics-filter-card">
+        <form className="analytics-filters" onSubmit={applyFilters}>
+          <div className="field"><label htmlFor="analytics-from">{tx(locale, "From (UTC)", "开始日期（UTC）")}</label><input id="analytics-from" type="date" required value={from} onChange={(event) => setFrom(event.target.value)} /></div>
+          <div className="field"><label htmlFor="analytics-to">{tx(locale, "To (UTC)", "结束日期（UTC）")}</label><input id="analytics-to" type="date" required value={to} onChange={(event) => setTo(event.target.value)} /></div>
+          <div className="field"><label htmlFor="analytics-app">{tx(locale, "App", "应用")}</label><select id="analytics-app" value={selectedAppId} onChange={(event) => setSelectedAppId(event.target.value)}><option value="">{tx(locale, "All apps", "全部应用")}</option>{apps.map((app) => <option key={app.id} value={app.id}>{appLabel(app)}</option>)}</select></div>
+          <button className="btn" type="submit" disabled={loading}>{tx(locale, "Apply filters", "应用筛选")}</button>
+        </form>
+      </section>
+      {error ? <div className="error" role="alert" style={{ marginTop: 18 }}>{error}</div> : null}
+      <div className="analytics-context muted">{tx(locale, "UTC reporting window:", "UTC 统计区间：")} {applied.from} — {applied.to} · {applied.appId ? appLabel(apps.find((app) => app.id === applied.appId) ?? { id: "", slug: applied.appId, appType: "app", status: "", createdAt: "", updatedAt: "", localizations: [] }) : tx(locale, "All apps", "全部应用")}</div>
+      {loading ? <div className="card muted">{tx(locale, "Loading aggregate analytics…", "正在加载汇总数据…")}</div> : analytics ? <>
+        <section className="analytics-metrics" aria-label={tx(locale, "Analytics totals", "分析汇总")}>
+          {metricDefinitions.map((metric) => <article className="card analytics-metric" key={metric.key}>
+            <span className="analytics-metric-label">{metric.label}</span>
+            <strong>{formatMetric(analytics.totals[metric.key])}</strong>
+            <span className="analytics-metric-help">{metric.help}</span>
+          </article>)}
+        </section>
+        <section className="card analytics-daily-card">
+          <div className="card-head"><div><h2>{tx(locale, "Daily activity", "每日活动")}</h2><p className="muted">{tx(locale, "Counts are grouped by UTC day.", "按 UTC 日期汇总。")}</p></div></div>
+          {analytics.daily.length ? <div className="analytics-table-wrap"><table className="analytics-table">
+            <thead><tr><th>{tx(locale, "Date (UTC)", "日期（UTC）")}</th>{metricDefinitions.map((metric) => <th key={metric.key}>{metric.label}</th>)}</tr></thead>
+            <tbody>{analytics.daily.map((day) => <tr key={day.date}><th scope="row">{day.date}</th>{metricDefinitions.map((metric) => <td key={metric.key}>{formatMetric(day[metric.key])}</td>)}</tr>)}</tbody>
+          </table></div> : <div className="empty">{tx(locale, "No qualifying activity in this period.", "此期间没有符合条件的活动。")}</div>}
+        </section>
+        <div className="security-note analytics-privacy-note">{tx(locale, "Privacy: metrics with fewer than five distinct signed-in users are suppressed. A displayed 0 means no qualifying events. Known bots and suspected automation are excluded. Download completion is not a verified install.", "隐私保护：少于 5 个不同登录用户的指标会被隐藏。显示 0 表示没有符合条件的事件。已知机器人和疑似自动化流量会被排除。下载完成不等于已验证安装。")}</div>
+      </> : null}
+    </>}
   </main></PortalShell>;
 }

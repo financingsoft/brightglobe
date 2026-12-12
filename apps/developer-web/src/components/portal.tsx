@@ -1207,7 +1207,7 @@ function utcDateDaysAgo(days: number) {
 
 function analyticsCsvCell(value: string | number) {
   const raw = String(value);
-  const safe = /^[\\u0000-\\u0020]*[=+\\-@]/.test(raw) ? "'" + raw : raw;
+  const safe = /^[\u0000-\u0020]*[=+\-@]/.test(raw) ? "'" + raw : raw;
   return '"' + safe.replace(/"/g, '""') + '"';
 }
 
@@ -1308,7 +1308,7 @@ export function AnalyticsWorkspace({ developerId }: { developerId: string }) {
         })
       ])
     ];
-    const csv = "\\uFEFF" + rows.map((row) => row.map(analyticsCsvCell).join(",")).join("\\r\\n");
+    const csv = "\uFEFF" + rows.map((row) => row.map(analyticsCsvCell).join(",")).join("\r\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");

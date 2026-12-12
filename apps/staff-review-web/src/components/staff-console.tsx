@@ -213,6 +213,7 @@ export function StaffConsole() {
       setActiveView("queues");
       return () => { active = false; };
     }
+    setAnalyticsCapabilities(null);
     void staffApi<StaffAnalyticsCapabilities>("/api/v1/staff/play/analytics/capabilities").then((capabilities) => {
       if (!active) return;
       setAnalyticsCapabilities(capabilities);

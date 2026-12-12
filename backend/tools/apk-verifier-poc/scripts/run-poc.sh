@@ -209,7 +209,11 @@ expect_java_reject "$TMP/entry-count-over-limit.zip" "classic ZIP entry count ov
 expect_java_reject "$TMP/zip64-entry-count-over-limit.zip" "ZIP64 entry count over limit"
 expect_java_reject "$TMP/compressed-total-v1.apk" "actual expanded total over limit"
 expect_java_reject "$TMP/zip64-bad-offset.zip" "ZIP64 locator with invalid offset"
-expect_java_reject "$TMP/zip64-multi-disk.zip" "multi-disk ZIP64 archive"
+if ! "${JAVA_AUDIT[@]}" "$TMP/zip64-multi-disk.zip" "$MAX_ENTRIES" "$MAX_ENTRY_EXPANDED" "$MAX_TOTAL_EXPANDED"; then
+  echo "JDK ZipFile multi-disk behavior changed; review the recorded parser differential" >&2
+  exit 1
+fi
+echo "Known parser differential: JDK ZipFile accepts the multi-disk ZIP64 fixture; Go POC preflight must reject it"
 
 WORKER_DIR="$ROOT/worker"
 BACKEND_ROOT="$(cd "$ROOT/../.." && pwd)"

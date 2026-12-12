@@ -342,3 +342,8 @@ PR #189 (b71037ad06da483d672ae171239bbc2cbc6ebb16) passed the exact-head POC, Ba
 ## Compressed ZIP expansion evidence — PR #192 merged
 
 PR #192 (81ca3e3e54c748047d8e3e0a48edcaa162302eac) passed the exact-head POC, Backend CI, Marketplace Contract Guard and backend validation checks. Local workerd verified a valid v1-signed APK with 64 MiB expanded payload from a 68,268-byte compressed APK in 431 ms; a two-entry APK with 128 MiB+ total declared expanded data was rejected before signature verification. This is a bounded fixture, not comprehensive decompression-bomb coverage or hosted resource evidence. ZIP64 adversarial cases, fuzzing, total isolate memory, hosted CPU and LGPL legal approval remain open.
+
+
+## ZIP64 verification evidence — PR #193 merged
+
+PR #193 (8eb9241e1fca9d0827f87156ffcd78d9e0c07338) passed the exact-head POC, Backend CI, Marketplace Contract Guard and backend validation checks. A ZIP64 v1 APK passed local workerd verification, while a ZIP64 10,001-entry archive was rejected by the POC count ceiling. This is a bounded compatibility check, not full adversarial ZIP64 validation. Parser fuzzing, total isolate memory, hosted CPU and LGPL legal approval remain outstanding.

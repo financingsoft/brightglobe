@@ -77,6 +77,36 @@ test("appeal queue is mounted on the dedicated staff permission surface and requ
   assert.equal(response.headers.get("Cache-Control"), "private, no-store, max-age=0");
 });
 
+test("incident operations, reads and mutations require an authenticated staff session", async () => {
+  const incidentId = "018f0000-0000-7000-8000-000000000001";
+  const requests: Array<{ path: string; method: "GET" | "POST" | "PATCH"; body?: unknown }> = [
+    { path: "/api/v1/staff/play/operations/health", method: "GET" },
+    { path: "/api/v1/staff/play/incidents", method: "GET" },
+    { path: "/api/v1/staff/play/incidents/" + incidentId, method: "GET" },
+    { path: "/api/v1/staff/play/incidents", method: "POST", body: {
+      title: "Unauthorized incident", summary: "This request must not create an incident.",
+      incidentType: "security", severity: "sev1", reasonCode: "unauthorized_attempt"
+    } },
+    { path: "/api/v1/staff/play/incidents/" + incidentId, method: "PATCH", body: {
+      expectedVersion: 1, status: "identified", reasonCode: "unauthorized_attempt"
+    } }
+  ];
+  for (const request of requests) {
+    const response = await createApp().request(request.path, {
+      method: request.method,
+      headers: {
+        Origin: "https://staff.example.invalid",
+        "CF-Connecting-IP": "192.0.2.10",
+        "Content-Type": "application/json",
+        "Idempotency-Key": "incident-auth-test-0001"
+      },
+      ...(request.body ? { body: JSON.stringify(request.body) } : {})
+    });
+    assert.equal(response.status, 401, request.path);
+    assert.equal(response.headers.get("Cache-Control"), "private, no-store, max-age=0");
+  }
+});
+
 test("staff platform analytics capabilities, read and export routes fail closed without a staff session", async () => {
   for (const path of [
     "/api/v1/staff/play/analytics/capabilities",

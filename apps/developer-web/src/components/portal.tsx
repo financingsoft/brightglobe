@@ -1210,10 +1210,11 @@ export function AnalyticsWorkspace({ developerId }: { developerId: string }) {
   const { locale } = usePortalLocale();
   const [apps, setApps] = useState<AppListItem[]>([]);
   const [analytics, setAnalytics] = useState<DeveloperAnalyticsResponse | null>(null);
-  const [from, setFrom] = useState(() => utcDateDaysAgo(6));
-  const [to, setTo] = useState(() => utcDateDaysAgo(0));
+  const [initialRange] = useState(() => ({ from: utcDateDaysAgo(6), to: utcDateDaysAgo(0) }));
+  const [from, setFrom] = useState(initialRange.from);
+  const [to, setTo] = useState(initialRange.to);
   const [selectedAppId, setSelectedAppId] = useState("");
-  const [applied, setApplied] = useState(() => ({ from: utcDateDaysAgo(6), to: utcDateDaysAgo(0), appId: "" }));
+  const [applied, setApplied] = useState(() => ({ ...initialRange, appId: "" }));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -1263,6 +1264,7 @@ export function AnalyticsWorkspace({ developerId }: { developerId: string }) {
       setError(tx(locale, "Choose a valid date range of 1–90 days.", "请选择有效的 1–90 天日期范围。"));
       return;
     }
+    setError("");
     setApplied({ from, to, appId: selectedAppId });
   }
 
@@ -1280,7 +1282,7 @@ export function AnalyticsWorkspace({ developerId }: { developerId: string }) {
 
   return <PortalShell><main className="container">
     <div className="breadcrumb"><Link href={"/organizations/" + developerId}>{tx(locale, "Organization", "组织")}</Link><span>/</span><span>{tx(locale, "Analytics", "数据分析")}</span></div>
-    <div className="page-head"><div><div className="eyebrow">Globe Play · Developer</div><h1>{tx(locale, "Developer analytics", "开发者数据分析")}</h1><p className="lead">{tx(locale, "Private, aggregate-only activity for your organization. No individual user or session data is exposed.", "仅显示组织级汇总活动数据，不展示个人用户或会话信息。")}</p></div></div>
+    <div className="page-head"><div><div className="eyebrow">Globe Play · Developer</div><h1>{tx(locale, "Developer analytics", "开发者数据分析")}</h1><p className="lead">{tx(locale, "Private, aggregate-only activity for your organization. No individual user or session data is exposed. Access is limited to active owners, admins and analysts.", "仅显示组织级汇总活动数据，不展示个人用户或会话信息。仅限有效的所有者、管理员和分析员访问。")}</p></div></div>
     {!isPending && !session ? <div className="card"><p className="lead">{tx(locale, "Sign in to view developer analytics.", "登录后查看开发者数据分析。")}</p><Link className="btn" href="/login">{tx(locale, "Sign in", "登录")}</Link></div> : isPending ? <div className="card muted">{tx(locale, "Checking your session…", "正在检查登录状态…")}</div> : <>
       <section className="card analytics-filter-card">
         <form className="analytics-filters" onSubmit={applyFilters}>

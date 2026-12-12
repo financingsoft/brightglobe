@@ -3,7 +3,7 @@
   "info": {
     "title": "Globe Play Marketplace Analytics API",
     "version": "1.0.0",
-    "description": "Private authenticated event ingestion. Canonical identity and receipt timestamps are assigned by the server. Client events are deduplicated by event UUID. Verified-install evidence and bot classification cannot be asserted by clients."
+    "description": "Private authenticated event ingestion. Canonical identity and receipt timestamps are assigned by the server. Client events are deduplicated by event UUID. Verified-install evidence and bot classification cannot be asserted by clients. Staff-wide analytics routes require existing Better Auth staff sessions and the separate globe.play.analytics.read / globe.play.analytics.export permissions. Staff responses contain aggregate-only totals and daily buckets with a five-distinct-user suppression threshold."
   },
   "paths": {
     "/api/v1/play/analytics/events": {
@@ -169,6 +169,503 @@
           },
           "500": {
             "description": "Unexpected ingestion failure"
+          }
+        }
+      }
+    },
+    "/api/v1/staff/play/analytics/capabilities": {
+      "get": {
+        "operationId": "getStaffMarketplaceAnalyticsCapabilities",
+        "summary": "Read the authenticated staff member's analytics capabilities",
+        "description": "Returns only the current active staff principal's analytics.read and analytics.export booleans. It does not return role names or the complete permission set.",
+        "security": [
+          {
+            "staffSessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current staff analytics capabilities",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/StaffAnalyticsCapabilities"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid Better Auth session is required."
+          },
+          "403": {
+            "description": "The authenticated account is not an active staff principal."
+          }
+        }
+      }
+    },
+    "/api/v1/staff/play/analytics": {
+      "get": {
+        "operationId": "getStaffMarketplaceAnalytics",
+        "summary": "Read aggregate-only Globe Play platform analytics",
+        "description": "Requires globe.play.analytics.read. Returns only platform-wide totals and UTC daily buckets across all tenants and apps. It never returns per-app or per-developer breakdowns, raw events, staff actor IDs, canonical user IDs or session IDs. Known bots and suspected automation are excluded. Metrics with fewer than five distinct signed-in users are suppressed. Download lifecycle, verified-install and release metrics remain unavailable until trusted producers are integrated.",
+        "security": [
+          {
+            "staffSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Inclusive UTC start date."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Inclusive UTC end date; range may span at most 90 inclusive days."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Aggregate-only platform analytics",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/StaffMarketplaceAnalyticsResponse"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or duplicated UTC date range; maximum 90 inclusive days."
+          },
+          "401": {
+            "description": "A valid Better Auth staff session is required."
+          },
+          "403": {
+            "description": "The staff account lacks globe.play.analytics.read."
+          }
+        }
+      }
+    },
+    "/api/v1/staff/play/analytics/export": {
+      "get": {
+        "operationId": "exportStaffMarketplaceAnalytics",
+        "summary": "Export aggregate-only Globe Play platform analytics as CSV",
+        "description": "Requires both globe.play.analytics.read and the separate globe.play.analytics.export permission. CSV contains only aggregate totals and UTC daily buckets, preserves SUPPRESSED and NOT_INSTRUMENTED markers, and excludes raw events and all user/session identifiers. Response is private no-store.",
+        "security": [
+          {
+            "staffSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Inclusive UTC start date."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Inclusive UTC end date; range may span at most 90 inclusive days."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "UTF-8 CSV attachment",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or duplicated UTC date range; maximum 90 inclusive days."
+          },
+          "401": {
+            "description": "A valid Better Auth staff session is required."
+          },
+          "403": {
+            "description": "The staff account lacks globe.play.analytics.export."
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "staffSessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "better-auth.session_token",
+        "description": "Existing Better Auth staff session cookie. The secure deployment may apply the __Secure- prefix."
+      }
+    },
+    "schemas": {
+      "StaffMarketplaceAnalyticsMetrics": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "impression",
+          "detail_view",
+          "search_result_click",
+          "outbound_store_click",
+          "bookmark",
+          "follow_developer",
+          "review_submitted",
+          "report_submitted",
+          "download_authorized",
+          "download_started",
+          "download_completed",
+          "install_verified",
+          "release_published"
+        ],
+        "properties": {
+          "impression": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "Null means cohort-suppressed or unavailable; consult unavailableMetrics."
+          },
+          "detail_view": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "Null means cohort-suppressed or unavailable; consult unavailableMetrics."
+          },
+          "search_result_click": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "Null means cohort-suppressed or unavailable; consult unavailableMetrics."
+          },
+          "outbound_store_click": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "Null means cohort-suppressed or unavailable; consult unavailableMetrics."
+          },
+          "bookmark": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "Null means cohort-suppressed or unavailable; consult unavailableMetrics."
+          },
+          "follow_developer": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "Null means cohort-suppressed or unavailable; consult unavailableMetrics."
+          },
+          "review_submitted": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "Null means cohort-suppressed or unavailable; consult unavailableMetrics."
+          },
+          "report_submitted": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "Null means cohort-suppressed or unavailable; consult unavailableMetrics."
+          },
+          "download_authorized": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "Null means cohort-suppressed or unavailable; consult unavailableMetrics."
+          },
+          "download_started": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "Null means cohort-suppressed or unavailable; consult unavailableMetrics."
+          },
+          "download_completed": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "Null means cohort-suppressed or unavailable; consult unavailableMetrics."
+          },
+          "install_verified": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "Null means cohort-suppressed or unavailable; consult unavailableMetrics."
+          },
+          "release_published": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "Null means cohort-suppressed or unavailable; consult unavailableMetrics."
+          }
+        }
+      },
+      "StaffMarketplaceAnalyticsResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "from",
+          "to",
+          "toExclusive",
+          "minimumCohortSize",
+          "unavailableMetrics",
+          "totals",
+          "daily"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "toExclusive": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "minimumCohortSize": {
+            "type": "integer",
+            "const": 5
+          },
+          "unavailableMetrics": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "download_authorized",
+                "download_started",
+                "download_completed",
+                "install_verified",
+                "release_published"
+              ]
+            }
+          },
+          "totals": {
+            "$ref": "#/components/schemas/StaffMarketplaceAnalyticsMetrics"
+          },
+          "daily": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "date",
+                "impression",
+                "detail_view",
+                "search_result_click",
+                "outbound_store_click",
+                "bookmark",
+                "follow_developer",
+                "review_submitted",
+                "report_submitted",
+                "download_authorized",
+                "download_started",
+                "download_completed",
+                "install_verified",
+                "release_published"
+              ],
+              "properties": {
+                "date": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "impression": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "description": "Null means cohort-suppressed or unavailable; consult unavailableMetrics."
+                },
+                "detail_view": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "description": "Null means cohort-suppressed or unavailable; consult unavailableMetrics."
+                },
+                "search_result_click": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "description": "Null means cohort-suppressed or unavailable; consult unavailableMetrics."
+                },
+                "outbound_store_click": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "description": "Null means cohort-suppressed or unavailable; consult unavailableMetrics."
+                },
+                "bookmark": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "description": "Null means cohort-suppressed or unavailable; consult unavailableMetrics."
+                },
+                "follow_developer": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "description": "Null means cohort-suppressed or unavailable; consult unavailableMetrics."
+                },
+                "review_submitted": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "description": "Null means cohort-suppressed or unavailable; consult unavailableMetrics."
+                },
+                "report_submitted": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "description": "Null means cohort-suppressed or unavailable; consult unavailableMetrics."
+                },
+                "download_authorized": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "description": "Null means cohort-suppressed or unavailable; consult unavailableMetrics."
+                },
+                "download_started": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "description": "Null means cohort-suppressed or unavailable; consult unavailableMetrics."
+                },
+                "download_completed": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "description": "Null means cohort-suppressed or unavailable; consult unavailableMetrics."
+                },
+                "install_verified": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "description": "Null means cohort-suppressed or unavailable; consult unavailableMetrics."
+                },
+                "release_published": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "description": "Null means cohort-suppressed or unavailable; consult unavailableMetrics."
+                }
+              }
+            }
+          }
+        }
+      },
+      "StaffAnalyticsCapabilities": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "analyticsRead",
+          "analyticsExport"
+        ],
+        "properties": {
+          "analyticsRead": {
+            "type": "boolean"
+          },
+          "analyticsExport": {
+            "type": "boolean"
           }
         }
       }

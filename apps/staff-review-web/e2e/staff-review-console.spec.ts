@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test, type Page, type Route } from "@playwright/test";
 
 const apiRoot = "https://api.globeapps.com/staging/play-staff";
@@ -300,4 +301,84 @@ test("appeal and report queues are separate staff work surfaces", async ({ page 
   await expect(page.getByText("Enforcement record · Read only")).toBeVisible();
   await expect(page.getByText("Not restored")).toBeVisible();
   await expect(page.getByRole("button", { name: /restore/i })).toHaveCount(0);
+});
+
+
+test("platform analytics is permission-gated and exports only privacy-minimized aggregates", async ({ page }) => {
+  const unavailableMetrics = ["download_authorized", "download_started", "download_completed", "install_verified", "release_published"];
+  const metrics = {
+    impression: null,
+    detail_view: 0,
+    search_result_click: 12,
+    outbound_store_click: 4,
+    bookmark: 3,
+    follow_developer: 2,
+    review_submitted: 0,
+    report_submitted: 0,
+    download_authorized: null,
+    download_started: null,
+    download_completed: null,
+    install_verified: null,
+    release_published: null
+  };
+  await page.route(apiRoot + "/api/v1/staff/play/analytics**", async (route) => {
+    const path = new URL(route.request().url()).pathname.replace("/staging/play-staff", "");
+    if (path === "/api/v1/staff/play/analytics/capabilities") {
+      await json(route, { data: { analyticsRead: true, analyticsExport: true } });
+      return;
+    }
+    if (path === "/api/v1/staff/play/analytics") {
+      await json(route, { data: {
+        from: "2026-12-06", to: "2026-12-12", toExclusive: "2026-12-13T00:00:00.000Z",
+        minimumCohortSize: 5, unavailableMetrics, totals: metrics,
+        daily: [{ date: "2026-12-12", ...metrics }]
+      } });
+      return;
+    }
+    if (path === "/api/v1/staff/play/analytics/export") {
+      await route.fulfill({
+        status: 200,
+        headers: {
+          ...cors,
+          "Content-Type": "text/csv; charset=utf-8",
+          "Content-Disposition": 'attachment; filename="globe-play-staff-analytics-2026-12-06-to-2026-12-12.csv"'
+        },
+        body: "\uFEFF" + '"scope","date_utc","impression","download_completed"\r\n"total","2026-12-06/2026-12-12","SUPPRESSED","NOT_INSTRUMENTED"'
+      });
+      return;
+    }
+    await json(route, { error: { code: "NOT_FOUND", message: "Unexpected analytics request." } }, 404);
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "Platform analytics" }).click();
+  await expect(page.getByRole("heading", { name: "Platform analytics" })).toBeVisible();
+  const impressions = page.locator(".analytics-metric").filter({ hasText: "Impressions" });
+  await expect(impressions.getByText("Suppressed", { exact: true })).toBeVisible();
+  const verifiedInstalls = page.locator(".analytics-metric").filter({ hasText: "Verified installs" });
+  await expect(verifiedInstalls.getByText("Not instrumented", { exact: true })).toBeVisible();
+
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export CSV" }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/^globe-play-staff-analytics-\d{4}-\d{2}-\d{2}-to-\d{4}-\d{2}-\d{2}\.csv$/);
+  const downloadPath = await download.path();
+  if (!downloadPath) throw new Error("The staff analytics CSV download did not produce a file.");
+  const csv = await readFile(downloadPath, "utf8");
+  expect(csv.charCodeAt(0)).toBe(0xfeff);
+  expect(csv).toContain("SUPPRESSED");
+  expect(csv).toContain("NOT_INSTRUMENTED");
+  expect(csv).not.toMatch(/canonicalUserId|sessionId/);
+  const noHorizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+  expect(noHorizontalOverflow, "staff analytics must not overflow horizontally").toBe(true);
+});
+
+test("staff accounts without analytics read permission do not see the platform analytics tab", async ({ page }) => {
+  const capabilitiesResponse = page.waitForResponse((response) => response.url().includes("/api/v1/staff/play/analytics/capabilities"));
+  await page.route(apiRoot + "/api/v1/staff/play/analytics/capabilities", async (route) => {
+    await json(route, { data: { analyticsRead: false, analyticsExport: false } });
+  });
+  await page.goto("/");
+  await capabilitiesResponse;
+  await expect(page.getByRole("button", { name: "Platform analytics" })).toHaveCount(0);
 });

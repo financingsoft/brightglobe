@@ -24,6 +24,17 @@ BEGIN
     OR to_regclass('marketplace.marketplace_analytics_received_idx') IS NULL THEN
     RAISE EXCEPTION 'analytics query and retention indexes are incomplete';
   END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.staff_permissions WHERE permission_key = 'globe.play.analytics.read')
+    OR NOT EXISTS (SELECT 1 FROM public.staff_permissions WHERE permission_key = 'globe.play.analytics.export') THEN
+    RAISE EXCEPTION 'staff analytics permissions are missing';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM public.staff_role_permissions rp
+    JOIN public.staff_permissions p ON p.id = rp.permission_id
+    WHERE p.permission_key IN ('globe.play.analytics.read', 'globe.play.analytics.export')
+  ) THEN
+    RAISE EXCEPTION 'analytics permissions must not be granted to a staff role by this draft';
+  END IF;
   IF EXISTS (
     SELECT 1 FROM information_schema.columns
     WHERE table_schema = 'marketplace'

@@ -44,5 +44,12 @@ CREATE INDEX marketplace_analytics_user_occurred_idx
 CREATE INDEX marketplace_analytics_received_idx
   ON marketplace.marketplace_analytics_events(received_at);
 
+-- Register narrowly scoped staff analytics permissions. This draft intentionally
+-- does not grant either permission to any role; assignments require separate approval.
+INSERT INTO public.staff_permissions (id, permission_key, description) VALUES
+  ('b1000000-0000-7000-8000-000000000029', 'globe.play.analytics.read', 'Read privacy-minimized aggregate Globe Play platform analytics.'),
+  ('b1000000-0000-7000-8000-000000000030', 'globe.play.analytics.export', 'Export privacy-minimized aggregate Globe Play platform analytics.')
+ON CONFLICT (permission_key) DO NOTHING;
+
 -- Draft privileges are intentionally omitted until the dedicated Staging API
 -- role and its tenant-scoped access path are verified. Never grant public access.

@@ -77,6 +77,20 @@ test("appeal queue is mounted on the dedicated staff permission surface and requ
   assert.equal(response.headers.get("Cache-Control"), "private, no-store, max-age=0");
 });
 
+test("staff platform analytics capabilities, read and export routes fail closed without a staff session", async () => {
+  for (const path of [
+    "/api/v1/staff/play/analytics/capabilities",
+    "/api/v1/staff/play/analytics?from=2026-12-12&to=2026-12-12",
+    "/api/v1/staff/play/analytics/export?from=2026-12-12&to=2026-12-12"
+  ]) {
+    const response = await createApp().request(path, {
+      headers: { Origin: "https://staff.example.invalid", "CF-Connecting-IP": "192.0.2.10" }
+    });
+    assert.equal(response.status, 401);
+    assert.equal(response.headers.get("Cache-Control"), "private, no-store, max-age=0");
+  }
+});
+
 test("first-party review moderation queue is mounted on the dedicated staff permission surface", async () => {
   const response = await createApp().request("/api/v1/staff/play/reviews", {
     headers: { Origin: "https://staff.example.invalid", "CF-Connecting-IP": "192.0.2.10" }

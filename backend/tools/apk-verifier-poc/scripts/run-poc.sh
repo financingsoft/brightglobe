@@ -56,6 +56,10 @@ GO
   cd "$ROOT"
   go mod edit -replace="github.com/avast/apkverifier=$TMP/apkverifier"
   go mod tidy
+  gofmt -w ./wasm/*.go
+  go vet ./...
+  go test ./...
+  go test -run=^$ -fuzz=FuzzValidateAPKArchiveBounds -fuzztime=3s -parallel=2 ./wasm
   GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w" -o "$TMP/apk-verifier.wasm" ./wasm
 )
 
@@ -107,7 +111,7 @@ jarsigner -keystore "$TMP/globe-poc.p12" -storetype PKCS12 \
 
 # Build metadata-only ZIP abuse fixtures. Their tiny actual payloads avoid
 # allocating the declared expanded sizes while exercising preflight limits.
-python3 - "$TMP/expanded-size-over-limit.zip" "$TMP/entry-count-over-limit.zip" "$TMP/zip64-large-v1.apk" "$TMP/zip64-entry-count-over-limit.zip" "$TMP/large-v1.apk" "$TMP/zip64-bad-offset.zip" "$TMP/zip64-multi-disk.zip" <<'PY'
+python3 - "$TMP/expanded-size-over-limit.zip" "$TMP/entry-count-over-limit.zip" "$TMP/zip64-large-v1.apk" "$TMP/zip64-entry-count-over-limit.zip" "$TMP/large-v1.apk" <<'PY'
 from pathlib import Path
 import struct
 import sys
@@ -128,14 +132,7 @@ with zipfile.ZipFile(entries_path, "w", compression=zipfile.ZIP_STORED) as archi
     for index in range(10_001):
         archive.writestr(f"entry-{index:05d}.bin", b"x")
 
-def convert_to_zip64(
-    source: Path,
-    destination: Path,
-    *,
-    locator_offset=None,
-    entries_on_disk_override=None,
-    total_entries_override=None,
-) -> None:
+def convert_to_zip64(source: Path, destination: Path) -> None:
     data = bytearray(source.read_bytes())
     eocd = data.rfind(b"PK\x05\x06")
     if eocd < 0 or eocd + 22 > len(data):
@@ -144,19 +141,12 @@ def convert_to_zip64(
     total_entries = struct.unpack_from("<H", data, eocd + 10)[0]
     central_size = struct.unpack_from("<I", data, eocd + 12)[0]
     central_offset = struct.unpack_from("<I", data, eocd + 16)[0]
-    if entries_on_disk_override is not None:
-        entries_on_disk = entries_on_disk_override
-    if total_entries_override is not None:
-        total_entries = total_entries_override
     zip64_record = struct.pack(
         "<IQHHIIQQQQ",
         0x06064B50, 44, 45, 45, 0, 0,
         entries_on_disk, total_entries, central_size, central_offset,
     )
-    locator = struct.pack(
-        "<IIQI", 0x07064B50, 0,
-        eocd if locator_offset is None else locator_offset, 1,
-    )
+    locator = struct.pack("<IIQI", 0x07064B50, 0, eocd, 1)
     data = data[:eocd] + zip64_record + locator + data[eocd:]
     zip64_eocd = eocd + len(zip64_record) + len(locator)
     struct.pack_into(
@@ -169,15 +159,6 @@ def convert_to_zip64(
 
 convert_to_zip64(Path(sys.argv[5]), Path(sys.argv[3]))
 convert_to_zip64(entries_path, Path(sys.argv[4]))
-convert_to_zip64(
-    Path(sys.argv[5]), Path(sys.argv[6]),
-    locator_offset=0xFFFFFFFFFFFFFFFF,
-)
-convert_to_zip64(
-    Path(sys.argv[5]), Path(sys.argv[7]),
-    entries_on_disk_override=1,
-    total_entries_override=2,
-)
 PY
 
 WORKER_DIR="$ROOT/worker"
@@ -208,8 +189,6 @@ ZIP64_FIXTURE="$TMP/zip64-large-v1.apk" \
 ZIP_BOMB_FIXTURE="$TMP/expanded-size-over-limit.zip" \
 ENTRY_COUNT_FIXTURE="$TMP/entry-count-over-limit.zip" \
 ZIP64_ENTRY_COUNT_FIXTURE="$TMP/zip64-entry-count-over-limit.zip" \
-ZIP64_BAD_OFFSET_FIXTURE="$TMP/zip64-bad-offset.zip" \
-ZIP64_MULTI_DISK_FIXTURE="$TMP/zip64-multi-disk.zip" \
 node "$ROOT/scripts/workerd-smoke.cjs"
 
 WASM_BYTES="$(wc -c < "$TMP/apk-verifier.wasm")"

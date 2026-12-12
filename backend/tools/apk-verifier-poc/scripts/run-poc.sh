@@ -107,7 +107,7 @@ jarsigner -keystore "$TMP/globe-poc.p12" -storetype PKCS12 \
 
 # Build metadata-only ZIP abuse fixtures. Their tiny actual payloads avoid
 # allocating the declared expanded sizes while exercising preflight limits.
-python3 - "$TMP/expanded-size-over-limit.zip" "$TMP/entry-count-over-limit.zip" <<'PY'
+python3 - "$TMP/expanded-size-over-limit.zip" "$TMP/entry-count-over-limit.zip" "$TMP/zip64-valid.zip" "$TMP/zip64-over-limit.zip" "$TMP/zip64-bad-offset.zip" "$TMP/zip64-multi-disk.zip" <<'PY'
 from pathlib import Path
 import struct
 import sys

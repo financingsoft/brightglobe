@@ -31,22 +31,22 @@ test("staff platform analytics enforces read/export permissions and returns only
   const authUserIds = {
     read: "staff-analytics-read-" + createUuidV7(now.getTime()),
     export: "staff-analytics-export-" + createUuidV7(now.getTime() + 1),
-    none: "staff-analytics-none-" + createUuidV7(now.getTime() + 2)
+    exportOnly: "staff-analytics-none-" + createUuidV7(now.getTime() + 2)
   };
   const principalIds = {
     read: createUuidV7(now.getTime() + 3),
     export: createUuidV7(now.getTime() + 4),
-    none: createUuidV7(now.getTime() + 5)
+    exportOnly: createUuidV7(now.getTime() + 5)
   };
   const roleIds = {
     read: createUuidV7(now.getTime() + 6),
     export: createUuidV7(now.getTime() + 7),
-    none: createUuidV7(now.getTime() + 8)
+    exportOnly: createUuidV7(now.getTime() + 8)
   };
   const assignmentIds = {
     read: createUuidV7(now.getTime() + 9),
     export: createUuidV7(now.getTime() + 10),
-    none: createUuidV7(now.getTime() + 11)
+    exportOnly: createUuidV7(now.getTime() + 11)
   };
   const eventId = createUuidV7(now.getTime() + 12);
 
@@ -88,7 +88,8 @@ test("staff platform analytics enforces read/export permissions and returns only
     await db.insert(staffRolePermissions).values([
       { roleId: roleIds.read, permissionId: readPermission.id, createdAt: now },
       { roleId: roleIds.export, permissionId: readPermission.id, createdAt: now },
-      { roleId: roleIds.export, permissionId: exportPermission.id, createdAt: now }
+      { roleId: roleIds.export, permissionId: exportPermission.id, createdAt: now },
+      { roleId: roleIds.exportOnly, permissionId: exportPermission.id, createdAt: now }
     ]);
     await db.insert(staffRoleAssignments).values((Object.keys(assignmentIds) as Array<keyof typeof assignmentIds>).map((key) => ({
       id: assignmentIds[key],
@@ -147,14 +148,16 @@ test("staff platform analytics enforces read/export permissions and returns only
     const unauthenticated = await request("/api/v1/staff/play/analytics/capabilities");
     assert.equal(unauthenticated.status, 401);
 
-    const noPermissionCapabilities = await request("/api/v1/staff/play/analytics/capabilities", authUserIds.none);
+    const exportOnlyCapabilities = await request("/api/v1/staff/play/analytics/capabilities", authUserIds.exportOnly);
     assert.equal(noPermissionCapabilities.status, 200);
     assert.deepEqual((await noPermissionCapabilities.json() as { data: unknown }).data, {
       analyticsRead: false,
-      analyticsExport: false
+      analyticsExport: true
     });
-    const forbiddenRead = await request(`/api/v1/staff/play/analytics?from=${utcDate}&to=${utcDate}`, authUserIds.none);
+    const forbiddenRead = await request(`/api/v1/staff/play/analytics?from=${utcDate}&to=${utcDate}`, authUserIds.exportOnly);
     assert.equal(forbiddenRead.status, 403);
+    const exportOnlyDenied = await request(`/api/v1/staff/play/analytics/export?from=${utcDate}&to=${utcDate}`, authUserIds.exportOnly);
+    assert.equal(exportOnlyDenied.status, 403);
 
     const readCapabilities = await request("/api/v1/staff/play/analytics/capabilities", authUserIds.read);
     assert.deepEqual((await readCapabilities.json() as { data: unknown }).data, {

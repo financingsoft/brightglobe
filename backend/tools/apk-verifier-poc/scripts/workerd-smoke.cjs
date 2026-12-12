@@ -78,6 +78,34 @@ async function verifyRejected(bytes, expectedStatus, label) {
   return { label, status: response.status, error: body.error ?? body.result?.error ?? null };
 }
 
+async function verifyChunkedOversize() {
+  let remainingFullChunks = 32;
+  let sentFinalByte = false;
+  const chunk = new Uint8Array(1024 * 1024);
+  const stream = new ReadableStream({
+    pull(controller) {
+      if (remainingFullChunks > 0) {
+        remainingFullChunks -= 1;
+        controller.enqueue(chunk);
+      } else if (!sentFinalByte) {
+        sentFinalByte = true;
+        controller.enqueue(new Uint8Array([0]));
+      } else {
+        controller.close();
+      }
+    },
+  });
+  const response = await fetch(baseUrl + "/verify", {
+    method: "POST",
+    headers: { "Content-Type": "application/vnd.android.package-archive" },
+    body: stream,
+    duplex: "half",
+  });
+  const body = await response.json();
+  assert.equal(response.status, 413, "chunked-over-32-mib-input: " + JSON.stringify(body));
+  return { label: "chunked-over-32-mib-input", status: response.status, error: body.error ?? null };
+}
+
 async function stopWorker() {
   if (child.pid && child.exitCode === null) {
     try { process.kill(-child.pid, "SIGTERM"); } catch {}
@@ -109,6 +137,7 @@ async function main() {
     const oversized = Buffer.alloc(32 * 1024 * 1024 + 1, 0);
     const oversizedResult = await verifyRejected(oversized, 413, "over-32-mib-input");
     malformedResults.push(oversizedResult);
+    malformedResults.push(await verifyChunkedOversize());
 
     // A sequence of malformed requests must not poison the isolate or verifier.
     const afterMalformed = await verify(smallFixture);

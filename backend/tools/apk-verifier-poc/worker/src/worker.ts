@@ -141,21 +141,22 @@ export default {
       return json({ error: "not_found" }, 404);
     }
 
-    const contentLength = Number(request.headers.get("content-length"));
-    if (Number.isFinite(contentLength) && contentLength > MAX_APK_BYTES) {
-      return json({ error: "apk_too_large", maxBytes: MAX_APK_BYTES }, 413);
+    const contentLengthHeader = request.headers.get("content-length");
+    if (contentLengthHeader !== null) {
+      if (!/^(0|[1-9][0-9]*)$/.test(contentLengthHeader)) {
+        return json({ error: "invalid_content_length" }, 400);
+      }
+      const contentLength = Number(contentLengthHeader);
+      if (!Number.isSafeInteger(contentLength)) {
+        return json({ error: "invalid_content_length" }, 400);
+      }
+      if (contentLength > MAX_APK_BYTES) {
+        return json({ error: "apk_too_large", maxBytes: MAX_APK_BYTES }, 413);
+      }
     }
 
-    let ready: RuntimeState;
-    try {
-      ready = await getRuntime();
-    } catch (error) {
-      return json({ error: "verifier_runtime_failed", detail: error instanceof Error ? error.message : String(error) }, 503);
-    }
-    if (runtimeFailure || !globalThis.GlobeApkVerifier) {
-      return json({ error: "verifier_runtime_failed", detail: runtimeFailure ?? "verifier API unavailable" }, 503);
-    }
-
+    // Read and cap the request before starting the Wasm runtime. This keeps
+    // rejected hostile bodies from triggering verifier initialization.
     let body: Uint8Array | null;
     try {
       body = await readBoundedBody(request);
@@ -167,6 +168,16 @@ export default {
     }
     if (body.byteLength === 0) {
       return json({ error: "empty_apk", maxBytes: MAX_APK_BYTES }, 413);
+    }
+
+    let ready: RuntimeState;
+    try {
+      ready = await getRuntime();
+    } catch (error) {
+      return json({ error: "verifier_runtime_failed", detail: error instanceof Error ? error.message : String(error) }, 503);
+    }
+    if (runtimeFailure || !globalThis.GlobeApkVerifier) {
+      return json({ error: "verifier_runtime_failed", detail: runtimeFailure ?? "verifier API unavailable" }, 503);
     }
 
     const startedAt = performance.now();

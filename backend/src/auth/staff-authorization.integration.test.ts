@@ -89,6 +89,16 @@ test("staff RBAC resolves only active, current server-side grants and protects a
     assert.equal(grantsByRole.get("globe_play_review_appeal_approver")?.has("globe.play.review.appeal.read"), true);
     assert.equal(grantsByRole.get("globe_play_review_appeal_approver")?.has("globe.play.review.appeal.decide"), true);
     assert.equal(grantsByRole.get("globe_play_review_appeal_approver")?.has("globe.play.review.enforce"), false);
+    const analyticsPermissions = await client.query<{ permission_key: string }>(
+      `SELECT permission_key FROM public.staff_permissions
+       WHERE permission_key IN ('globe.play.analytics.read', 'globe.play.analytics.export')`
+    );
+    assert.deepEqual(analyticsPermissions.rows.map((row) => row.permission_key).sort(), [
+      "globe.play.analytics.export",
+      "globe.play.analytics.read"
+    ]);
+    assert.equal([...grantsByRole.values()].some((permissions) => permissions.has("globe.play.analytics.read")), false);
+    assert.equal([...grantsByRole.values()].some((permissions) => permissions.has("globe.play.analytics.export")), false);
     const reviewRoleAssignments = await client.query<{ count: string }>(
       `SELECT count(*)::text AS count
        FROM public.staff_role_assignments a

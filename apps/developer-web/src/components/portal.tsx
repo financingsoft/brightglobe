@@ -1205,6 +1205,12 @@ function utcDateDaysAgo(days: number) {
   return date.toISOString().slice(0, 10);
 }
 
+function analyticsCsvCell(value: string | number) {
+  const raw = String(value);
+  const safe = /^[\\u0000-\\u0020]*[=+\\-@]/.test(raw) ? "'" + raw : raw;
+  return '"' + safe.replace(/"/g, '""') + '"';
+}
+
 export function AnalyticsWorkspace({ developerId }: { developerId: string }) {
   const { data: session, isPending } = authClient.useSession();
   const { locale } = usePortalLocale();
@@ -1280,9 +1286,44 @@ export function AnalyticsWorkspace({ developerId }: { developerId: string }) {
     ? appliedApp ? appLabel(appliedApp) : applied.appId
     : tx(locale, "All apps", "全部应用");
 
+  function exportCsv() {
+    if (!analytics) return;
+    const rows: Array<Array<string | number>> = [
+      [tx(locale, "Globe Play developer analytics", "Globe Play 开发者数据分析")],
+      [tx(locale, "UTC range", "UTC 日期范围"), applied.from, applied.to],
+      [tx(locale, "App", "应用"), appliedAppLabel],
+      [],
+      ["scope", "date_utc", ...metricDefinitions.map((metric) => metric.key)],
+      ["total", applied.from + "/" + applied.to, ...metricDefinitions.map((metric) => {
+        if (!metric.available) return "NOT_INSTRUMENTED";
+        const value = analytics.totals[metric.key];
+        return value === null ? "SUPPRESSED" : value;
+      })],
+      ...analytics.daily.map((day) => [
+        "daily", day.date,
+        ...metricDefinitions.map((metric) => {
+          if (!metric.available) return "NOT_INSTRUMENTED";
+          const value = day[metric.key];
+          return value === null ? "SUPPRESSED" : value;
+        })
+      ])
+    ];
+    const csv = "\\uFEFF" + rows.map((row) => row.map(analyticsCsvCell).join(",")).join("\\r\\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "globe-play-analytics-" + applied.from + "-to-" + applied.to + ".csv";
+    anchor.style.display = "none";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   return <PortalShell><main className="container">
     <div className="breadcrumb"><Link href={"/organizations/" + developerId}>{tx(locale, "Organization", "组织")}</Link><span>/</span><span>{tx(locale, "Analytics", "数据分析")}</span></div>
-    <div className="page-head"><div><div className="eyebrow">Globe Play · Developer</div><h1>{tx(locale, "Developer analytics", "开发者数据分析")}</h1><p className="lead">{tx(locale, "Private, aggregate-only activity for your organization. No individual user or session data is exposed. Access is limited to active owners, admins and analysts.", "仅显示组织级汇总活动数据，不展示个人用户或会话信息。仅限有效的所有者、管理员和分析员访问。")}</p></div></div>
+    <div className="page-head"><div><div className="eyebrow">Globe Play · Developer</div><h1>{tx(locale, "Developer analytics", "开发者数据分析")}</h1><p className="lead">{tx(locale, "Private, aggregate-only activity for your organization. No individual user or session data is exposed. Access is limited to active owners, admins and analysts.", "仅显示组织级汇总活动数据，不展示个人用户或会话信息。仅限有效的所有者、管理员和分析员访问。")}</p></div>{analytics ? <button type="button" className="btn secondary" onClick={exportCsv}>{tx(locale, "Export CSV", "导出 CSV")}</button> : null}</div>
     {!isPending && !session ? <div className="card"><p className="lead">{tx(locale, "Sign in to view developer analytics.", "登录后查看开发者数据分析。")}</p><Link className="btn" href="/login">{tx(locale, "Sign in", "登录")}</Link></div> : isPending ? <div className="card muted">{tx(locale, "Checking your session…", "正在检查登录状态…")}</div> : <>
       <section className="card analytics-filter-card">
         <form className="analytics-filters" onSubmit={applyFilters}>

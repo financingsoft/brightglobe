@@ -4415,6 +4415,76 @@
           }
         }
       }
+    },
+    "/api/v1/play/developers/{developerId}/analytics": {
+      "get": {
+        "operationId": "getDeveloperMarketplaceAnalytics",
+        "summary": "Get privacy-minimized developer analytics aggregates",
+        "description": "Requires an active developer organization membership with owner, admin or analyst role. Returns aggregate event counts and UTC daily buckets only; raw event rows, user identifiers, session identifiers and precise location are never returned. Bot and suspected-automation events are excluded. The inclusive date range is limited to 90 calendar days. Download and verified-install metrics remain separate; verified installs are only counted when a trusted evidence reference exists.",
+        "parameters": [
+          {
+            "name": "developerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "description": "Inclusive UTC calendar date.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "description": "Inclusive UTC calendar date; maximum 90 days including both endpoints.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "appId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Aggregate-only analytics response; private no-store."
+          },
+          "400": {
+            "description": "Invalid date range or query parameters."
+          },
+          "401": {
+            "description": "Canonical BrightGlobe session is missing or invalid."
+          },
+          "403": {
+            "description": "Active member lacks analytics capability."
+          },
+          "404": {
+            "description": "Developer organization or app was not found."
+          },
+          "429": {
+            "description": "Analytics request rate limit exceeded."
+          },
+          "503": {
+            "description": "Rate limiter unavailable; request fails closed."
+          }
+        }
+      }
     }
   }
 }

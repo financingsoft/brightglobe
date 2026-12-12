@@ -13,6 +13,7 @@ import { createMarketplaceUserInteractionRoutes, type MarketplaceUserInteraction
 import { createMarketplaceReviewRoutes, type MarketplaceReviewRouteDependencies } from "./review-routes.js";
 import { createMarketplaceSupportCaseRoutes, type MarketplaceSupportCaseDependencies } from "./support-case-requester-routes.js";
 import { createMarketplaceNotificationRoutes, type MarketplaceNotificationRouteDependencies } from "../marketplace-notification-routes.js";
+import { createDeveloperAnalyticsRoutes, type DeveloperAnalyticsRouteDependencies } from "./developer-analytics-routes.js";
 
 export interface DeveloperRateLimitBinding {
   limit(input: { key: string }): Promise<{ success: boolean }>;
@@ -27,6 +28,7 @@ export interface DeveloperPrivateAppOptions {
   reviewDependencies?: MarketplaceReviewRouteDependencies;
   supportCaseDependencies?: MarketplaceSupportCaseDependencies;
   notificationDependencies?: MarketplaceNotificationRouteDependencies;
+  analyticsDependencies?: DeveloperAnalyticsRouteDependencies;
   allowedOrigins: string[];
   rateLimiter: DeveloperRateLimitBinding;
 }
@@ -113,6 +115,7 @@ export function createDeveloperPrivateApp(options: DeveloperPrivateAppOptions) {
   if (options.reviewDependencies) app.route("/api/v1/play", createMarketplaceReviewRoutes(options.reviewDependencies));
   if (options.supportCaseDependencies) app.route("/api/v1/play", createMarketplaceSupportCaseRoutes(options.supportCaseDependencies));
   if (options.notificationDependencies) app.route("/api/v1/play", createMarketplaceNotificationRoutes(options.notificationDependencies));
+  if (options.analyticsDependencies) app.route("/api/v1/play", createDeveloperAnalyticsRoutes(options.analyticsDependencies));
 
   app.notFound((context) => privateError("NOT_FOUND", "The requested endpoint does not exist.", 404, crypto.randomUUID()));
   app.onError((error, context) => {

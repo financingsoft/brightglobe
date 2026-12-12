@@ -649,7 +649,7 @@ function StaffAnalyticsPanel({ canExport }: { canExport: boolean }) {
       </div>
       {canExport && analytics ? <button className="btn secondary" type="button" disabled={exportBusy} onClick={() => void exportCsv()}>{exportBusy ? "Preparing export…" : "Export CSV"}</button> : null}
     </div>
-    <div className="status-strip">Counts with fewer than five distinct signed-in users are suppressed. Known bots and suspected automation are excluded. Download, verified-install and release metrics remain unavailable until trusted server-side producers are integrated.</div>
+    <div className="status-strip">Counts with fewer than five distinct signed-in users are suppressed. Known bots and suspected automation are excluded using heuristic classification, not fraud-proof verification. Download, verified-install and release metrics remain unavailable until trusted server-side producers are integrated.</div>
     <form className="analytics-filter-form" onSubmit={applyFilters}>
       <div className="field"><label htmlFor="staff-analytics-from">From (UTC)</label><input id="staff-analytics-from" type="date" required value={from} onChange={(event) => setFrom(event.target.value)} /></div>
       <div className="field"><label htmlFor="staff-analytics-to">To (UTC)</label><input id="staff-analytics-to" type="date" required value={to} onChange={(event) => setTo(event.target.value)} /></div>

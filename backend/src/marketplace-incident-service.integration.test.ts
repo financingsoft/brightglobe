@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { Pool } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import type { BetterAuthInstance } from "./auth.js";
@@ -180,12 +180,53 @@ test("incident create/update enforce idempotency, optimistic versioning and sign
       const [routeIncident] = await tx.select({ id: marketplaceIncidents.id })
         .from(marketplaceIncidents).where(eq(marketplaceIncidents.idempotencyKey, "incident-rbac-step-up-test-001"));
       assert.ok(routeIncident?.id, "a valid step-up grant must create one incident");
+
+      const updateRequest = (token?: string) => staffApp.request(`/api/v1/staff/play/incidents/${routeIncident.id}`, {
+        method: "PATCH",
+        headers: {
+          Origin: "https://staff.example.invalid",
+          "CF-Connecting-IP": "192.0.2.20",
+          "Content-Type": "application/json",
+          "Idempotency-Key": "incident-update-step-up-test-001",
+          "X-Test-Auth-User": routeActorAuthId,
+          ...(token ? { "X-BG-Staff-Step-Up": token } : {})
+        },
+        body: JSON.stringify({
+          expectedVersion: 1,
+          status: "identified",
+          reasonCode: "investigation_complete",
+          note: "Update route step-up integration assertion."
+        })
+      });
+      const updateMissingStepUp = await updateRequest();
+      assert.equal(updateMissingStepUp.status, 403);
+      assert.equal((await updateMissingStepUp.json() as { error: { code: string } }).error.code, "STAFF_STEP_UP_REQUIRED");
+
+      const updateGrant = await issueStaffStepUpGrant(db, {
+        staffPrincipalId: routeActorId,
+        authUserId: routeActorAuthId,
+        sessionId: expectedSessionId,
+        operation: "globe.play.incident.manage"
+      }, now);
+      const authorizedUpdate = await updateRequest(updateGrant.token);
+      assert.equal(authorizedUpdate.status, 200);
+      const updateBody = await authorizedUpdate.json() as { data: { incident: { id: string; status: string; version: number } } };
+      assert.equal(updateBody.data.incident.id, routeIncident.id);
+      assert.equal(updateBody.data.incident.status, "identified");
+      assert.equal(updateBody.data.incident.version, 2);
+
+      const replayedUpdateGrant = await updateRequest(updateGrant.token);
+      assert.equal(replayedUpdateGrant.status, 403, "a consumed step-up grant must not authorize a second incident update");
+      assert.equal((await replayedUpdateGrant.json() as { error: { code: string } }).error.code, "STAFF_STEP_UP_INVALID");
+
       const routeAudit = await tx.select({ action: staffAuditEvents.action })
         .from(staffAuditEvents).where(and(
           eq(staffAuditEvents.actorStaffId, routeActorId),
-          eq(staffAuditEvents.action, "globe.play.incident.created")
+          inArray(staffAuditEvents.action, ["globe.play.incident.created", "globe.play.incident.updated"])
         ));
-      assert.equal(routeAudit.length, 1, "only the successful route mutation may append an incident audit event");
+      assert.equal(routeAudit.filter((event) => event.action === "globe.play.incident.created").length, 1);
+      assert.equal(routeAudit.filter((event) => event.action === "globe.play.incident.updated").length, 1,
+        "only the successful step-up-authorized update may append an incident update audit event");
 
       const createInput = {
         actorStaffPrincipalId: actorId,

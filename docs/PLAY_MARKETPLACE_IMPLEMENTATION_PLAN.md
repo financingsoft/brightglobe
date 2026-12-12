@@ -585,3 +585,8 @@ PR #193 was squash-merged as 8eb9241e1fca9d0827f87156ffcd78d9e0c07338 from exact
 ### PR #196 — native ZIP parser tests and fuzz evidence
 
 PR #196 was squash-merged as b0ca704c9ecd09303e7ea941ed7e53731827e25a from exact head 007df9f8806aad98fca7f7b99f19208b734d9018. All four exact-head checks passed. ZIP metadata preflight was extracted into shared Go code with native tests for classic ZIP, ZIP64, trailing data and multi-disk rejection. The CI fuzz smoke ran for 3 seconds, executed 137,694 cases and found 9 new interesting inputs without a crash. This is a bounded smoke campaign, not exhaustive or differential fuzzing. Total isolate memory, hosted CPU and LGPL-3.0 legal approval remain outstanding.
+
+
+### PR #199 — independent JDK ZIP parser cross-check
+
+PR #199 was merged as 60e782acb5542b7b3b8070316263aed1940e3aad from exact head f557cef0c0a33e7a180d44a851b4349033547650. All four exact-head checks passed. JDK 21 ZipFile cross-checked classic ZIP, valid ZIP64, compressed 64 MiB, expanded-size, entry-count, invalid ZIP64 offset and total expanded-size fixtures. A known parser divergence is recorded: JDK ZipFile accepts the crafted multi-disk ZIP64 fixture while the Go preflight rejects it; the stricter Go rejection remains enforced by local workerd. This is bounded differential smoke evidence, not proof of Android apksig equivalence or exhaustive ZIP security. Hosted resource limits and LGPL-3.0 legal approval remain open.

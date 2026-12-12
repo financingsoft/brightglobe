@@ -7,6 +7,7 @@ const configPath = process.env.WRANGLER_CONFIG;
 const smallFixture = fs.readFileSync(process.env.SMALL_FIXTURE);
 const largeFixture = fs.readFileSync(process.env.LARGE_FIXTURE);
 const baseUrl = "http://127.0.0.1:8787";
+const MAX_APK_BYTES = 32 * 1024 * 1024;
 
 const child = spawn("npx", [
   "--no-install",
@@ -64,6 +65,34 @@ async function verify(bytes) {
   return body;
 }
 
+async function rejectMalformed(bytes, label) {
+  const response = await fetch(baseUrl + "/verify", {
+    method: "POST",
+    headers: { "Content-Type": "application/vnd.android.package-archive" },
+    body: bytes,
+  });
+  const body = await response.json();
+  assert.equal(response.status, 422, label + ": " + JSON.stringify(body));
+  assert.equal(body.result?.verified, false, label + ": " + JSON.stringify(body));
+  return { status: response.status, error: body.result?.error ?? body.error ?? "rejected" };
+}
+
+async function rejectOversized() {
+  // Content-Length is known for Buffer, so the Worker must reject before
+  // request.arrayBuffer() allocates/reads the body.
+  const oversized = Buffer.alloc(MAX_APK_BYTES + 1);
+  const response = await fetch(baseUrl + "/verify", {
+    method: "POST",
+    headers: { "Content-Type": "application/vnd.android.package-archive" },
+    body: oversized,
+  });
+  const body = await response.json();
+  assert.equal(response.status, 413, JSON.stringify(body));
+  assert.equal(body.error, "apk_too_large", JSON.stringify(body));
+  assert.equal(body.maxBytes, MAX_APK_BYTES, JSON.stringify(body));
+  return { status: response.status, requestBytes: oversized.byteLength };
+}
+
 async function stopWorker() {
   if (child.pid && child.exitCode === null) {
     try { process.kill(-child.pid, "SIGTERM"); } catch {}
@@ -79,6 +108,12 @@ async function main() {
     const health = await waitForWorker();
     assert.equal(health.ready, true, JSON.stringify(health));
 
+    const malformed = await Promise.all([
+      rejectMalformed(Buffer.from([0x50, 0x4b, 0x03, 0x04]), "truncated local ZIP header"),
+      rejectMalformed(Buffer.from("not-an-apk-or-zip"), "non-ZIP input"),
+    ]);
+    const oversized = await rejectOversized();
+
     const [smallA, smallB] = await Promise.all([verify(smallFixture), verify(smallFixture)]);
     assert.equal(smallA.result.signatureSchemeId, 3, JSON.stringify(smallA));
     assert.equal(smallB.result.signatureSchemeId, 3, JSON.stringify(smallB));
@@ -87,13 +122,15 @@ async function main() {
     const large = await verify(largeFixture);
     assert.equal(large.result.signatureSchemeId, 1, JSON.stringify(large));
     assert.ok(large.inputBytes >= 16 * 1024 * 1024, JSON.stringify(large));
-    assert.ok(large.inputBytes <= 32 * 1024 * 1024, JSON.stringify(large));
+    assert.ok(large.inputBytes <= MAX_APK_BYTES, JSON.stringify(large));
     assert.ok(large.wasmMemoryBytes > 0 && large.wasmMemoryBytes < 128 * 1024 * 1024, JSON.stringify(large));
 
     process.stdout.write(JSON.stringify({
       workerd: "passed",
       startupMs: health.startupMs,
       initialWasmMemoryBytes: health.wasmMemoryBytes,
+      malformedInputs: malformed,
+      oversizedInput: oversized,
       smallV3VerifyMs: [smallA.verifyMs, smallB.verifyMs],
       largeV1: {
         inputBytes: large.inputBytes,
@@ -101,7 +138,7 @@ async function main() {
         wasmMemoryBytes: large.wasmMemoryBytes,
       },
       concurrency: 2,
-      note: "wasmMemoryBytes measures Wasm linear memory only, not total isolate memory",
+      note: "wasmMemoryBytes measures Wasm linear memory only, not total isolate memory; these checks are not a ZIP-bomb or hosted-resource-limit proof",
     }, null, 2) + "\n");
   } finally {
     await stopWorker();

@@ -3,6 +3,8 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import type { BetterAuthInstance } from "./auth.js";
 import { createRequireStaffPermission, createRequireStaffPermissionWithStepUp, type StaffAuthVariables } from "./middleware/require-staff-permission.js";
+import { resolveStaffAuthorization } from "./auth/staff-authorization.js";
+import { getStaffMarketplaceAnalytics, serializeStaffMarketplaceAnalyticsCsv } from "./services/marketplace-staff-analytics.js";
 import type { Database } from "./db/client.js";
 import { appListingAppealEvents, appListingAppeals, appListingReviewAssignments, appListingReviewEvents, appListingSubmissions, apps } from "./db/marketplace-schema.js";
 import { createStaffStepUpRoutes } from "./routes/staff-step-up.js";
@@ -42,6 +44,26 @@ function privateJson(data: unknown, status = 200) {
       "Vary": "Origin, Cookie, Authorization"
     }
   });
+}
+
+const STAFF_ANALYTICS_DAY_MS = 24 * 60 * 60 * 1_000;
+
+function parseStaffAnalyticsRange(requestUrl: string) {
+  const url = new URL(requestUrl);
+  const allowed = new Set(["from", "to"]);
+  for (const key of url.searchParams.keys()) if (!allowed.has(key)) return null;
+  const fromValues = url.searchParams.getAll("from");
+  const toValues = url.searchParams.getAll("to");
+  if (fromValues.length !== 1 || toValues.length !== 1) return null;
+  const fromDate = fromValues[0]!;
+  const toDate = toValues[0]!;
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(fromDate) || !/^\\d{4}-\\d{2}-\\d{2}$/.test(toDate)) return null;
+  const from = new Date(fromDate + "T00:00:00.000Z");
+  const to = new Date(toDate + "T00:00:00.000Z");
+  if (!Number.isFinite(from.getTime()) || !Number.isFinite(to.getTime())) return null;
+  if (from.toISOString().slice(0, 10) !== fromDate || to.toISOString().slice(0, 10) !== toDate) return null;
+  if (to.getTime() < from.getTime() || to.getTime() - from.getTime() > 89 * STAFF_ANALYTICS_DAY_MS) return null;
+  return { from, to, toExclusive: new Date(to.getTime() + STAFF_ANALYTICS_DAY_MS) };
 }
 
 export function projectListingAssignmentHistory(
@@ -1116,7 +1138,49 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     catch (error) { if (error instanceof ReviewEnforcementError) return privateJson({ error: { code: error.code, message: error.message } }, error.code === "NOT_FOUND" ? 404 : error.code === "INVALID_INPUT" ? 400 : 422); throw error; }
   });
 
+  const analyticsRoutes = new Hono<StaffAuthVariables>();
+  analyticsRoutes.use("*", async (context, next) => {
+    context.header("Cache-Control", "private, no-store, max-age=0");
+    context.header("Pragma", "no-cache");
+    context.header("Vary", "Origin, Cookie, Authorization");
+    await next();
+  });
+  analyticsRoutes.get("/analytics/capabilities", async (context) => {
+    const session = await options.auth.api.getSession({ headers: context.req.raw.headers });
+    if (!session) return privateJson({ error: { code: "STAFF_AUTH_REQUIRED", message: "A valid staff sign-in is required." } }, 401);
+    const resolved = await resolveStaffAuthorization(options.db, session.user.id);
+    if (!resolved.ok) return privateJson({ error: { code: "STAFF_FORBIDDEN", message: "The authenticated account is not an active staff principal." } }, 403);
+    return privateJson({ data: {
+      analyticsRead: resolved.staff.permissions.has("globe.play.analytics.read"),
+      analyticsExport: resolved.staff.permissions.has("globe.play.analytics.export")
+    } });
+  });
+  analyticsRoutes.get("/analytics", createRequireStaffPermission(options.db, options.auth, "globe.play.analytics.read"), async (context) => {
+    const range = parseStaffAnalyticsRange(context.req.url);
+    if (!range) return privateJson({ error: { code: "INVALID_ANALYTICS_RANGE", message: "Provide one valid from/to UTC date pair spanning no more than 90 inclusive days." } }, 400);
+    const data = await getStaffMarketplaceAnalytics(options.db, range);
+    return privateJson({ data });
+  });
+  analyticsRoutes.get("/analytics/export", createRequireStaffPermission(options.db, options.auth, "globe.play.analytics.export"), async (context) => {
+    const range = parseStaffAnalyticsRange(context.req.url);
+    if (!range) return privateJson({ error: { code: "INVALID_ANALYTICS_RANGE", message: "Provide one valid from/to UTC date pair spanning no more than 90 inclusive days." } }, 400);
+    const data = await getStaffMarketplaceAnalytics(options.db, range);
+    const filename = "globe-play-staff-analytics-" + range.from.toISOString().slice(0, 10) + "-to-" + range.to.toISOString().slice(0, 10) + ".csv";
+    return new Response(serializeStaffMarketplaceAnalyticsCsv(data), {
+      status: 200,
+      headers: {
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": 'attachment; filename="' + filename + '"',
+        "Cache-Control": "private, no-store, max-age=0",
+        "Pragma": "no-cache",
+        "Vary": "Origin, Cookie, Authorization",
+        "X-Content-Type-Options": "nosniff"
+      }
+    });
+  });
+
   app.route("/api/v1/staff/play", createMarketplaceIncidentRoutes({ db: options.db, auth: options.auth, auditKeyring: options.auditKeyring ?? null }));
+  app.route("/api/v1/staff/play", analyticsRoutes);
   app.route("/api/v1/staff/play", supportRoutes);
   app.route("/api/v1/staff/play", listingRoutes);
   app.route("/api/v1/staff/play", appealRoutes);

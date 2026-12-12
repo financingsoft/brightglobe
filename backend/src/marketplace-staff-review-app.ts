@@ -1161,7 +1161,11 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     const data = await getStaffMarketplaceAnalytics(options.db, range);
     return privateJson({ data });
   });
-  analyticsRoutes.get("/analytics/export", createRequireStaffPermission(options.db, options.auth, "globe.play.analytics.export"), async (context) => {
+  analyticsRoutes.get(
+    "/analytics/export",
+    createRequireStaffPermission(options.db, options.auth, "globe.play.analytics.read"),
+    createRequireStaffPermission(options.db, options.auth, "globe.play.analytics.export"),
+    async (context) => {
     const range = parseStaffAnalyticsRange(context.req.url);
     if (!range) return privateJson({ error: { code: "INVALID_ANALYTICS_RANGE", message: "Provide one valid from/to UTC date pair spanning no more than 90 inclusive days." } }, 400);
     const data = await getStaffMarketplaceAnalytics(options.db, range);

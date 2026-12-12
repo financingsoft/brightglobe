@@ -352,3 +352,8 @@ PR #193 (8eb9241e1fca9d0827f87156ffcd78d9e0c07338) passed the exact-head POC, Ba
 ## Native ZIP parser fuzz evidence — PR #196 merged
 
 PR #196 (b0ca704c9ecd09303e7ea941ed7e53731827e25a) passed POC, Backend CI, Marketplace Contract Guard and backend validation. The shared Go ZIP preflight has native tests for classic ZIP, ZIP64, trailing data and multi-disk rejection; a 3-second fuzz smoke executed 137,694 cases and found 9 new interesting inputs without a crash. This is not exhaustive fuzzing or parser differential testing. Total isolate memory, hosted CPU and LGPL legal review remain open.
+
+
+## Independent ZIP parser cross-check evidence — PR #199 merged
+
+PR #199 (60e782acb5542b7b3b8070316263aed1940e3aad) passed the exact-head POC, Backend CI, Marketplace Contract Guard and backend validation checks. JDK 21 ZipFile agreed with Go preflight on valid classic/ZIP64/compressed fixtures and corresponding entry-count/expanded-size/invalid-offset rejection cases. JDK ZipFile accepted a crafted multi-disk ZIP64 fixture that Go preflight rejects; this known divergence is preserved as an explicit regression, not resolved by relaxing Go's stricter check. This is bounded cross-parser evidence only.

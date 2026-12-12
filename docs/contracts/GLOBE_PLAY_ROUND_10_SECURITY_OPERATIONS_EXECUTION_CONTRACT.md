@@ -389,3 +389,10 @@ PostgreSQL integration coverage now verifies incident create replay and idempote
 This closes automated test coverage for the existing incident service and unauthenticated route boundary. It does not prove production staff permission grants, real step-up challenge acceptance, named commander/on-call coverage, alert delivery, audit key custody, restore RPO/RTO, or Staging tabletop/restore execution. No production environment or shared database was changed.
 
 Status: MERGED / EXACT-HEAD CI PASSED / POST-MERGE CI PASSED / STAGING_NOT_VERIFIED. Round 10 remains IN_PROGRESS / NOT ACCEPTED.
+
+
+## Round 10 staff analytics principal-level query throttling — implementation tranche
+
+The staff-wide aggregate read and CSV export endpoints apply a second rate-limit key derived from the canonical active staff principal, in addition to the existing Staff Review Worker IP-level request limit. Both analytics endpoints share the principal key namespace. A denied query returns 429; an unavailable rate-limit binding returns 503 before aggregate data is read or exported. The implementation reuses the existing rate-limit binding and adds no service, Worker, database, table or migration.
+
+This is defense-in-depth against high-volume query enumeration and overlapping-filter differencing attempts. It is not a complete differencing-attack defense: low-volume queries across time, roles or alternate authorized principals may still disclose inferences. Minimum-cohort suppression and separate governance remain required. Exact-head CI and PostgreSQL integration tests must verify read/export throttling and fail-closed behavior.

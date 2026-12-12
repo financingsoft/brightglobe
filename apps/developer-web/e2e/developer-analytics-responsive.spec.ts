@@ -81,6 +81,8 @@ for (const viewport of [
     await expect(impressions.getByText("Suppressed", { exact: true })).toBeVisible();
     const detailViews = page.locator(".analytics-metric").filter({ hasText: "Detail views" });
     await expect(detailViews.getByText("0", { exact: true })).toBeVisible();
+    const verifiedInstalls = page.locator(".analytics-metric").filter({ hasText: "Verified installs" });
+    await expect(verifiedInstalls.getByText("Not instrumented", { exact: true })).toBeVisible();
     await expect(page.getByText("Download completion is not a verified install.")).toBeVisible();
 
     await page.getByLabel("App").selectOption(appId);

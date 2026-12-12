@@ -326,3 +326,8 @@ PR #185 passed all four exact-head checks and ran the isolated Go/Wasm verifier 
 ## POC ZIP archive metadata preflight
 
 The isolated verifier POC now checks ZIP entry count and declared expanded sizes before calling Avast's signature verifier. Provisional experiment-only limits: 10,000 entries, 64 MiB per entry and 128 MiB total; encrypted and multi-disk archives are rejected. A ZIP64 entry-count scan precedes standard-library central-directory allocation. CI includes a 10,001-entry fixture and a small metadata-only ZIP declaring more than 128 MiB expanded content. This does not establish actual decompression-bomb safety, ZIP64 parser parity or approved Marketplace policy. Exact-head validation is pending; no production runtime dependency or release evidence is allowed.
+
+
+## ZIP metadata preflight evidence — PR #189 merged
+
+PR #189 (b71037ad06da483d672ae171239bbc2cbc6ebb16) passed the exact-head POC, Backend CI, Marketplace Contract Guard and backend validation checks. Local workerd rejected 10,001 entries and declared expanded size over 128 MiB before Avast verification. The 32 MiB streaming request-body ceiling, malformed/truncated APK rejection and valid-verification recovery tests also passed. Limits are experimental only; actual compressed expansion, ZIP64 edge cases, parser differential fuzzing, total isolate memory, hosted CPU and legal approval remain unverified.

@@ -93,6 +93,31 @@ async function rejectOversized() {
   return { status: response.status, requestBytes: oversized.byteLength };
 }
 
+async function rejectChunkedOversized() {
+  // A ReadableStream body is sent without Content-Length by Node fetch. The
+  // Worker must stop reading as soon as cumulative bytes cross the ceiling.
+  const chunkSize = 16 * 1024 * 1024;
+  let pulls = 0;
+  const source = new ReadableStream({
+    pull(controller) {
+      pulls += 1;
+      controller.enqueue(new Uint8Array(chunkSize + (pulls === 2 ? 2 : 0)));
+      if (pulls >= 3) controller.close();
+    },
+  });
+  const response = await fetch(baseUrl + "/verify", {
+    method: "POST",
+    headers: { "Content-Type": "application/vnd.android.package-archive" },
+    body: source,
+    duplex: "half",
+  });
+  const body = await response.json();
+  assert.equal(response.status, 413, JSON.stringify(body));
+  assert.equal(body.error, "apk_too_large", JSON.stringify(body));
+  assert.equal(body.maxBytes, MAX_APK_BYTES, JSON.stringify(body));
+  return { status: response.status, contentLength: "absent", sourcePulls: pulls };
+}
+
 async function stopWorker() {
   if (child.pid && child.exitCode === null) {
     try { process.kill(-child.pid, "SIGTERM"); } catch {}
@@ -113,6 +138,7 @@ async function main() {
       rejectMalformed(Buffer.from("not-an-apk-or-zip"), "non-ZIP input"),
     ]);
     const oversized = await rejectOversized();
+    const chunkedOversized = await rejectChunkedOversized();
 
     const [smallA, smallB] = await Promise.all([verify(smallFixture), verify(smallFixture)]);
     assert.equal(smallA.result.signatureSchemeId, 3, JSON.stringify(smallA));
@@ -131,6 +157,7 @@ async function main() {
       initialWasmMemoryBytes: health.wasmMemoryBytes,
       malformedInputs: malformed,
       oversizedInput: oversized,
+      chunkedOversizedInput: chunkedOversized,
       smallV3VerifyMs: [smallA.verifyMs, smallB.verifyMs],
       largeV1: {
         inputBytes: large.inputBytes,

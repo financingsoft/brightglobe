@@ -2,8 +2,10 @@ import { and, eq, inArray } from "drizzle-orm";
 import type { Database } from "./db/client.js";
 import { appVersions, apps, marketplaceAnalyticsEvents } from "./db/marketplace-schema.js";
 import {
+  classifyMarketplaceAnalyticsUserAgent,
   marketplaceAnalyticsEventSchema,
-  type MarketplaceAnalyticsEvent
+  type MarketplaceAnalyticsEvent,
+  type MarketplaceBotClassification
 } from "./marketplace/round-10-analytics-event.js";
 
 export class MarketplaceAnalyticsIngestionError extends Error {
@@ -24,7 +26,8 @@ const CLIENT_INGESTIBLE_EVENT_NAMES = new Set(["impression", "detail_view", "sea
 export function prepareMarketplaceAnalyticsEvent(
   input: unknown,
   actorCanonicalUserId: string,
-  receivedAt = new Date()
+  receivedAt = new Date(),
+  botClassification: MarketplaceBotClassification = "unknown"
 ): MarketplaceAnalyticsEvent {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     throw new MarketplaceAnalyticsIngestionError("INVALID_INPUT", "An analytics event object is required.");
@@ -57,6 +60,7 @@ export async function ingestMarketplaceAnalyticsEvents(
     actorCanonicalUserId: string;
     events: unknown[];
     receivedAt?: Date;
+    userAgent?: string | null;
   }
 ): Promise<{ accepted: number; duplicates: number }> {
   if (!Array.isArray(input.events) || input.events.length < 1 || input.events.length > MAX_BATCH_SIZE) {

@@ -906,7 +906,7 @@
       "locale": "none",
       "cacheKey": [],
       "invalidationTags": [],
-      "notes": "Requires separate globe.play.analytics.export permission. Exports only aggregate totals and UTC daily buckets as CSV, preserves SUPPRESSED/NOT_INSTRUMENTED markers and excludes raw events and user/session identifiers.",
+      "notes": "Requires both globe.play.analytics.read and the separate globe.play.analytics.export permission. Exports only aggregate totals and UTC daily buckets as CSV, preserves SUPPRESSED/NOT_INSTRUMENTED markers and excludes raw events and user/session identifiers.",
       "implementationStatus": "implemented"
     },
     {

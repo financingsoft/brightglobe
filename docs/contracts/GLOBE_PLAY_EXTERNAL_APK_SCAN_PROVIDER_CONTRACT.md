@@ -476,3 +476,8 @@ PR #193 (8eb9241e1fca9d0827f87156ffcd78d9e0c07338) passed all four exact-head ch
 ### Native ZIP parser tests and fuzz evidence — PR #196 merged
 
 PR #196 (b0ca704c9ecd09303e7ea941ed7e53731827e25a) passed all four exact-head checks. Native Go tests cover classic ZIP, ZIP64, trailing data and multi-disk rejection. The 3-second fuzz smoke executed 137,694 cases and found 9 new interesting inputs without a crash. This is bounded parser robustness evidence, not exhaustive or differential fuzzing. Further differential testing, hosted resource limits and LGPL legal approval remain open.
+
+
+### Independent JDK parser cross-check — PR #199 merged
+
+PR #199 (60e782acb5542b7b3b8070316263aed1940e3aad) passed all four exact-head checks. JDK 21 ZipFile cross-checked classic ZIP, valid ZIP64, compressed expansion, expanded-size and entry-count fixtures. A parser divergence is explicitly recorded: JDK ZipFile accepts the crafted multi-disk ZIP64 archive while the Go preflight rejects it; the stricter Go behavior is retained. This does not establish Android apksig parser parity or full ZIP safety. Hosted resource limits and LGPL legal approval remain open.

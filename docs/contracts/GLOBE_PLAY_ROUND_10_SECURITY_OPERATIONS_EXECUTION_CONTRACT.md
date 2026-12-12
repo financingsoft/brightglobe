@@ -357,3 +357,8 @@ PR #196 (b0ca704c9ecd09303e7ea941ed7e53731827e25a) passed POC, Backend CI, Marke
 ## Independent ZIP parser cross-check evidence — PR #199 merged
 
 PR #199 (60e782acb5542b7b3b8070316263aed1940e3aad) passed the exact-head POC, Backend CI, Marketplace Contract Guard and backend validation checks. JDK 21 ZipFile agreed with Go preflight on valid classic/ZIP64/compressed fixtures and corresponding entry-count/expanded-size/invalid-offset rejection cases. JDK ZipFile accepted a crafted multi-disk ZIP64 fixture that Go preflight rejects; this known divergence is preserved as an explicit regression, not resolved by relaxing Go's stricter check. This is bounded cross-parser evidence only.
+
+
+## Developer analytics minimum-cohort privacy hardening — PR branch evidence
+
+The private developer aggregate API now counts distinct non-null canonical users per event type for the requested total range and for each UTC daily bucket. Each bucket is disclosed only when at least five distinct signed-in canonical users contributed. A suppressed bucket is returned as `null`; an actual zero remains `0`. This prevents a single user or a very small signed-in cohort from being exposed through a low-volume event bucket. Anonymous-only events do not satisfy the minimum cohort. This is a conservative baseline, not a complete defense against differencing across overlapping date/app filters; query governance and further privacy review remain open. Duplicate query parameters are rejected to avoid ambiguous filter interpretation. Exact-head CI and review are pending; no migrations or environment changes are performed.

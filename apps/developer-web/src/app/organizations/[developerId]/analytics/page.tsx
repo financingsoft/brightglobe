@@ -12,5 +12,5 @@ export default async function DeveloperAnalyticsPage({
   params: Promise<{ developerId: string }>;
 }) {
   const { developerId } = await params;
-  return <AnalyticsWorkspace developerId={developerId} />;
+  return <AnalyticsWorkspace key={developerId} developerId={developerId} />;
 }

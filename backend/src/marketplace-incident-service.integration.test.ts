@@ -3,8 +3,17 @@ import test from "node:test";
 import { eq } from "drizzle-orm";
 import { Pool } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
+import type { BetterAuthInstance } from "./auth.js";
 import type { Database } from "./db/client.js";
-import { schema, staffAuditEvents, staffPrincipals } from "./db/schema.js";
+import {
+  schema,
+  staffAuditEvents,
+  staffPrincipals,
+  staffRoles,
+  staffPermissions,
+  staffRolePermissions,
+  staffRoleAssignments
+} from "./db/schema.js";
 import { marketplaceIncidentEvents, marketplaceIncidents, marketplaceSchema } from "./db/marketplace-schema.js";
 import { createUuidV7 } from "./identity/ids.js";
 import {
@@ -14,6 +23,7 @@ import {
   updateMarketplaceIncident
 } from "./marketplace-incident-service.js";
 import { parseStaffAuditKeyring } from "./staff-audit-chain.js";
+import { createStaffReviewApp } from "./marketplace-staff-review-app.js";
 
 const connectionString = process.env.LOCAL_DATABASE_URL;
 const testAuditKeyring = parseStaffAuditKeyring(
@@ -45,6 +55,76 @@ test("incident create/update enforce idempotency, optimistic versioning and sign
         { id: actorId, authUserId: actorAuthId, status: "active", displayLabel: "CI incident actor", createdAt: now, updatedAt: now },
         { id: commanderId, authUserId: commanderAuthId, status: "active", displayLabel: "CI incident commander", createdAt: now, updatedAt: now }
       ]);
+
+      const roleId = createUuidV7(now.getTime() + 2);
+      const assignmentId = createUuidV7(now.getTime() + 3);
+      await tx.insert(staffRoles).values({
+        id: roleId,
+        roleKey: "ci_incident_manage_" + roleId.slice(-8),
+        displayName: "CI Incident Manager",
+        status: "active",
+        createdAt: now
+      });
+      const [managePermission] = await tx.select({
+        id: staffPermissions.id
+      }).from(staffPermissions).where(eq(staffPermissions.permissionKey, "globe.play.incident.manage")).limit(1);
+      assert.ok(managePermission, "incident manage permission must be registered by the incident draft migration");
+      await tx.insert(staffRolePermissions).values({
+        roleId,
+        permissionId: managePermission.id,
+        createdAt: now
+      });
+      await tx.insert(staffRoleAssignments).values({
+        id: assignmentId,
+        staffPrincipalId: actorId,
+        roleId,
+        status: "active",
+        validFrom: new Date(now.getTime() - 60_000),
+        validUntil: new Date(now.getTime() + 5 * 60_000),
+        createdAt: now
+      });
+
+      const auth = {
+        api: {
+          getSession: async ({ headers }: { headers: Headers }) => {
+            const authUserId = headers.get("X-Test-Auth-User");
+            return authUserId ? {
+              user: { id: authUserId },
+              session: { id: "ci-incident-session-" + authUserId }
+            } : null;
+          }
+        }
+      } as unknown as BetterAuthInstance;
+      const staffApp = createStaffReviewApp({
+        db,
+        auth,
+        allowedOrigins: ["https://staff.example.invalid"],
+        rateLimiter: { limit: async () => ({ success: true }) },
+        auditKeyring: testAuditKeyring
+      });
+      const createRequest = (authUserId: string) => staffApp.request("/api/v1/staff/play/incidents", {
+        method: "POST",
+        headers: {
+          Origin: "https://staff.example.invalid",
+          "CF-Connecting-IP": "192.0.2.20",
+          "Content-Type": "application/json",
+          "Idempotency-Key": "incident-rbac-step-up-test-001",
+          "X-Test-Auth-User": authUserId
+        },
+        body: JSON.stringify({
+          title: "Route authorization test incident",
+          summary: "This request verifies staff permission and step-up boundaries.",
+          incidentType: "security",
+          severity: "sev2",
+          reasonCode: "authorization_test"
+        })
+      });
+      const missingPermission = await createRequest(commanderAuthId);
+      assert.equal(missingPermission.status, 403);
+      assert.equal((await missingPermission.json() as { error: { code: string } }).error.code, "STAFF_PERMISSION_REQUIRED");
+      const missingStepUp = await createRequest(actorAuthId);
+      assert.equal(missingStepUp.status, 403);
+      assert.equal((await missingStepUp.json() as { error: { code: string } }).error.code, "STAFF_STEP_UP_REQUIRED");
 
       const createInput = {
         actorStaffPrincipalId: actorId,

@@ -73,10 +73,10 @@ export function classifyMarketplaceAnalyticsUserAgent(
   userAgent: string | null | undefined
 ): MarketplaceBotClassification {
   if (!userAgent?.trim()) return "unknown";
-  if (/\b(?:googlebot|bingbot|duckduckbot|baiduspider|yandexbot|slurp|crawler|spider|facebookexternalhit|twitterbot|linkedinbot|semrushbot|ahrefsbot)\\b/i.test(userAgent)) {
+  if (/\b(?:googlebot|bingbot|duckduckbot|baiduspider|yandexbot|slurp|crawler|spider|facebookexternalhit|twitterbot|linkedinbot|semrushbot|ahrefsbot)\b/i.test(userAgent)) {
     return "bot";
   }
-  if (/\b(?:curl|wget|python-requests|python-urllib|go-http-client|httpie|headlesschrome|phantomjs|selenium|playwright|puppeteer)\\b/i.test(userAgent)) {
+  if (/\b(?:curl|wget|python-requests|python-urllib|go-http-client|httpie|headlesschrome|phantomjs|selenium|playwright|puppeteer)\b/i.test(userAgent)) {
     return "suspected";
   }
   return "human";

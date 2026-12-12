@@ -565,3 +565,8 @@ PR #185 was squash-merged as `3ba48cd092a1937e0195ebd7bfc8a06c83df94e4` from exa
 ### Round 10 — APK ZIP metadata resource preflight (POC-only; validation pending)
 
 The next isolated verifier stage adds a bounded EOCD/ZIP64 entry-count scan and Go standard-library central-directory checks before Avast verification. Provisional POC-only limits are 10,000 entries, 64 MiB declared expanded size per entry and 128 MiB total; encrypted and multi-disk ZIPs are rejected. Test fixtures cover 10,001 entries and a metadata-only archive declaring over 128 MiB expanded content. These are not approved Marketplace policy limits and do not prove runtime decompression-bomb safety. Wait for exact-head CI before recording this stage as verified. Production integration, signer evidence and APK release remain blocked.
+
+
+### PR #189 — APK ZIP metadata preflight verification
+
+PR #189 was squash-merged as b71037ad06da483d672ae171239bbc2cbc6ebb16 from exact head 79c2437ca64e0149173c1d627f03197f0f880946. All four exact-head checks passed. The Go/Wasm wrapper now scans ZIP EOCD/ZIP64 entry counts before central-directory allocation and applies POC-only limits (10,000 entries, 64 MiB per entry, 128 MiB total declared expansion), rejecting encrypted and multi-disk archives. Local workerd rejected a 10,001-entry ZIP and a tiny archive falsely declaring more than 128 MiB expanded data before signature verification. Existing valid APK, malformed request, chunked over-limit and recovery tests passed. Actual compressed expansion/decompression-bomb behavior, ZIP64 edge cases, parser differential fuzzing, hosted total isolate memory/CPU and LGPL-3.0 legal approval remain open. These values are not approved product policy.

@@ -471,3 +471,8 @@ PR #192 (81ca3e3e54c748047d8e3e0a48edcaa162302eac) passed all four exact-head ch
 ### ZIP64 compatibility evidence — PR #193 merged
 
 PR #193 (8eb9241e1fca9d0827f87156ffcd78d9e0c07338) passed all four exact-head checks. A valid v1-signed APK using ZIP64 end records passed local workerd verification; a ZIP64 archive with 10,001 entries was rejected at the preflight stage. This validates the ZIP64 entry-count path and one valid fixture only. Malformed ZIP64 offsets, comment edge cases, differential fuzzing, hosted memory/CPU and legal approval remain open.
+
+
+### Native ZIP parser tests and fuzz evidence — PR #196 merged
+
+PR #196 (b0ca704c9ecd09303e7ea941ed7e53731827e25a) passed all four exact-head checks. Native Go tests cover classic ZIP, ZIP64, trailing data and multi-disk rejection. The 3-second fuzz smoke executed 137,694 cases and found 9 new interesting inputs without a crash. This is bounded parser robustness evidence, not exhaustive or differential fuzzing. Further differential testing, hosted resource limits and LGPL legal approval remain open.

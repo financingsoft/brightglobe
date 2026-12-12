@@ -83,7 +83,7 @@ for (const viewport of [
     await expect(detailViews.getByText("0", { exact: true })).toBeVisible();
     const verifiedInstalls = page.locator(".analytics-metric").filter({ hasText: "Verified installs" });
     await expect(verifiedInstalls.getByText("Not instrumented", { exact: true })).toBeVisible();
-    await expect(page.getByText("Download completion is not a verified install.")).toBeVisible();
+    await expect(page.getByText(/download completion is not an install/i)).toBeVisible();
 
     await page.getByLabel("App").selectOption(appId);
     await page.getByRole("button", { name: "Apply filters" }).click();

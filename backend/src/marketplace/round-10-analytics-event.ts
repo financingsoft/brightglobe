@@ -61,6 +61,41 @@ export const marketplaceAnalyticsEventSchema = z.object({
 
 export type MarketplaceAnalyticsEvent = z.infer<typeof marketplaceAnalyticsEventSchema>;
 
+export type MarketplaceTrustedAnalyticsEventName = Extract<
+  MarketplaceAnalyticsEvent["eventName"],
+  "bookmark" | "follow_developer" | "review_submitted" | "report_submitted"
+>;
+
+export function buildTrustedMarketplaceAnalyticsEvent(input: {
+  eventId: string;
+  eventName: MarketplaceTrustedAnalyticsEventName;
+  occurredAt: Date;
+  canonicalUserId: string;
+  appId: string | null;
+}) {
+  const timestamp = input.occurredAt.toISOString();
+  const parsed = marketplaceAnalyticsEventSchema.parse({
+    eventId: input.eventId,
+    schemaVersion: 1,
+    eventName: input.eventName,
+    occurredAt: timestamp,
+    receivedAt: timestamp,
+    sessionId: null,
+    canonicalUserId: input.canonicalUserId,
+    appId: input.appId,
+    appVersionId: null,
+    platform: "unknown",
+    locale: "und",
+    coarseRegion: null,
+    sourceSurface: "unknown",
+    campaign: null,
+    requestId: null,
+    botClassification: "unknown",
+    verificationEvidenceId: null
+  });
+  return { ...parsed, occurredAt: input.occurredAt, receivedAt: input.occurredAt };
+}
+
 export type MarketplaceBotClassification = "human" | "suspected" | "bot" | "unknown";
 
 /**

@@ -639,3 +639,8 @@ These merges establish automated implementation evidence only. Staff read/export
 - Exact-head Backend CI, Validate BrightGlobe backend and Contract Guard passed; all three post-merge main push checks also passed.
 
 This is automated authorization/workflow evidence, not a live staff-access grant, HMAC key provisioning exercise, Staging incident drill, or production recovery acceptance. Incident commander roster, alert thresholds, restore RPO/RTO and Staging recovery rehearsal remain OPEN/BLOCKED. Round 10 remains IN_PROGRESS / NOT ACCEPTED.
+
+
+## Round 10 staff analytics principal-level query throttling
+
+The staff-wide analytics read and CSV export endpoints now reuse the existing Staff Review Worker rate-limit binding with a second key scoped to the canonical staff principal, in addition to the existing IP-level request limit. Both aggregate reads and CSV exports fail closed with 503 when this rate-limit dependency is unavailable and return 429 when the principal quota is exceeded. Integration coverage exercises both paths. This is defense-in-depth only, not complete protection against differencing across overlapping date filters or multiple authorized principals; minimum-cohort suppression and access-governance controls remain in force.

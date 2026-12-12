@@ -66,6 +66,18 @@ function parseStaffAnalyticsRange(requestUrl: string) {
   return { from, to, toExclusive: new Date(to.getTime() + STAFF_ANALYTICS_DAY_MS) };
 }
 
+async function limitStaffAnalyticsQueries(rateLimiter: StaffReviewRateLimitBinding, staffPrincipalId: string) {
+  try {
+    const result = await rateLimiter.limit({ key: "staff-analytics:" + staffPrincipalId });
+    if (!result.success) {
+      return privateJson({ error: { code: "RATE_LIMITED", message: "Too many staff analytics queries. Please try again later." } }, 429);
+    }
+  } catch {
+    return privateJson({ error: { code: "RATE_LIMIT_UNAVAILABLE", message: "Staff analytics query protection is temporarily unavailable." } }, 503);
+  }
+  return null;
+}
+
 export function projectListingAssignmentHistory(
   assignments: Array<{ status: string; assignedAt: Date; completedAt: Date | null; reason: string }>,
   events: Array<{ eventType: string; reasonCode: string | null; createdAt: Date }>
@@ -1156,11 +1168,13 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     } });
   });
   analyticsRoutes.get("/analytics", createRequireStaffPermission(options.db, options.auth, "globe.play.analytics.read"), async (context) => {
+    const staff = context.get("staffAuth");
+    const rateLimitResponse = await limitStaffAnalyticsQueries(options.rateLimiter, staff.staffPrincipalId);
+    if (rateLimitResponse) return rateLimitResponse;
     const range = parseStaffAnalyticsRange(context.req.url);
     if (!range) return privateJson({ error: { code: "INVALID_ANALYTICS_RANGE", message: "Provide one valid from/to UTC date pair spanning no more than 90 inclusive days." } }, 400);
     const auditKeyring = options.auditKeyring;
     if (!auditKeyring) return privateJson({ error: { code: "AUDIT_SIGNING_UNAVAILABLE", message: "Staff analytics access auditing is unavailable." } }, 503);
-    const staff = context.get("staffAuth");
     const data = await options.db.transaction(async (tx) => {
       const result = await getStaffMarketplaceAnalytics(tx, range);
       await appendTamperEvidentStaffAuditEvent(tx, auditKeyring, {
@@ -1184,11 +1198,13 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     createRequireStaffPermission(options.db, options.auth, "globe.play.analytics.read"),
     createRequireStaffPermission(options.db, options.auth, "globe.play.analytics.export"),
     async (context) => {
+      const staff = context.get("staffAuth");
+      const rateLimitResponse = await limitStaffAnalyticsQueries(options.rateLimiter, staff.staffPrincipalId);
+      if (rateLimitResponse) return rateLimitResponse;
       const range = parseStaffAnalyticsRange(context.req.url);
       if (!range) return privateJson({ error: { code: "INVALID_ANALYTICS_RANGE", message: "Provide one valid from/to UTC date pair spanning no more than 90 inclusive days." } }, 400);
       const auditKeyring = options.auditKeyring;
       if (!auditKeyring) return privateJson({ error: { code: "AUDIT_SIGNING_UNAVAILABLE", message: "Staff analytics export auditing is unavailable." } }, 503);
-      const staff = context.get("staffAuth");
       const data = await options.db.transaction(async (tx) => {
         const result = await getStaffMarketplaceAnalytics(tx, range);
         await appendTamperEvidentStaffAuditEvent(tx, auditKeyring, {

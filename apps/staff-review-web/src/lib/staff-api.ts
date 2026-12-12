@@ -48,6 +48,43 @@ export async function staffApi<T>(path: string, init: RequestInit = {}): Promise
   return body.data;
 }
 
+export async function staffDownload(path: string, filename: string): Promise<void> {
+  if (!path.startsWith("/api/v1/staff/") || path.startsWith("//") || path.includes("..")) {
+    throw new Error("Invalid Staff Review API path.");
+  }
+  if (!/^[A-Za-z0-9._-]+\\.csv$/.test(filename)) {
+    throw new Error("Invalid Staff Review export filename.");
+  }
+  const response = await fetch(apiBase + path, {
+    credentials: "include",
+    cache: "no-store",
+    headers: { Accept: "text/csv" }
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null) as ApiErrorBody | null;
+    throw new StaffApiError(
+      body?.error?.message ?? (response.status === 403
+        ? "Your staff account does not have permission to export this data."
+        : "The Staff Review export could not be completed."),
+      response.status,
+      body?.error?.code ?? "STAFF_EXPORT_ERROR"
+    );
+  }
+  if (!/text\\/csv/i.test(response.headers.get("Content-Type") ?? "")) {
+    throw new StaffApiError("The Staff Review API returned an invalid export content type.", 502, "INVALID_EXPORT_CONTENT_TYPE");
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.style.display = "none";
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+}
+
 export function newIdempotencyKey() {
   return crypto.randomUUID();
 }

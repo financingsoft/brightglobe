@@ -163,6 +163,50 @@ test("staff platform analytics enforces read/export permissions and returns only
     );
     assert.equal(noAuditRead.status, 503, "staff analytics reads must fail closed when audit signing is unavailable");
 
+    const throttledApp = createStaffReviewApp({
+      db,
+      auth,
+      allowedOrigins: ["https://staff.example.invalid"],
+      rateLimiter: {
+        limit: async ({ key }) => ({ success: !key.startsWith("staff-analytics:") })
+      },
+      auditKeyring: {
+        activeKeyId: "integration-test",
+        keys: { "integration-test": btoa("01234567890123456789012345678901") }
+      }
+    });
+    const throttledRead = await throttledApp.request(
+      `/api/v1/staff/play/analytics?from=${utcDate}&to=${utcDate}`,
+      { headers: { Origin: "https://staff.example.invalid", "X-Test-Auth-User": authUserIds.read } }
+    );
+    assert.equal(throttledRead.status, 429, "staff analytics reads must be throttled by canonical staff principal");
+    const throttledExport = await throttledApp.request(
+      `/api/v1/staff/play/analytics/export?from=${utcDate}&to=${utcDate}`,
+      { headers: { Origin: "https://staff.example.invalid", "X-Test-Auth-User": authUserIds.export } }
+    );
+    assert.equal(throttledExport.status, 429, "staff analytics exports must use the same principal-level throttle");
+
+    const unavailableThrottleApp = createStaffReviewApp({
+      db,
+      auth,
+      allowedOrigins: ["https://staff.example.invalid"],
+      rateLimiter: {
+        limit: async ({ key }) => {
+          if (key.startsWith("staff-analytics:")) throw new Error("rate limit unavailable");
+          return { success: true };
+        }
+      },
+      auditKeyring: {
+        activeKeyId: "integration-test",
+        keys: { "integration-test": btoa("01234567890123456789012345678901") }
+      }
+    });
+    const unavailableThrottle = await unavailableThrottleApp.request(
+      `/api/v1/staff/play/analytics?from=${utcDate}&to=${utcDate}`,
+      { headers: { Origin: "https://staff.example.invalid", "X-Test-Auth-User": authUserIds.read } }
+    );
+    assert.equal(unavailableThrottle.status, 503, "staff analytics must fail closed when principal-level throttling is unavailable");
+
     const unauthenticated = await request("/api/v1/staff/play/analytics/capabilities");
     assert.equal(unauthenticated.status, 401);
 

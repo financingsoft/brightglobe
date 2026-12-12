@@ -11,6 +11,7 @@ import {
   staffPermissions,
   staffRolePermissions,
   staffRoleAssignments,
+  staffAuditEvents,
   schema
 } from "./db/schema.js";
 import { marketplaceAnalyticsEvents, marketplaceSchema } from "./db/marketplace-schema.js";
@@ -136,7 +137,10 @@ test("staff platform analytics enforces read/export permissions and returns only
       auth,
       allowedOrigins: ["https://staff.example.invalid"],
       rateLimiter: { limit: async () => ({ success: true }) },
-      auditKeyring: null
+      auditKeyring: {
+        activeKeyId: "ci-analytics-audit",
+        keys: { "ci-analytics-audit": btoa(String.fromCharCode(...new Uint8Array(32).fill(7))) }
+      }
     });
     const request = (path: string, authUserId?: string) => app.request(path, {
       headers: {
@@ -202,6 +206,41 @@ test("staff platform analytics enforces read/export permissions and returns only
     assert.match(csv, /NOT_INSTRUMENTED/);
     for (const authUserId of Object.values(authUserIds)) assert.equal(csv.includes(authUserId), false);
     assert.doesNotMatch(csv, /canonicalUserId|sessionId/);
+
+    const accessAudit = await db.select({
+      actorStaffId: staffAuditEvents.actorStaffId,
+      action: staffAuditEvents.action,
+      metadata: staffAuditEvents.metadata,
+      chainSequence: staffAuditEvents.chainSequence,
+      eventHash: staffAuditEvents.eventHash
+    }).from(staffAuditEvents);
+    const analyticsReadAudit = accessAudit.find((event) =>
+      event.action === "globe.play.analytics.read" && event.actorStaffId === principalIds.read
+    );
+    const analyticsExportAudit = accessAudit.find((event) =>
+      event.action === "globe.play.analytics.export" && event.actorStaffId === principalIds.export
+    );
+    assert.ok(analyticsReadAudit, "successful analytics reads must append a signed access audit event");
+    assert.ok(analyticsExportAudit, "successful analytics exports must append a signed access audit event");
+    assert.ok(analyticsReadAudit.chainSequence);
+    assert.ok(analyticsExportAudit.chainSequence);
+    assert.ok(analyticsReadAudit.eventHash);
+    assert.ok(analyticsExportAudit.eventHash);
+    assert.deepEqual(analyticsReadAudit.metadata, {
+      from: utcDate,
+      to: utcDate,
+      scope: "all_tenants_aggregate"
+    });
+    assert.deepEqual(analyticsExportAudit.metadata, {
+      from: utcDate,
+      to: utcDate,
+      scope: "all_tenants_aggregate",
+      format: "csv"
+    });
+    const auditJson = JSON.stringify([analyticsReadAudit, analyticsExportAudit]);
+    for (const authUserId of Object.values(authUserIds)) assert.equal(auditJson.includes(authUserId), false);
+    assert.equal(auditJson.includes("canonicalUserId"), false);
+    assert.equal(auditJson.includes("sessionId"), false);
 
     const invalidRange = await request("/api/v1/staff/play/analytics?from=2026-01-01&to=2026-04-01", authUserIds.read);
     assert.equal(invalidRange.status, 400);

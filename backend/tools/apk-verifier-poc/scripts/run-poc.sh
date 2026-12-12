@@ -98,7 +98,7 @@ expanded_path = Path(sys.argv[1])
 with zipfile.ZipFile(expanded_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
     archive.writestr("payload.bin", b"A" * 1024)
 expanded = bytearray(expanded_path.read_bytes())
-central = expanded.rfind(b"PK\\x01\\x02")
+central = expanded.rfind(b"PK\x01\x02")
 if central < 0:
     raise SystemExit("Could not locate ZIP central directory fixture")
 struct.pack_into("<I", expanded, central + 24, 128 * 1024 * 1024 + 1)

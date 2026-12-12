@@ -52,16 +52,30 @@ async function waitForWorker() {
   throw new Error("Timed out waiting for local workerd. Last health response: " + lastHealth + "\nstdout:\n" + stdout + "\nstderr:\n" + stderr);
 }
 
-async function verify(bytes) {
-  const response = await fetch(baseUrl + "/verify", {
+async function postApk(bytes) {
+  return fetch(baseUrl + "/verify", {
     method: "POST",
     headers: { "Content-Type": "application/vnd.android.package-archive" },
     body: bytes,
   });
+}
+
+async function verify(bytes) {
+  const response = await postApk(bytes);
   const body = await response.json();
   assert.equal(response.status, 200, JSON.stringify(body));
   assert.equal(body.result.verified, true, JSON.stringify(body));
   return body;
+}
+
+async function verifyRejected(bytes, expectedStatus, label) {
+  const response = await postApk(bytes);
+  const body = await response.json();
+  assert.equal(response.status, expectedStatus, label + ": " + JSON.stringify(body));
+  if (expectedStatus === 422) {
+    assert.equal(body.result?.verified, false, label + ": " + JSON.stringify(body));
+  }
+  return { label, status: response.status, error: body.error ?? body.result?.error ?? null };
 }
 
 async function stopWorker() {
@@ -84,6 +98,22 @@ async function main() {
     assert.equal(smallB.result.signatureSchemeId, 3, JSON.stringify(smallB));
     assert.equal(smallA.result.signerLineageSha256.length, 2, JSON.stringify(smallA));
 
+    const truncated = smallFixture.subarray(0, 128);
+    const corruptedEndRecord = Buffer.from(smallFixture);
+    corruptedEndRecord[corruptedEndRecord.length - 22] ^= 0xff;
+    const malformedResults = [];
+    malformedResults.push(await verifyRejected(Buffer.alloc(0), 413, "empty-body"));
+    malformedResults.push(await verifyRejected(Buffer.alloc(4096, 0x41), 422, "non-zip-random-bytes"));
+    malformedResults.push(await verifyRejected(truncated, 422, "truncated-apk"));
+    malformedResults.push(await verifyRejected(corruptedEndRecord, 422, "corrupt-zip-end-record"));
+    const oversized = Buffer.alloc(32 * 1024 * 1024 + 1, 0);
+    const oversizedResult = await verifyRejected(oversized, 413, "over-32-mib-input");
+    malformedResults.push(oversizedResult);
+
+    // A sequence of malformed requests must not poison the isolate or verifier.
+    const afterMalformed = await verify(smallFixture);
+    assert.equal(afterMalformed.result.signatureSchemeId, 3, JSON.stringify(afterMalformed));
+
     const large = await verify(largeFixture);
     assert.equal(large.result.signatureSchemeId, 1, JSON.stringify(large));
     assert.ok(large.inputBytes >= 16 * 1024 * 1024, JSON.stringify(large));
@@ -100,7 +130,8 @@ async function main() {
         verifyMs: large.verifyMs,
         wasmMemoryBytes: large.wasmMemoryBytes,
       },
-      concurrency: 2,
+      overlappingRequests: 2,
+      rejectedInputs: malformedResults,
       note: "wasmMemoryBytes measures Wasm linear memory only, not total isolate memory",
     }, null, 2) + "\n");
   } finally {

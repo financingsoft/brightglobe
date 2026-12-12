@@ -67,8 +67,9 @@ export async function ingestMarketplaceAnalyticsEvents(
     throw new MarketplaceAnalyticsIngestionError("INVALID_INPUT", "Analytics batches must contain between 1 and 50 events.");
   }
   const receivedAt = input.receivedAt ?? new Date();
+  const botClassification = classifyMarketplaceAnalyticsUserAgent(input.userAgent);
   const events = input.events.map((event) =>
-    prepareMarketplaceAnalyticsEvent(\n      event,\n      input.actorCanonicalUserId,\n      receivedAt,\n      classifyMarketplaceAnalyticsUserAgent(input.userAgent)\n    )
+    prepareMarketplaceAnalyticsEvent(event, input.actorCanonicalUserId, receivedAt, botClassification)
   );
 
   const appIds = [...new Set(events.flatMap((event) => event.appId ? [event.appId] : []))];

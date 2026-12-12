@@ -21,9 +21,9 @@ From this directory:
 
 The script runs upstream verifier tests against Android apksig fixtures, builds Go js/wasm, smoke-tests a v3 rotation APK from Node, creates a generated 16 MiB v1-signed APK fixture, builds a local Worker bundle with Wrangler, and starts Wrangler's local workerd runtime bound to 127.0.0.1.
 
-The local workerd harness verifies two overlapping client requests for the v3 fixture, a large v1 fixture, and malformed/oversized request cases:
+The local workerd harness verifies two overlapping client requests for the v3 fixture, a large v1 fixture, and malformed/oversized request cases. Request bodies are read as a stream and capped at 32 MiB even when the client omits Content-Length:
 - Empty body and malformed/truncated APK/ZIP inputs must be rejected.
-- A request larger than the 32 MiB intake limit must be rejected with 413.
+- Requests larger than the 32 MiB intake limit, including chunked requests without Content-Length, must be rejected with 413.
 - A valid v3 fixture must still verify after malformed requests.
 - The generated 16 MiB v1-signed sample exercises bounded input reads.
 

@@ -396,3 +396,13 @@ Status: MERGED / EXACT-HEAD CI PASSED / POST-MERGE CI PASSED / STAGING_NOT_VERIF
 The staff-wide aggregate read and CSV export endpoints apply a second rate-limit key derived from the canonical active staff principal, in addition to the existing Staff Review Worker IP-level request limit. Both analytics endpoints share the principal key namespace. A denied query returns 429; an unavailable rate-limit binding returns 503 before aggregate data is read or exported. The implementation reuses the existing rate-limit binding and adds no service, Worker, database, table or migration.
 
 This is defense-in-depth against high-volume query enumeration and overlapping-filter differencing attempts. It is not a complete differencing-attack defense: low-volume queries across time, roles or alternate authorized principals may still disclose inferences. Minimum-cohort suppression and separate governance remain required. Exact-head CI and PostgreSQL integration tests must verify read/export throttling and fail-closed behavior.
+
+## Round 10 incident RBAC and Step-up route-gate evidence — PR #212 merged (2026-12-12)
+
+PR #212 was squash-merged to main as 2d36c40e4db74f26a7b7589428e487342ce2b0de from exact head 0dc0fdec36137f79ddb8efd5cb6190efccba52a4. It replaced PR #211 after PR #210 advanced main. Backend CI, Validate BrightGlobe backend and Globe Play Contract Guard passed on the exact head and on the post-merge main push.
+
+The incident PostgreSQL integration fixture now creates canonical staff principals, an active role, the registered globe.play.incident.manage permission and an active role assignment. Route requests prove that an active staff principal without the required permission is denied with STAFF_PERMISSION_REQUIRED, and a principal with the permission but without a fresh session-bound second-factor grant is denied with STAFF_STEP_UP_REQUIRED. Existing service integration coverage continues to verify idempotency, optimistic concurrency, forward-only transitions and signed audit append.
+
+This closes automated coverage for missing-permission and missing-step-up denial paths. It does not demonstrate successful live TOTP enrollment/challenge, valid step-up grant consumption and replay rejection, production staff provisioning, or a Staging incident exercise. No production environment, shared database or schema was changed.
+
+Status: MERGED / EXACT-HEAD CI PASSED / POST-MERGE CI PASSED / STAGING_NOT_VERIFIED. Round 10 remains IN_PROGRESS / NOT ACCEPTED.

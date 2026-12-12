@@ -347,3 +347,8 @@ PR #192 (81ca3e3e54c748047d8e3e0a48edcaa162302eac) passed the exact-head POC, Ba
 ## ZIP64 verification evidence — PR #193 merged
 
 PR #193 (8eb9241e1fca9d0827f87156ffcd78d9e0c07338) passed the exact-head POC, Backend CI, Marketplace Contract Guard and backend validation checks. A ZIP64 v1 APK passed local workerd verification, while a ZIP64 10,001-entry archive was rejected by the POC count ceiling. This is a bounded compatibility check, not full adversarial ZIP64 validation. Parser fuzzing, total isolate memory, hosted CPU and LGPL legal approval remain outstanding.
+
+
+## Native ZIP parser fuzz evidence — PR #196 merged
+
+PR #196 (b0ca704c9ecd09303e7ea941ed7e53731827e25a) passed POC, Backend CI, Marketplace Contract Guard and backend validation. The shared Go ZIP preflight has native tests for classic ZIP, ZIP64, trailing data and multi-disk rejection; a 3-second fuzz smoke executed 137,694 cases and found 9 new interesting inputs without a crash. This is not exhaustive fuzzing or parser differential testing. Total isolate memory, hosted CPU and LGPL legal review remain open.

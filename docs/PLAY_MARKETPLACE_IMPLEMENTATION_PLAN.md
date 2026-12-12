@@ -644,3 +644,8 @@ This is automated authorization/workflow evidence, not a live staff-access grant
 ## Round 10 staff analytics principal-level query throttling
 
 The staff-wide analytics read and CSV export endpoints now reuse the existing Staff Review Worker rate-limit binding with a second key scoped to the canonical staff principal, in addition to the existing IP-level request limit. Both aggregate reads and CSV exports fail closed with 503 when this rate-limit dependency is unavailable and return 429 when the principal quota is exceeded. Integration coverage exercises both paths. This is defense-in-depth only, not complete protection against differencing across overlapping date filters or multiple authorized principals; minimum-cohort suppression and access-governance controls remain in force.
+
+
+## Round 10 incident route authorization integration coverage
+
+Added a PostgreSQL-backed integration test for the Staff Review Worker incident-create route. It verifies the incident-manage permission boundary, mandatory fresh session/action-bound step-up, denial of invalid/wrong-session/wrong-operation grants, successful one-time authorization, rejection of a consumed grant replay, and exactly one incident/audit event. This tests the route middleware and transaction boundary rather than only the incident service. Exact-head CI is pending; no shared Neon migration, real staff assignment, Better Auth core change or deployment occurred.

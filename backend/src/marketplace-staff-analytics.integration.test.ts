@@ -25,9 +25,9 @@ test("staff platform analytics enforces read/export permissions and returns only
 }, async () => {
   const pool = new Pool({ connectionString });
   const client = await pool.connect();
-  await client.query("BEGIN");
-  const db = drizzle(client, { schema: { ...schema, ...marketplaceSchema } }) as unknown as Database;
+  const rootDb = drizzle(client, { schema: { ...schema, ...marketplaceSchema } });
   const now = new Date();
+  const rollback = new Error("rollback staff analytics audit fixture");
   const utcDate = now.toISOString().slice(0, 10);
   const authUserIds = {
     read: "staff-analytics-read-" + createUuidV7(now.getTime()),
@@ -52,7 +52,9 @@ test("staff platform analytics enforces read/export permissions and returns only
   const eventId = createUuidV7(now.getTime() + 12);
 
   try {
-    for (const [key, authUserId] of Object.entries(authUserIds)) {
+    await rootDb.transaction(async (tx) => {
+      const db = tx as unknown as Database;
+      for (const [key, authUserId] of Object.entries(authUserIds)) {
       await client.query(
         'INSERT INTO public."user" (id, name, email) VALUES ($1, $2, $3)',
         [authUserId, "CI analytics " + key, authUserId + "@example.invalid"]
@@ -138,8 +140,8 @@ test("staff platform analytics enforces read/export permissions and returns only
       allowedOrigins: ["https://staff.example.invalid"],
       rateLimiter: { limit: async () => ({ success: true }) },
       auditKeyring: {
-        activeKeyId: "ci-analytics-audit",
-        keys: { "ci-analytics-audit": btoa(String.fromCharCode(...new Uint8Array(32).fill(7))) }
+        activeKeyId: "integration-test",
+        keys: { "integration-test": btoa("01234567890123456789012345678901") }
       }
     });
     const request = (path: string, authUserId?: string) => app.request(path, {
@@ -258,8 +260,11 @@ test("staff platform analytics enforces read/export permissions and returns only
     assert.equal(invalidRange.status, 400);
     const duplicateRange = await request(`/api/v1/staff/play/analytics?from=${utcDate}&from=2026-12-11&to=${utcDate}`, authUserIds.read);
     assert.equal(duplicateRange.status, 400);
+      throw rollback;
+    });
+  } catch (error) {
+    if (error !== rollback) throw error;
   } finally {
-    await client.query("ROLLBACK").catch(() => undefined);
     client.release();
     await pool.end();
   }

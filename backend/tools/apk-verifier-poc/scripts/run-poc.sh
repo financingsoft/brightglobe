@@ -107,7 +107,7 @@ jarsigner -keystore "$TMP/globe-poc.p12" -storetype PKCS12 \
 
 # Build metadata-only ZIP abuse fixtures. Their tiny actual payloads avoid
 # allocating the declared expanded sizes while exercising preflight limits.
-python3 - "$TMP/expanded-size-over-limit.zip" "$TMP/entry-count-over-limit.zip" <<'PY'
+python3 - "$TMP/expanded-size-over-limit.zip" "$TMP/entry-count-over-limit.zip" "$TMP/zip64-large-v1.apk" "$TMP/zip64-entry-count-over-limit.zip" "$TMP/large-v1.apk" <<'PY'
 from pathlib import Path
 import struct
 import sys
@@ -127,6 +127,34 @@ entries_path = Path(sys.argv[2])
 with zipfile.ZipFile(entries_path, "w", compression=zipfile.ZIP_STORED) as archive:
     for index in range(10_001):
         archive.writestr(f"entry-{index:05d}.bin", b"x")
+
+def convert_to_zip64(source: Path, destination: Path) -> None:
+    data = bytearray(source.read_bytes())
+    eocd = data.rfind(b"PK\x05\x06")
+    if eocd < 0 or eocd + 22 > len(data):
+        raise SystemExit(f"Could not locate classic ZIP end record in {source}")
+    entries_on_disk = struct.unpack_from("<H", data, eocd + 8)[0]
+    total_entries = struct.unpack_from("<H", data, eocd + 10)[0]
+    central_size = struct.unpack_from("<I", data, eocd + 12)[0]
+    central_offset = struct.unpack_from("<I", data, eocd + 16)[0]
+    zip64_record = struct.pack(
+        "<IQHHIIQQQQ",
+        0x06064B50, 44, 45, 45, 0, 0,
+        entries_on_disk, total_entries, central_size, central_offset,
+    )
+    locator = struct.pack("<IIQI", 0x07064B50, 0, eocd, 1)
+    data = data[:eocd] + zip64_record + locator + data[eocd:]
+    zip64_eocd = eocd + len(zip64_record) + len(locator)
+    struct.pack_into(
+        "<HHHHII",
+        data,
+        zip64_eocd + 4,
+        0, 0, 0xFFFF, 0xFFFF, 0xFFFFFFFF, 0xFFFFFFFF,
+    )
+    destination.write_bytes(data)
+
+convert_to_zip64(Path(sys.argv[5]), Path(sys.argv[3]))
+convert_to_zip64(entries_path, Path(sys.argv[4]))
 PY
 
 WORKER_DIR="$ROOT/worker"
@@ -153,8 +181,10 @@ WRANGLER_CONFIG="$WORKER_DIR/wrangler.jsonc" \
 SMALL_FIXTURE="$FIXTURE" LARGE_FIXTURE="$TMP/large-v1.apk" \
 COMPRESSED_FIXTURE="$TMP/compressed-64m-v1.apk" \
 EXPANDED_TOTAL_FIXTURE="$TMP/compressed-total-v1.apk" \
+ZIP64_FIXTURE="$TMP/zip64-large-v1.apk" \
 ZIP_BOMB_FIXTURE="$TMP/expanded-size-over-limit.zip" \
 ENTRY_COUNT_FIXTURE="$TMP/entry-count-over-limit.zip" \
+ZIP64_ENTRY_COUNT_FIXTURE="$TMP/zip64-entry-count-over-limit.zip" \
 node "$ROOT/scripts/workerd-smoke.cjs"
 
 WASM_BYTES="$(wc -c < "$TMP/apk-verifier.wasm")"

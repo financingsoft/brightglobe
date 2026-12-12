@@ -8,8 +8,10 @@ const smallFixture = fs.readFileSync(process.env.SMALL_FIXTURE);
 const largeFixture = fs.readFileSync(process.env.LARGE_FIXTURE);
 const compressedFixture = fs.readFileSync(process.env.COMPRESSED_FIXTURE);
 const expandedTotalFixture = fs.readFileSync(process.env.EXPANDED_TOTAL_FIXTURE);
+const zip64Fixture = fs.readFileSync(process.env.ZIP64_FIXTURE);
 const expandedSizeFixture = fs.readFileSync(process.env.ZIP_BOMB_FIXTURE);
 const entryCountFixture = fs.readFileSync(process.env.ENTRY_COUNT_FIXTURE);
+const zip64EntryCountFixture = fs.readFileSync(process.env.ZIP64_ENTRY_COUNT_FIXTURE);
 const baseUrl = "http://127.0.0.1:8787";
 
 const child = spawn("npx", [
@@ -72,14 +74,16 @@ async function verify(bytes) {
   return body;
 }
 
-async function verifyRejected(bytes, expectedStatus, label) {
+async function verifyRejected(bytes, expectedStatus, label, expectedError) {
   const response = await postApk(bytes);
   const body = await response.json();
   assert.equal(response.status, expectedStatus, label + ": " + JSON.stringify(body));
   if (expectedStatus === 422) {
     assert.equal(body.result?.verified, false, label + ": " + JSON.stringify(body));
   }
-  return { label, status: response.status, error: body.error ?? body.result?.error ?? null };
+  const error = body.error ?? body.result?.error ?? null;
+  if (expectedError) assert.ok(String(error).includes(expectedError), label + ": " + JSON.stringify(body));
+  return { label, status: response.status, error };
 }
 
 async function verifyChunkedOversize() {
@@ -160,7 +164,10 @@ async function main() {
     assert.ok(compressed.inputBytes < 1024 * 1024, JSON.stringify(compressed));
     assert.ok(compressed.verifyMs < 30_000, JSON.stringify(compressed));
 
+    const zip64 = await verify(zip64Fixture);
+    assert.equal(zip64.result.signatureSchemeId, 1, JSON.stringify(zip64));
     malformedResults.push(await verifyRejected(expandedTotalFixture, 422, "actual-expanded-total-over-limit"));
+    malformedResults.push(await verifyRejected(zip64EntryCountFixture, 422, "zip64-entry-count-over-limit", "entry count 10001"));
 
     process.stdout.write(JSON.stringify({
       workerd: "passed",
@@ -177,6 +184,11 @@ async function main() {
         verifyMs: compressed.verifyMs,
         wasmMemoryBytes: compressed.wasmMemoryBytes,
         expectedSingleEntryExpandedBytes: 64 * 1024 * 1024,
+      },
+      zip64V1: {
+        inputBytes: zip64.inputBytes,
+        verifyMs: zip64.verifyMs,
+        wasmMemoryBytes: zip64.wasmMemoryBytes,
       },
       overlappingRequests: 2,
       rejectedInputs: malformedResults,

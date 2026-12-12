@@ -148,6 +148,18 @@ test("staff platform analytics enforces read/export permissions and returns only
         ...(authUserId ? { "X-Test-Auth-User": authUserId } : {})
       }
     });
+    const noAuditApp = createStaffReviewApp({
+      db,
+      auth,
+      allowedOrigins: ["https://staff.example.invalid"],
+      rateLimiter: { limit: async () => ({ success: true }) },
+      auditKeyring: null
+    });
+    const noAuditRead = await noAuditApp.request(
+      `/api/v1/staff/play/analytics?from=${utcDate}&to=${utcDate}`,
+      { headers: { Origin: "https://staff.example.invalid", "X-Test-Auth-User": authUserIds.read } }
+    );
+    assert.equal(noAuditRead.status, 503, "staff analytics reads must fail closed when audit signing is unavailable");
 
     const unauthenticated = await request("/api/v1/staff/play/analytics/capabilities");
     assert.equal(unauthenticated.status, 401);

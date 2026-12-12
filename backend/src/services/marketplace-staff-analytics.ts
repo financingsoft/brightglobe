@@ -46,7 +46,7 @@ function emptyMetrics(): Record<StaffMarketplaceAnalyticsMetric, number | null> 
 }
 
 export async function getStaffMarketplaceAnalytics(
-  db: Database,
+  db: Pick<Database, "select">,
   input: { from: Date; to: Date; toExclusive: Date }
 ): Promise<StaffMarketplaceAnalyticsResult> {
   const range = and(

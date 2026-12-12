@@ -652,3 +652,8 @@ The staff-wide analytics read and CSV export endpoints now reuse the existing St
 - Exact-head Backend CI, Validate BrightGlobe backend and Contract Guard passed; all three post-merge main push checks passed.
 
 This covers the missing-permission and missing-step-up denial paths. It does not demonstrate a successful live TOTP enrollment/challenge, valid grant consumption/replay rejection, production staff provisioning or Staging operational exercise. Round 10 remains IN_PROGRESS / NOT ACCEPTED.
+
+
+## Round 10 incident route step-up single-use verification
+
+Extended the merged #212 PostgreSQL incident integration fixture to cover invalid, wrong-session and wrong-operation grants, a valid incident-manage grant, and consumed-token replay denial. The test uses a separate canonical staff principal and asserts one incident plus one HMAC audit event from the single successful route request. Exact-head CI is pending; no shared Neon migration, real staff assignment, Better Auth core change or deployment occurred.

@@ -400,6 +400,40 @@
       "implementationStatus": "implemented-shell"
     },
     {
+      "id": "developer-analytics-api",
+      "pattern": "/api/v1/play/developers/{developerId}/analytics",
+      "surface": "marketplace-api",
+      "access": "authenticated",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "methods": [
+        "GET"
+      ],
+      "notes": "Tenant-scoped aggregate-only developer analytics for active owner/admin/analyst members. UTC date range is limited to 90 days; optional appId is ownership-checked. Returns totals and daily buckets only, suppresses cohorts below five distinct signed-in users, excludes bot/suspected traffic, and never returns user/session identifiers or raw events.",
+      "implementationStatus": "implemented-module"
+    },
+    {
+      "id": "developer-analytics-dashboard",
+      "pattern": "/organizations/{developerId}/analytics",
+      "surface": "developer-console",
+      "access": "authenticated",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "methods": [
+        "GET"
+      ],
+      "notes": "Private developer analytics dashboard with UTC date range and optional app filter. Shows aggregate totals and daily activity only; role and tenant authorization are enforced by the analytics API.",
+      "implementationStatus": "implemented-shell"
+    },
+    {
       "id": "developer-invitation-accept",
       "pattern": "/invitations/accept",
       "surface": "developer-console",

@@ -44,7 +44,8 @@ export function createMarketplaceAnalyticsRoutes(db: Database, auth: BetterAuthI
     try {
       const result = await ingestMarketplaceAnalyticsEvents(db, {
         actorCanonicalUserId: context.get("canonicalAuth").canonicalUserId,
-        events: body.events
+        events: body.events,
+        userAgent: context.req.header("user-agent") ?? null
       });
       return privateJson({ data: result }, result.duplicates > 0 && result.accepted === 0 ? 200 : 202);
     } catch (error) {

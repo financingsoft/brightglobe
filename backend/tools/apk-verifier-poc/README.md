@@ -55,3 +55,7 @@ This POC does not yet establish:
 The upstream verifier and transitive apkparser use LGPL-3.0. Legal review is required before any shipped/linked use. Do not add this dependency to the backend runtime until legal approval and separate architecture review.
 
 No POC result may be written into marketplace scan records or treated as production signer-verification evidence. A passing POC is a candidate-selection milestone only, not approval for integration, deployment or APK release.
+
+## Independent ZIP parser cross-check
+
+The POC CI also audits the same classic ZIP, ZIP64, compressed-expansion and abuse fixtures with the JDK `ZipFile` implementation. The Go preflight and JDK parser must agree on which valid fixtures are accepted and which entry-count/expanded-size/ZIP64 abuse fixtures are rejected. This is a bounded differential smoke check, not a claim that either parser is a formal Android APK oracle or that the ZIP attack surface is exhausted.

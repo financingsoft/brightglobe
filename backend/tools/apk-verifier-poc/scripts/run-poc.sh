@@ -184,6 +184,37 @@ convert_to_zip64(
 )
 PY
 
+# Compare Go's central-directory preflight decisions with the independent JDK
+# ZipFile implementation over classic, ZIP64, compressed and abuse fixtures.
+mkdir -p "$TMP/java-zip-audit"
+javac -d "$TMP/java-zip-audit" "$ROOT/scripts/ZipDirectoryAudit.java"
+JAVA_AUDIT=(java -cp "$TMP/java-zip-audit" ZipDirectoryAudit)
+MAX_ENTRIES=10000
+MAX_ENTRY_EXPANDED=$((64 * 1024 * 1024))
+MAX_TOTAL_EXPANDED=$((128 * 1024 * 1024))
+"${JAVA_AUDIT[@]}" "$TMP/large-v1.apk" "$MAX_ENTRIES" "$MAX_ENTRY_EXPANDED" "$MAX_TOTAL_EXPANDED"
+"${JAVA_AUDIT[@]}" "$TMP/zip64-large-v1.apk" "$MAX_ENTRIES" "$MAX_ENTRY_EXPANDED" "$MAX_TOTAL_EXPANDED"
+"${JAVA_AUDIT[@]}" "$TMP/compressed-64m-v1.apk" "$MAX_ENTRIES" "$MAX_ENTRY_EXPANDED" "$MAX_TOTAL_EXPANDED"
+expect_java_reject() {
+  local archive="$1"
+  local label="$2"
+  if "${JAVA_AUDIT[@]}" "$archive" "$MAX_ENTRIES" "$MAX_ENTRY_EXPANDED" "$MAX_TOTAL_EXPANDED" >/dev/null 2>&1; then
+    echo "JDK ZipFile unexpectedly accepted $label" >&2
+    exit 1
+  fi
+  echo "JDK ZipFile rejected $label as expected"
+}
+expect_java_reject "$TMP/expanded-size-over-limit.zip" "declared per-entry expansion over limit"
+expect_java_reject "$TMP/entry-count-over-limit.zip" "classic ZIP entry count over limit"
+expect_java_reject "$TMP/zip64-entry-count-over-limit.zip" "ZIP64 entry count over limit"
+expect_java_reject "$TMP/compressed-total-v1.apk" "actual expanded total over limit"
+expect_java_reject "$TMP/zip64-bad-offset.zip" "ZIP64 locator with invalid offset"
+if ! "${JAVA_AUDIT[@]}" "$TMP/zip64-multi-disk.zip" "$MAX_ENTRIES" "$MAX_ENTRY_EXPANDED" "$MAX_TOTAL_EXPANDED"; then
+  echo "JDK ZipFile multi-disk behavior changed; review the recorded parser differential" >&2
+  exit 1
+fi
+echo "Known parser differential: JDK ZipFile accepts the multi-disk ZIP64 fixture; Go POC preflight must reject it"
+
 WORKER_DIR="$ROOT/worker"
 BACKEND_ROOT="$(cd "$ROOT/../.." && pwd)"
 mkdir -p "$WORKER_DIR/src"

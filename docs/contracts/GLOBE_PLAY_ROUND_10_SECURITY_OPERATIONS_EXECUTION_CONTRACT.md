@@ -240,6 +240,12 @@ The candidate branch's public/staff Worker configs also reference R2 artifact bu
 
 **Disposition:** Round 9 release/distribution lifecycle remains **OPEN / NOT ACCEPTED**. App-update notification producer remains **BLOCKED ON MAINLINE RELEASE STATE MACHINE**. This source audit does not change Round 10 notification behavior or authorize a release deployment.
 
+## Round 10 analytics bot-classification hardening — PR branch evidence
+
+The analytics ingestion path now derives a coarse bot classification from the transient request User-Agent header instead of trusting the client event payload. Known search/social crawlers are classified as bot; common command-line/headless automation clients are classified as suspected; ordinary browser signatures are human; missing headers remain unknown. The raw header is not persisted. Primary metric classification excludes both bot and suspected events, while unknown events remain separately identifiable and are not treated as verified installs. This is a low-cost heuristic, not a fraud detector or proof of human identity; it can be evaded or produce false positives and must not be used for authorization, enforcement or user-level risk decisions. Unit tests cover the classifier, metric exclusion and server ownership of the classification.
+
+Status: IMPLEMENTED ON PR BRANCH / EXACT-HEAD CI PENDING. Advanced bot detection, retention, aggregate reconciliation and dashboards remain separate open Phase 6 work.
+
 ## Round 10 current acceptance register — 2026-12-11
 
 **Overall status: IN_PROGRESS / NOT ACCEPTED.** Code PRs are merged and their exact-head CI passed; this is not Staging or Production acceptance.
@@ -250,7 +256,7 @@ The candidate branch's public/staff Worker configs also reference R2 artifact bu
 - HMAC-chained staff audit writer, append-only event enforcement, audit read/verification and transactional audit coverage for the implemented staff workflows.
 - Staff incident command API, health signals and incident/recovery runbooks.
 - Support case lifecycle, requester-visible replies, staff-only notes, assignment/SLA/escalation and access controls.
-- Privacy-minimized analytics event ingestion, validation, deduplication and bounded batch handling.
+- Privacy-minimized analytics event ingestion, validation, deduplication and bounded batch handling; basic server-side User-Agent bot classification and exclusion of known/suspected automation from primary metric counts (PR branch; exact-head CI pending).
 - Notification persistence, preference enforcement, idempotency/retry/dead-letter handling, the implemented support/listing/appeal/publisher-response/session-revocation producers, and the private localized notification inbox UI.
 - Route/OpenAPI/policy documentation and required CI, ephemeral PostgreSQL validation, Worker dry-runs and relevant E2E tests for merged changes.
 

@@ -1,6 +1,8 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const { spawn } = require("node:child_process");
+const { spawn, execFile } = require("node:child_process");
+const { promisify } = require("node:util");
+const execFileAsync = promisify(execFile);
 
 const backendRoot = process.env.BACKEND_ROOT;
 const configPath = process.env.WRANGLER_CONFIG;
@@ -60,6 +62,61 @@ async function waitForWorker() {
   throw new Error("Timed out waiting for local workerd. Last health response: " + lastHealth + "\nstdout:\n" + stdout + "\nstderr:\n" + stderr);
 }
 
+async function processTreeRss(rootPid) {
+  const { stdout: psOutput } = await execFileAsync("ps", ["-eo", "pid=,ppid=,rss="], {
+    encoding: "utf8",
+    maxBuffer: 1024 * 1024,
+  });
+  const rows = psOutput.split("\n").map((line) => {
+    const [pid, ppid, rssKb] = line.trim().split(/\s+/).map(Number);
+    return { pid, ppid, rssKb };
+  }).filter((row) => Number.isFinite(row.pid) && Number.isFinite(row.ppid) && Number.isFinite(row.rssKb));
+
+  const processIds = new Set([rootPid]);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const row of rows) {
+      if (processIds.has(row.ppid) && !processIds.has(row.pid)) {
+        processIds.add(row.pid);
+        changed = true;
+      }
+    }
+  }
+  const members = rows.filter((row) => processIds.has(row.pid));
+  return {
+    rssBytes: members.reduce((sum, row) => sum + row.rssKb * 1024, 0),
+    processCount: members.length,
+  };
+}
+
+let rssSampling = false;
+let rssSampler = null;
+const rssPeak = { rssBytes: 0, processCount: 0, samples: 0 };
+
+async function startRssSampler() {
+  rssSampling = true;
+  rssSampler = (async () => {
+    while (rssSampling) {
+      try {
+        const sample = await processTreeRss(child.pid);
+        rssPeak.rssBytes = Math.max(rssPeak.rssBytes, sample.rssBytes);
+        rssPeak.processCount = Math.max(rssPeak.processCount, sample.processCount);
+        rssPeak.samples += 1;
+      } catch {
+        // RSS sampling is best-effort; verification assertions remain authoritative.
+      }
+      await delay(50);
+    }
+  })();
+}
+
+async function stopRssSampler() {
+  rssSampling = false;
+  if (rssSampler) await rssSampler;
+  return { ...rssPeak };
+}
+
 async function postApk(bytes) {
   return fetch(baseUrl + "/verify", {
     method: "POST",
@@ -69,11 +126,30 @@ async function postApk(bytes) {
 }
 
 async function verify(bytes) {
+  const startedAt = performance.now();
   const response = await postApk(bytes);
   const body = await response.json();
   assert.equal(response.status, 200, JSON.stringify(body));
   assert.equal(body.result.verified, true, JSON.stringify(body));
-  return body;
+  return { ...body, clientRoundTripMs: performance.now() - startedAt };
+}
+
+async function verifyBatch(bytes, count, label) {
+  const startedAt = performance.now();
+  const results = await Promise.all(Array.from({ length: count }, () => verify(bytes)));
+  const batchWallMs = performance.now() - startedAt;
+  return {
+    results,
+    summary: {
+      label,
+      count,
+      bytesPerRequest: bytes.byteLength,
+      batchWallMs,
+      verifyMs: results.map((result) => result.verifyMs),
+      clientRoundTripMs: results.map((result) => result.clientRoundTripMs),
+      maxClientRoundTripMs: Math.max(...results.map((result) => result.clientRoundTripMs)),
+    },
+  };
 }
 
 async function verifyRejected(bytes, expectedStatus, label, expectedError) {
@@ -130,11 +206,18 @@ async function main() {
   try {
     const health = await waitForWorker();
     assert.equal(health.ready, true, JSON.stringify(health));
+    await startRssSampler();
 
     const [smallA, smallB] = await Promise.all([verify(smallFixture), verify(smallFixture)]);
     assert.equal(smallA.result.signatureSchemeId, 3, JSON.stringify(smallA));
     assert.equal(smallB.result.signatureSchemeId, 3, JSON.stringify(smallB));
     assert.equal(smallA.result.signerLineageSha256.length, 2, JSON.stringify(smallA));
+
+    const smallBurst = await verifyBatch(smallFixture, 8, "eight-overlapping-v3-requests");
+    for (const result of smallBurst.results) {
+      assert.equal(result.result.signatureSchemeId, 3, JSON.stringify(result));
+      assert.equal(result.result.signerLineageSha256.length, 2, JSON.stringify(result));
+    }
 
     const truncated = smallFixture.subarray(0, 128);
     const corruptedEndRecord = Buffer.from(smallFixture);
@@ -155,11 +238,14 @@ async function main() {
     const afterMalformed = await verify(smallFixture);
     assert.equal(afterMalformed.result.signatureSchemeId, 3, JSON.stringify(afterMalformed));
 
-    const large = await verify(largeFixture);
-    assert.equal(large.result.signatureSchemeId, 1, JSON.stringify(large));
-    assert.ok(large.inputBytes >= 16 * 1024 * 1024, JSON.stringify(large));
-    assert.ok(large.inputBytes <= 32 * 1024 * 1024, JSON.stringify(large));
-    assert.ok(large.wasmMemoryBytes > 0 && large.wasmMemoryBytes < 128 * 1024 * 1024, JSON.stringify(large));
+    const largeBurst = await verifyBatch(largeFixture, 2, "two-overlapping-16-mib-v1-requests");
+    const large = largeBurst.results[0];
+    for (const result of largeBurst.results) {
+      assert.equal(result.result.signatureSchemeId, 1, JSON.stringify(result));
+      assert.ok(result.inputBytes >= 16 * 1024 * 1024, JSON.stringify(result));
+      assert.ok(result.inputBytes <= 32 * 1024 * 1024, JSON.stringify(result));
+      assert.ok(result.wasmMemoryBytes > 0 && result.wasmMemoryBytes < 128 * 1024 * 1024, JSON.stringify(result));
+    }
 
     const compressed = await verify(compressedFixture);
     assert.equal(compressed.result.signatureSchemeId, 1, JSON.stringify(compressed));
@@ -173,16 +259,21 @@ async function main() {
     malformedResults.push(await verifyRejected(zip64BadOffsetFixture, 422, "zip64-locator-offset-out-of-bounds"));
     malformedResults.push(await verifyRejected(zip64MultiDiskFixture, 422, "zip64-multi-disk-entry-count-mismatch"));
 
+    const rss = await stopRssSampler();
+    assert.ok(rss.rssBytes > 0, "local process-tree RSS sampler did not capture any samples");
+
     process.stdout.write(JSON.stringify({
       workerd: "passed",
       startupMs: health.startupMs,
       initialWasmMemoryBytes: health.wasmMemoryBytes,
       smallV3VerifyMs: [smallA.verifyMs, smallB.verifyMs],
+      smallV3Burst: smallBurst.summary,
       largeV1: {
         inputBytes: large.inputBytes,
         verifyMs: large.verifyMs,
         wasmMemoryBytes: large.wasmMemoryBytes,
       },
+      largeV1Burst: largeBurst.summary,
       compressedV1: {
         inputBytes: compressed.inputBytes,
         verifyMs: compressed.verifyMs,
@@ -194,11 +285,17 @@ async function main() {
         verifyMs: zip64.verifyMs,
         wasmMemoryBytes: zip64.wasmMemoryBytes,
       },
-      overlappingRequests: 2,
+      localHostProcessTreeRss: {
+        peakBytes: rss.rssBytes,
+        peakMiB: Number((rss.rssBytes / (1024 * 1024)).toFixed(2)),
+        maxProcessCount: rss.processCount,
+        samples: rss.samples,
+      },
       rejectedInputs: malformedResults,
-      note: "wasmMemoryBytes measures Wasm linear memory only, not total isolate memory",
+      note: "process-tree RSS includes local Wrangler/workerd processes and is not per-isolate or hosted Cloudflare memory; overlapping requests measure queueing, not parallel CPU execution",
     }, null, 2) + "\n");
   } finally {
+    await stopRssSampler();
     await stopWorker();
   }
 }

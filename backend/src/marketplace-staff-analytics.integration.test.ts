@@ -153,7 +153,7 @@ test("staff platform analytics enforces read/export permissions and returns only
       analyticsRead: false,
       analyticsExport: false
     });
-    const forbiddenRead = await request("/api/v1/staff/play/analytics?from=${utcDate}&to=${utcDate}", authUserIds.none);
+    const forbiddenRead = await request(`/api/v1/staff/play/analytics?from=${utcDate}&to=${utcDate}`, authUserIds.none);
     assert.equal(forbiddenRead.status, 403);
 
     const readCapabilities = await request("/api/v1/staff/play/analytics/capabilities", authUserIds.read);
@@ -161,7 +161,7 @@ test("staff platform analytics enforces read/export permissions and returns only
       analyticsRead: true,
       analyticsExport: false
     });
-    const readResponse = await request("/api/v1/staff/play/analytics?from=${utcDate}&to=${utcDate}", authUserIds.read);
+    const readResponse = await request(`/api/v1/staff/play/analytics?from=${utcDate}&to=${utcDate}`, authUserIds.read);
     assert.equal(readResponse.status, 200);
     assert.equal(readResponse.headers.get("Cache-Control"), "private, no-store, max-age=0");
     const readBody = await readResponse.json() as { data: {
@@ -179,7 +179,7 @@ test("staff platform analytics enforces read/export permissions and returns only
     assert.equal(serializedReadBody.includes("canonicalUserId"), false);
     assert.equal(serializedReadBody.includes("sessionId"), false);
 
-    const deniedExport = await request("/api/v1/staff/play/analytics/export?from=${utcDate}&to=${utcDate}", authUserIds.read);
+    const deniedExport = await request(`/api/v1/staff/play/analytics/export?from=${utcDate}&to=${utcDate}`, authUserIds.read);
     assert.equal(deniedExport.status, 403);
 
     const exportCapabilities = await request("/api/v1/staff/play/analytics/capabilities", authUserIds.export);
@@ -187,7 +187,7 @@ test("staff platform analytics enforces read/export permissions and returns only
       analyticsRead: true,
       analyticsExport: true
     });
-    const exportResponse = await request("/api/v1/staff/play/analytics/export?from=${utcDate}&to=${utcDate}", authUserIds.export);
+    const exportResponse = await request(`/api/v1/staff/play/analytics/export?from=${utcDate}&to=${utcDate}`, authUserIds.export);
     assert.equal(exportResponse.status, 200);
     assert.match(exportResponse.headers.get("Content-Type") ?? "", /text\/csv/i);
     assert.match(exportResponse.headers.get("Content-Disposition") ?? "", /attachment; filename=/i);
@@ -201,7 +201,7 @@ test("staff platform analytics enforces read/export permissions and returns only
 
     const invalidRange = await request("/api/v1/staff/play/analytics?from=2026-01-01&to=2026-04-01", authUserIds.read);
     assert.equal(invalidRange.status, 400);
-    const duplicateRange = await request("/api/v1/staff/play/analytics?from=${utcDate}&from=2026-12-11&to=${utcDate}", authUserIds.read);
+    const duplicateRange = await request(`/api/v1/staff/play/analytics?from=${utcDate}&from=2026-12-11&to=${utcDate}`, authUserIds.read);
     assert.equal(duplicateRange.status, 400);
   } finally {
     await client.query("ROLLBACK").catch(() => undefined);

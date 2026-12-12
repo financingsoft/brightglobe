@@ -6,6 +6,8 @@ const backendRoot = process.env.BACKEND_ROOT;
 const configPath = process.env.WRANGLER_CONFIG;
 const smallFixture = fs.readFileSync(process.env.SMALL_FIXTURE);
 const largeFixture = fs.readFileSync(process.env.LARGE_FIXTURE);
+const expandedSizeFixture = fs.readFileSync(process.env.ZIP_BOMB_FIXTURE);
+const entryCountFixture = fs.readFileSync(process.env.ENTRY_COUNT_FIXTURE);
 const baseUrl = "http://127.0.0.1:8787";
 
 const child = spawn("npx", [
@@ -138,6 +140,8 @@ async function main() {
     const oversizedResult = await verifyRejected(oversized, 413, "over-32-mib-input");
     malformedResults.push(oversizedResult);
     malformedResults.push(await verifyChunkedOversize());
+    malformedResults.push(await verifyRejected(expandedSizeFixture, 422, "declared-expanded-size-over-limit"));
+    malformedResults.push(await verifyRejected(entryCountFixture, 422, "entry-count-over-limit"));
 
     // A sequence of malformed requests must not poison the isolate or verifier.
     const afterMalformed = await verify(smallFixture);

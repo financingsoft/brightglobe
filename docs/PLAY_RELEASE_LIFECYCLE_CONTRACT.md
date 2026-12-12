@@ -212,3 +212,8 @@ A local-only Wrangler/workerd fixture is now part of the isolated verifier POC (
 ### 11.5 Local workerd runtime results — PR #185 merged (2026-12-12)
 
 PR #185 (`3ba48cd092a1937e0195ebd7bfc8a06c83df94e4`) passed all four exact-head CI checks. Local Wrangler/workerd ran the Go/Wasm verifier successfully: 20 ms startup, 159 ms for the generated 16 MiB v1-signed sample, 8 MiB Wasm linear memory and 7,005,605-byte full local Worker dry-run bundle; two concurrent v3 rotation requests passed. These do not establish total isolate memory or production CPU performance. Continue with Malformed/truncated input rejection, oversize intake rejection, ZIP expanded-size/decompression-bomb limits, sustained load, hosted CPU/memory limits and LGPL-3.0 legal review remain required before runtime integration. No production release is authorized by this POC.
+
+
+### 11.6 APK ZIP metadata resource preflight — POC implementation
+
+The isolated verifier POC now performs a ZIP end-of-central-directory and central-directory metadata preflight before invoking the signature verifier. Experiment-only ceilings are 10,000 entries, 64 MiB declared expanded bytes per entry and 128 MiB total declared expanded bytes; encrypted and multi-disk ZIPs are rejected. ZIP64 entry count is read before constructing the central-directory file list. These are POC safety values only, not approved Marketplace product policy. CI fixtures include a 10,001-entry archive and a small archive whose central directory falsely declares more than 128 MiB expanded data. This metadata fixture does not prove runtime decompression-bomb behavior. Exact-head CI is pending; ZIP64 compatibility, actual compressed expansion, parser differential behavior, hosted resource limits and legal review remain open.

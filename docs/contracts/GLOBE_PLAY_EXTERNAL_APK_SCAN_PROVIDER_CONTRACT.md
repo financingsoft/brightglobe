@@ -451,3 +451,8 @@ The isolated POC now includes a local-only Wrangler/workerd fixture (PR #185 mer
 ### Local workerd verifier results — PR #185 merged (2026-12-12)
 
 The isolated POC now runs in Wrangler local workerd. Exact-head CI passed; two concurrent v3 rotation fixture requests and a generated 16 MiB v1-signed sample verified successfully. Observed: 20 ms Wasm startup, 159 ms large sample verification, 8 MiB Wasm linear memory, and 7,005,605-byte complete local dry-run bundle. Wasm memory excludes JS heap/request buffers, and local timings are not hosted Cloudflare CPU or total isolate-memory evidence. The next isolated test stage covers malformed/truncated APK rejection, empty and over-32-MiB request rejection, and post-failure verifier recovery. ZIP expanded-size/decompression-bomb limits, sustained load, hosted resource limits and LGPL legal review remain open. No production integration or signer-evidence activation.
+
+
+### POC ZIP metadata guardrails — next verification stage
+
+The isolated Go/Wasm wrapper adds a preflight using Go's standard `archive/zip` reader and an EOCD scan before signature verification. Provisional POC-only limits: 10,000 entries, 64 MiB declared expanded size per entry, 128 MiB declared expanded size total; encrypted and multi-disk archives are rejected. ZIP64 entry counts are checked before constructing the central-directory file list. Tests include a 10,001-entry archive and a metadata-only expanded-size over-limit fixture. These values are not approved product limits; actual compressed expansion/decompression-bomb behavior, ZIP64 edge cases, malformed parser differentials and hosted resource ceilings remain unverified. No production integration is authorized.

@@ -321,3 +321,8 @@ The isolated verifier POC includes a local-only Wrangler/workerd fixture (PR #18
 ## Local workerd verifier evidence — PR #185 merged (2026-12-12)
 
 PR #185 passed all four exact-head checks and ran the isolated Go/Wasm verifier in Wrangler local workerd. Two concurrent v3 rotation samples and a generated 16 MiB v1-signed APK passed. Observed local startup 20 ms, large APK verification 159 ms, Wasm linear memory 8 MiB and complete dry-run bundle 7,005,605 bytes. This does not measure total isolate memory or hosted Cloudflare CPU. Remain blocked on malformed/truncated and oversized-input tests, ZIP expanded-size/decompression-bomb ceilings, sustained load, hosted limits and LGPL-3.0 legal review; no production Worker integration or release evidence is authorized.
+
+
+## POC ZIP archive metadata preflight
+
+The isolated verifier POC now checks ZIP entry count and declared expanded sizes before calling Avast's signature verifier. Provisional experiment-only limits: 10,000 entries, 64 MiB per entry and 128 MiB total; encrypted and multi-disk archives are rejected. A ZIP64 entry-count scan precedes standard-library central-directory allocation. CI includes a 10,001-entry fixture and a small metadata-only ZIP declaring more than 128 MiB expanded content. This does not establish actual decompression-bomb safety, ZIP64 parser parity or approved Marketplace policy. Exact-head validation is pending; no production runtime dependency or release evidence is allowed.

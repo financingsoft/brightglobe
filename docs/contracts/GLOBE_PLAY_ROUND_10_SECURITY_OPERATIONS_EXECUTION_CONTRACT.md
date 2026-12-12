@@ -369,3 +369,13 @@ PR #199 (60e782acb5542b7b3b8070316263aed1940e3aad) passed the exact-head POC, Ba
 ## Developer analytics minimum-cohort privacy hardening — PR branch evidence
 
 The private developer aggregate API now counts distinct non-null canonical users per event type for the requested total range and for each UTC daily bucket. Each bucket is disclosed only when at least five distinct signed-in canonical users contributed. A suppressed bucket is returned as `null`; an actual zero remains `0`. This prevents a single user or a very small signed-in cohort from being exposed through a low-volume event bucket. Anonymous-only events do not satisfy the minimum cohort. This is a conservative baseline, not a complete defense against differencing across overlapping date/app filters; query governance and further privacy review remain open. Duplicate query parameters are rejected to avoid ambiguous filter interpretation. Exact-head CI and review are pending; no migrations or environment changes are performed.
+
+## Round 10 analytics access-audit implementation — PR #208 merged (2026-12-12)
+
+PR #208 was squash-merged to main as 3bf8f6e8583378e2bea2564f287bff6b9e8020b3 from exact head 72f06031f50f8c7e997a601ea8dab4a0b59a1862. Backend CI, Validate BrightGlobe backend and Globe Play Contract Guard passed on the exact head; the same three checks passed on the post-merge main push.
+
+The staff-wide analytics read and CSV export endpoints now append globe.play.analytics.read and globe.play.analytics.export events to the existing HMAC staff-audit chain in the same database transaction as the aggregate query. Missing audit signing configuration returns 503 and withholds analytics data. Metadata is restricted to staff principal, action, UTC date range, aggregate scope and CSV format. No raw analytics rows, canonical user IDs or session IDs are included. PostgreSQL integration coverage verifies signed read/export events and fail-closed behavior. The test uses the shared integration-test HMAC key and an outer Drizzle transaction/savepoint so audit fixtures roll back without contaminating the append-only global test chain.
+
+This closes automated implementation coverage for staff analytics access auditing only. It does not provision production HMAC keys, complete key rotation or Staging verification, add an external signed checkpoint, assign staff analytics permissions, or mitigate all analytics differencing attacks. No schema migration, new Worker, Queue, database, provider, shared Neon mutation or deployment was introduced.
+
+Status: MERGED / EXACT-HEAD CI PASSED / POST-MERGE CI PASSED / STAGING_NOT_VERIFIED. Round 10 remains IN_PROGRESS / NOT ACCEPTED.

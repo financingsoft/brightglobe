@@ -38,7 +38,7 @@ export function prepareMarketplaceAnalyticsEvent(
     receivedAt: receivedAt.toISOString(),
     canonicalUserId: actorCanonicalUserId,
     verificationEvidenceId: null,
-    botClassification: "unknown"
+    botClassification
   });
   if (!parsed.success) {
     throw new MarketplaceAnalyticsIngestionError("INVALID_INPUT", "The analytics event does not match the supported schema.");
@@ -64,7 +64,7 @@ export async function ingestMarketplaceAnalyticsEvents(
   }
   const receivedAt = input.receivedAt ?? new Date();
   const events = input.events.map((event) =>
-    prepareMarketplaceAnalyticsEvent(event, input.actorCanonicalUserId, receivedAt)
+    prepareMarketplaceAnalyticsEvent(\n      event,\n      input.actorCanonicalUserId,\n      receivedAt,\n      classifyMarketplaceAnalyticsUserAgent(input.userAgent)\n    )
   );
 
   const appIds = [...new Set(events.flatMap((event) => event.appId ? [event.appId] : []))];

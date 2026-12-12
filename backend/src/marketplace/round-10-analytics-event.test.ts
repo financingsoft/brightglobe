@@ -79,6 +79,16 @@ test("suspected automation is excluded from primary metric counts", () => {
   }), "not_a_metric");
 });
 
+test("server-derived bot classification overrides client-supplied values", () => {
+  const prepared = prepareMarketplaceAnalyticsEvent(
+    { ...base, botClassification: "human" },
+    "018f0000-0000-7000-8000-000000000004",
+    new Date("2026-12-10T11:00:00.000Z"),
+    classifyMarketplaceAnalyticsUserAgent("Googlebot/2.1")
+  );
+  assert.equal(prepared.botClassification, "bot");
+});
+
 test("future-dated events outside the tolerance are rejected", () => {
   assert.equal(marketplaceAnalyticsEventSchema.safeParse({
     ...base,

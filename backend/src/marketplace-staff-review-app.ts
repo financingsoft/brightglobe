@@ -1166,22 +1166,23 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     createRequireStaffPermission(options.db, options.auth, "globe.play.analytics.read"),
     createRequireStaffPermission(options.db, options.auth, "globe.play.analytics.export"),
     async (context) => {
-    const range = parseStaffAnalyticsRange(context.req.url);
-    if (!range) return privateJson({ error: { code: "INVALID_ANALYTICS_RANGE", message: "Provide one valid from/to UTC date pair spanning no more than 90 inclusive days." } }, 400);
-    const data = await getStaffMarketplaceAnalytics(options.db, range);
-    const filename = "globe-play-staff-analytics-" + range.from.toISOString().slice(0, 10) + "-to-" + range.to.toISOString().slice(0, 10) + ".csv";
-    return new Response(serializeStaffMarketplaceAnalyticsCsv(data), {
-      status: 200,
-      headers: {
-        "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": 'attachment; filename="' + filename + '"',
-        "Cache-Control": "private, no-store, max-age=0",
-        "Pragma": "no-cache",
-        "Vary": "Origin, Cookie, Authorization",
-        "X-Content-Type-Options": "nosniff"
-      }
-    });
-  });
+      const range = parseStaffAnalyticsRange(context.req.url);
+      if (!range) return privateJson({ error: { code: "INVALID_ANALYTICS_RANGE", message: "Provide one valid from/to UTC date pair spanning no more than 90 inclusive days." } }, 400);
+      const data = await getStaffMarketplaceAnalytics(options.db, range);
+      const filename = "globe-play-staff-analytics-" + range.from.toISOString().slice(0, 10) + "-to-" + range.to.toISOString().slice(0, 10) + ".csv";
+      return new Response(serializeStaffMarketplaceAnalyticsCsv(data), {
+        status: 200,
+        headers: {
+          "Content-Type": "text/csv; charset=utf-8",
+          "Content-Disposition": 'attachment; filename="' + filename + '"',
+          "Cache-Control": "private, no-store, max-age=0",
+          "Pragma": "no-cache",
+          "Vary": "Origin, Cookie, Authorization",
+          "X-Content-Type-Options": "nosniff"
+        }
+      });
+    }
+  );
 
   app.route("/api/v1/staff/play", createMarketplaceIncidentRoutes({ db: options.db, auth: options.auth, auditKeyring: options.auditKeyring ?? null }));
   app.route("/api/v1/staff/play", analyticsRoutes);

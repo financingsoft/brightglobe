@@ -6,6 +6,8 @@ const backendRoot = process.env.BACKEND_ROOT;
 const configPath = process.env.WRANGLER_CONFIG;
 const smallFixture = fs.readFileSync(process.env.SMALL_FIXTURE);
 const largeFixture = fs.readFileSync(process.env.LARGE_FIXTURE);
+const compressedFixture = fs.readFileSync(process.env.COMPRESSED_FIXTURE);
+const expandedTotalFixture = fs.readFileSync(process.env.EXPANDED_TOTAL_FIXTURE);
 const expandedSizeFixture = fs.readFileSync(process.env.ZIP_BOMB_FIXTURE);
 const entryCountFixture = fs.readFileSync(process.env.ENTRY_COUNT_FIXTURE);
 const baseUrl = "http://127.0.0.1:8787";
@@ -153,6 +155,13 @@ async function main() {
     assert.ok(large.inputBytes <= 32 * 1024 * 1024, JSON.stringify(large));
     assert.ok(large.wasmMemoryBytes > 0 && large.wasmMemoryBytes < 128 * 1024 * 1024, JSON.stringify(large));
 
+    const compressed = await verify(compressedFixture);
+    assert.equal(compressed.result.signatureSchemeId, 1, JSON.stringify(compressed));
+    assert.ok(compressed.inputBytes < 1024 * 1024, JSON.stringify(compressed));
+    assert.ok(compressed.verifyMs < 30_000, JSON.stringify(compressed));
+
+    malformedResults.push(await verifyRejected(expandedTotalFixture, 422, "actual-expanded-total-over-limit"));
+
     process.stdout.write(JSON.stringify({
       workerd: "passed",
       startupMs: health.startupMs,
@@ -162,6 +171,12 @@ async function main() {
         inputBytes: large.inputBytes,
         verifyMs: large.verifyMs,
         wasmMemoryBytes: large.wasmMemoryBytes,
+      },
+      compressedV1: {
+        inputBytes: compressed.inputBytes,
+        verifyMs: compressed.verifyMs,
+        wasmMemoryBytes: compressed.wasmMemoryBytes,
+        expectedSingleEntryExpandedBytes: 64 * 1024 * 1024,
       },
       overlappingRequests: 2,
       rejectedInputs: malformedResults,

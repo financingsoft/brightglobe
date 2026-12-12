@@ -22,6 +22,7 @@ import { createResendDeveloperInvitationDelivery } from "./marketplace/developer
 import { createResendMarketplaceNotificationDelivery } from "./marketplace-notification-email.js";
 import { dispatchMarketplaceNotificationEmails } from "./marketplace-notification-dispatcher.js";
 import { getMarketplaceNotificationPreferences, listMarketplaceNotifications, markMarketplaceNotificationRead, updateMarketplaceNotificationPreferences } from "./marketplace-notification-service.js";
+import { getDeveloperAnalytics } from "./services/marketplace-developer-analytics.js";
 import { bookmarkMarketplaceApp, followMarketplaceDeveloper, followMarketplaceDeveloperBySlug, getMarketplaceAppBookmarkStatus, getMarketplaceDeveloperFollowStatusBySlug, listMarketplaceUserLibrary, removeMarketplaceAppBookmark, unfollowMarketplaceDeveloper, unfollowMarketplaceDeveloperBySlug } from "./marketplace-user-interactions.js";
 import { editMarketplaceReview, getMarketplaceReviewVoteStatuses, listMarketplaceUserReviews, submitMarketplaceReview, voteOnMarketplaceReview, withdrawMarketplaceReview } from "./marketplace-reviews.js";
 import { createMarketplacePublisherResponse, editMarketplacePublisherResponse, getMarketplacePublisherResponse } from "./marketplace-publisher-responses.js";
@@ -249,6 +250,11 @@ const worker = {
             get: (input) => getRequesterSupportCase(db, input),
             appendMessage: (input) => appendRequesterSupportMessage(db, input)
           },
+          rateLimit
+        },
+        analyticsDependencies: {
+          resolveIdentity: (incomingRequest) => resolveDeveloperRequestIdentity(db, auth, incomingRequest),
+          getAnalytics: (input) => getDeveloperAnalytics(db, input),
           rateLimit
         },
         notificationDependencies: {

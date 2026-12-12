@@ -162,6 +162,8 @@ test("Round 8 review and user-library writes preserve ownership, idempotency and
       appId: app.id, canonicalUserId: ownerId, rating: 5, title: "Useful", body: "A first-hand experience report.", now
     });
     assert.equal(submitted.status, "pending");
+    const reviewAnalytics = await db.select().from(marketplaceAnalyticsEvents).where(eq(marketplaceAnalyticsEvents.canonicalUserId, ownerId));
+    assert.equal(reviewAnalytics.filter((event) => event.eventName === "review_submitted" && event.appId === app.id).length, 1);
     const [createdReview] = await db.select().from(reviews).where(eq(reviews.id, submitted.reviewId)).limit(1);
     assert.equal(createdReview?.publisherAffiliation, "employee");
     assert.equal(createdReview?.pendingRevisionId, submitted.revisionId);

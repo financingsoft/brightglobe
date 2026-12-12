@@ -361,7 +361,7 @@ test("platform analytics is permission-gated and exports only privacy-minimized 
   const downloadPromise = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export CSV" }).click();
   const download = await downloadPromise;
-  expect(download.suggestedFilename()).toMatch(/^globe-play-staff-analytics-\\d{4}-\\d{2}-\\d{2}-to-\\d{4}-\\d{2}-\\d{2}\\.csv$/);
+  expect(download.suggestedFilename()).toMatch(/^globe-play-staff-analytics-\d{4}-\d{2}-\d{2}-to-\d{4}-\d{2}-\d{2}\.csv$/);
   const downloadPath = await download.path();
   if (!downloadPath) throw new Error("The staff analytics CSV download did not produce a file.");
   const csv = await readFile(downloadPath, "utf8");

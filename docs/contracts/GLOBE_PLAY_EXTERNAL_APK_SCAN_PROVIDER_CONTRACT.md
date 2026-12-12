@@ -456,3 +456,8 @@ The isolated POC now runs in Wrangler local workerd. Exact-head CI passed; two c
 ### POC ZIP metadata guardrails — next verification stage
 
 The isolated Go/Wasm wrapper adds a preflight using Go's standard `archive/zip` reader and an EOCD scan before signature verification. Provisional POC-only limits: 10,000 entries, 64 MiB declared expanded size per entry, 128 MiB declared expanded size total; encrypted and multi-disk archives are rejected. ZIP64 entry counts are checked before constructing the central-directory file list. Tests include a 10,001-entry archive and a metadata-only expanded-size over-limit fixture. These values are not approved product limits; actual compressed expansion/decompression-bomb behavior, ZIP64 edge cases, malformed parser differentials and hosted resource ceilings remain unverified. No production integration is authorized.
+
+
+### ZIP metadata preflight verification — PR #189 merged
+
+PR #189 (b71037ad06da483d672ae171239bbc2cbc6ebb16) passed all four exact-head checks. Local workerd rejected the 10,001-entry archive and the metadata-only archive declaring over 128 MiB expanded size before signature verification; valid v3/v1 fixtures and malformed/oversized request handling remained green. Provisional limits remain POC-only. Actual compressed expansion, ZIP64 edge cases, parser differential fuzzing, hosted memory/CPU and LGPL legal approval remain open.

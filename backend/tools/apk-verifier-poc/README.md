@@ -59,3 +59,9 @@ No POC result may be written into marketplace scan records or treated as product
 ## Independent ZIP parser cross-check
 
 The POC CI also audits the same classic ZIP, ZIP64, compressed-expansion and abuse fixtures with the JDK `ZipFile` implementation. The Go preflight and JDK parser must agree on which valid fixtures are accepted and which entry-count/expanded-size/ZIP64 abuse fixtures are rejected. This is a bounded differential smoke check, not a claim that either parser is a formal Android APK oracle or that the ZIP attack surface is exhausted.
+
+## Local workerd burst and RSS observations
+
+The local workerd smoke runner sends an eight-request v3 burst and a two-request 16 MiB v1 burst. It records per-request verification wall time, client round-trip time (including queueing), batch wall time and best-effort RSS high-water sampling for the local Wrangler/workerd process tree.
+
+The RSS value is a host process-tree measurement. It includes local Wrangler/workerd processes and may include shared-library accounting; it is not per-isolate memory, JavaScript heap attribution, Cloudflare-hosted memory or a contractual CPU limit. Overlapping requests measure queueing and contention in this harness, not parallel execution of synchronous verification. These metrics are diagnostic only and do not authorize production capacity claims.

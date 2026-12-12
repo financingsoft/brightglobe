@@ -38,7 +38,7 @@ Before invoking Avast, the Go/Wasm wrapper uses Go's standard `archive/zip` read
 - Reject encrypted and multi-disk ZIP archives.
 - Check ZIP64 entry counts before constructing the full central-directory file list.
 
-These are POC safety ceilings for evaluation, not approved Marketplace product policy or a substitute for a full APK/ZIP security review. The CI fixtures include a tiny ZIP whose central directory falsely declares more than 128 MiB expanded data, and a ZIP with 10,001 entries. The metadata fixture does not actually decompress 128 MiB; it proves that the declared size is rejected before APK signature verification.
+These are POC safety ceilings for evaluation, not approved Marketplace product policy or a substitute for a full APK/ZIP security review. The CI fixtures include a tiny ZIP whose central directory falsely declares more than 128 MiB expanded data, and a ZIP with 10,001 entries. The metadata fixture does not actually decompress 128 MiB; it proves that the declared size is rejected before APK signature verification. The workerd corpus also includes a structurally valid ZIP64 archive (which must pass archive preflight and fail only at the APK-signature layer), a ZIP64 entry count above the POC ceiling, an out-of-bounds ZIP64 locator offset and a multi-disk ZIP64 entry-count mismatch. These are targeted parser-boundary fixtures, not a comprehensive ZIP64 fuzz corpus or proof of parser equivalence.
 
 ## Measurements and limits
 

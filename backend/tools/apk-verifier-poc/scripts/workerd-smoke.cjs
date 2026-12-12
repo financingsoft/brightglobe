@@ -12,6 +12,8 @@ const zip64Fixture = fs.readFileSync(process.env.ZIP64_FIXTURE);
 const expandedSizeFixture = fs.readFileSync(process.env.ZIP_BOMB_FIXTURE);
 const entryCountFixture = fs.readFileSync(process.env.ENTRY_COUNT_FIXTURE);
 const zip64EntryCountFixture = fs.readFileSync(process.env.ZIP64_ENTRY_COUNT_FIXTURE);
+const zip64BadOffsetFixture = fs.readFileSync(process.env.ZIP64_BAD_OFFSET_FIXTURE);
+const zip64MultiDiskFixture = fs.readFileSync(process.env.ZIP64_MULTI_DISK_FIXTURE);
 const baseUrl = "http://127.0.0.1:8787";
 
 const child = spawn("npx", [
@@ -168,6 +170,8 @@ async function main() {
     assert.equal(zip64.result.signatureSchemeId, 1, JSON.stringify(zip64));
     malformedResults.push(await verifyRejected(expandedTotalFixture, 422, "actual-expanded-total-over-limit"));
     malformedResults.push(await verifyRejected(zip64EntryCountFixture, 422, "zip64-entry-count-over-limit", "entry count 10001"));
+    malformedResults.push(await verifyRejected(zip64BadOffsetFixture, 422, "zip64-locator-offset-out-of-bounds"));
+    malformedResults.push(await verifyRejected(zip64MultiDiskFixture, 422, "zip64-multi-disk-entry-count-mismatch"));
 
     process.stdout.write(JSON.stringify({
       workerd: "passed",

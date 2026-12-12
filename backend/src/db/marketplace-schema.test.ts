@@ -212,8 +212,10 @@ test("Round 10 analytics schema has stable deduplication and privacy constraints
   ]) {
     assert.ok(table.checks.some((entry) => entry.name === name), `missing analytics constraint: ${name}`);
   }
+  assert.ok(table.indexes.some((entry) => entry.config.name === "marketplace_analytics_received_idx"), "retention received_at index must exist");
   const migration = readFileSync(new URL("../../drizzle-drafts/0043_marketplace_analytics_events.sql", import.meta.url), "utf8");
   assert.match(migration, /CREATE TABLE marketplace\.marketplace_analytics_events/i);
+  assert.match(migration, /CREATE INDEX marketplace_analytics_received_idx[\s\S]*?\(received_at\)/i);
   assert.match(migration, /event_id uuid PRIMARY KEY/i);
   assert.match(migration, /ON DELETE SET NULL/i);
   assert.doesNotMatch(migration, /raw_ip|precise_latitude|device_fingerprint/i);

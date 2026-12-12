@@ -595,3 +595,10 @@ PR #199 was merged as 60e782acb5542b7b3b8070316263aed1940e3aad from exact head f
 ### Round 10 analytics minimum-cohort hardening — implementation in progress
 
 A follow-up to PR #201 applies a minimum cohort of five distinct signed-in canonical users to each developer analytics event total and UTC daily bucket. Buckets below the threshold are represented as `null`, distinct from an actual zero; anonymous-only events do not meet the threshold. Duplicate query parameters are rejected. This is a conservative privacy floor, not a complete defense against differencing across overlapping filters. Exact-head CI and review are required before this tranche is considered merged. No schema migration, Worker topology change, Staging deployment or Production action is included.
+
+
+## Round 10 trusted analytics domain producers — implementation branch
+
+The existing private client ingestion API remains limited to observable UI events. The existing bookmark, developer-follow, first-party review-submission and listing-report transactions now write their corresponding analytics event in the same PostgreSQL transaction. This ensures the business action and its metric either commit together or both roll back. Concurrent duplicate bookmark/follow attempts and idempotent report replays produce exactly one event. Event payloads contain only the event type, canonical actor reference, app reference where relevant and neutral metadata; no review/report text, copyright claimant details, evidence or session identifiers are copied into analytics.
+
+PostgreSQL integration assertions cover the trusted event rows and idempotency behavior. Download authorization/start/completion, verified-install evidence and release-published producers remain OPEN because the accepted distribution/release workflow is not yet integrated. No new Worker, Queue, database, dependency or migration was added.

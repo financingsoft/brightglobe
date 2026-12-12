@@ -86,6 +86,23 @@ jarsigner -keystore "$TMP/globe-poc.p12" -storetype PKCS12 \
   -sigalg SHA256withRSA -signedjar "$TMP/large-v1.apk" \
   "$TMP/large-unsigned.apk" globe-poc
 
+# Exercise real compressed expansion at the per-entry POC ceiling, then a
+# multi-entry archive whose actual expanded total exceeds the total ceiling.
+mkdir -p "$TMP/compressed-single" "$TMP/compressed-total"
+dd if=/dev/zero of="$TMP/compressed-single/payload.bin" bs=1M count=64 status=none
+cp "$TMP/compressed-single/payload.bin" "$TMP/compressed-total/first.bin"
+cp "$TMP/compressed-single/payload.bin" "$TMP/compressed-total/second.bin"
+jar --create --file "$TMP/compressed-64m-unsigned.apk" -C "$TMP/compressed-single" .
+jarsigner -keystore "$TMP/globe-poc.p12" -storetype PKCS12 \
+  -storepass changeit -keypass changeit -digestalg SHA-256 \
+  -sigalg SHA256withRSA -signedjar "$TMP/compressed-64m-v1.apk" \
+  "$TMP/compressed-64m-unsigned.apk" globe-poc
+jar --create --file "$TMP/compressed-total-unsigned.apk" -C "$TMP/compressed-total" .
+jarsigner -keystore "$TMP/globe-poc.p12" -storetype PKCS12 \
+  -storepass changeit -keypass changeit -digestalg SHA-256 \
+  -sigalg SHA256withRSA -signedjar "$TMP/compressed-total-v1.apk" \
+  "$TMP/compressed-total-unsigned.apk" globe-poc
+
 # Build metadata-only ZIP abuse fixtures. Their tiny actual payloads avoid
 # allocating the declared expanded sizes while exercising preflight limits.
 python3 - "$TMP/expanded-size-over-limit.zip" "$TMP/entry-count-over-limit.zip" <<'PY'
@@ -132,6 +149,8 @@ fi
 BACKEND_ROOT="$BACKEND_ROOT" \
 WRANGLER_CONFIG="$WORKER_DIR/wrangler.jsonc" \
 SMALL_FIXTURE="$FIXTURE" LARGE_FIXTURE="$TMP/large-v1.apk" \
+COMPRESSED_FIXTURE="$TMP/compressed-64m-v1.apk" \
+EXPANDED_TOTAL_FIXTURE="$TMP/compressed-total-v1.apk" \
 ZIP_BOMB_FIXTURE="$TMP/expanded-size-over-limit.zip" \
 ENTRY_COUNT_FIXTURE="$TMP/entry-count-over-limit.zip" \
 node "$ROOT/scripts/workerd-smoke.cjs"

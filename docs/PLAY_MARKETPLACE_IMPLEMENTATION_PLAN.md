@@ -580,3 +580,8 @@ PR #192 was squash-merged as 81ca3e3e54c748047d8e3e0a48edcaa162302eac from exact
 ### PR #193 — ZIP64 compatibility evidence
 
 PR #193 was squash-merged as 8eb9241e1fca9d0827f87156ffcd78d9e0c07338 from exact head ddb7e0f0d5798ff521b89a60548f8c8677c7b50e. All four exact-head checks passed. A valid v1-signed APK converted to ZIP64 end-of-central-directory format passed local workerd verification (144 ms observed); a ZIP64 archive declaring 10,001 entries was rejected before signature verification. This is bounded compatibility evidence only. Malformed ZIP64 offsets/comments, parser differential fuzzing, total isolate memory, hosted CPU and LGPL-3.0 legal approval remain open.
+
+
+### PR #196 — native ZIP parser tests and fuzz evidence
+
+PR #196 was squash-merged as b0ca704c9ecd09303e7ea941ed7e53731827e25a from exact head 007df9f8806aad98fca7f7b99f19208b734d9018. All four exact-head checks passed. ZIP metadata preflight was extracted into shared Go code with native tests for classic ZIP, ZIP64, trailing data and multi-disk rejection. The CI fuzz smoke ran for 3 seconds, executed 137,694 cases and found 9 new interesting inputs without a crash. This is a bounded smoke campaign, not exhaustive or differential fuzzing. Total isolate memory, hosted CPU and LGPL-3.0 legal approval remain outstanding.

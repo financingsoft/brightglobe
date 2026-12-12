@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { createPortalMockState, developerId, appId, installPortalMocks } from "./portal-fixtures.js";
 
@@ -37,7 +38,7 @@ for (const viewport of [
           body: JSON.stringify({ data: [{
             id: appId, slug: "example-app", appType: "app", status: "published",
             createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z",
-            localizations: [{ locale: "en", name: "Example App", status: "published", revisionNumber: 1 }]
+            localizations: [{ locale: "en", name: "=1+1", status: "published", revisionNumber: 1 }]
           }] })
         });
         return;
@@ -88,6 +89,20 @@ for (const viewport of [
     await page.getByLabel("App").selectOption(appId);
     await page.getByRole("button", { name: "Apply filters" }).click();
     await expect.poll(() => requestedAppId).toBe(appId);
+    await expect(page.getByRole("button", { name: "Export CSV" })).toBeVisible();
+
+    const downloadPromise = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Export CSV" }).click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toMatch(/^globe-play-analytics-\d{4}-\d{2}-\d{2}-to-\d{4}-\d{2}-\d{2}\.csv$/);
+    const downloadPath = await download.path();
+    if (!downloadPath) throw new Error("The analytics CSV download did not produce a file.");
+    const csv = await readFile(downloadPath, "utf8");
+    expect(csv.charCodeAt(0)).toBe(0xfeff);
+    expect(csv).toContain('"SUPPRESSED"');
+    expect(csv).toContain('"NOT_INSTRUMENTED"');
+    expect(csv).toContain('"\'=1+1"');
+    expect(csv).not.toMatch(/canonicalUserId|sessionId/);
 
     const noHorizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
     expect(noHorizontalOverflow, viewport.name + " analytics layout must not overflow horizontally").toBe(true);

@@ -1,6 +1,8 @@
 import { and, desc, eq } from "drizzle-orm";
 import type { Database } from "./db/client.js";
-import { appBookmarks, apps, developerFollows, developers } from "./db/marketplace-schema.js";
+import { appBookmarks, apps, developerFollows, developers, marketplaceAnalyticsEvents } from "./db/marketplace-schema.js";
+import { createUuidV7 } from "./identity/ids.js";
+import { buildTrustedMarketplaceAnalyticsEvent } from "./marketplace/round-10-analytics-event.js";
 
 export class MarketplaceInteractionError extends Error {
   constructor(readonly code: "INVALID_INPUT" | "NOT_FOUND", message: string) {
@@ -26,13 +28,24 @@ export async function bookmarkMarketplaceApp(db: Database, input: { appId: strin
   requireUuid(input.canonicalUserId);
   const now = input.now ?? new Date();
   requireDate(now);
-  const [app] = await db.select({ id: apps.id }).from(apps)
-    .where(and(eq(apps.id, input.appId), eq(apps.status, "published"))).limit(1);
-  if (!app) throw new MarketplaceInteractionError("NOT_FOUND", "The published app was not found.");
-  const [created] = await db.insert(appBookmarks).values({
-    appId: input.appId, canonicalUserId: input.canonicalUserId, createdAt: now
-  }).onConflictDoNothing().returning({ appId: appBookmarks.appId });
-  return { appId: input.appId, bookmarked: true, changed: Boolean(created) };
+  return db.transaction(async (tx) => {
+    const [app] = await tx.select({ id: apps.id }).from(apps)
+      .where(and(eq(apps.id, input.appId), eq(apps.status, "published"))).limit(1);
+    if (!app) throw new MarketplaceInteractionError("NOT_FOUND", "The published app was not found.");
+    const [created] = await tx.insert(appBookmarks).values({
+      appId: input.appId, canonicalUserId: input.canonicalUserId, createdAt: now
+    }).onConflictDoNothing().returning({ appId: appBookmarks.appId });
+    if (created) {
+      await tx.insert(marketplaceAnalyticsEvents).values(buildTrustedMarketplaceAnalyticsEvent({
+        eventId: createUuidV7(now.getTime() + 1),
+        eventName: "bookmark",
+        occurredAt: now,
+        canonicalUserId: input.canonicalUserId,
+        appId: input.appId
+      }));
+    }
+    return { appId: input.appId, bookmarked: true, changed: Boolean(created) };
+  });
 }
 
 export async function getMarketplaceAppBookmarkStatus(db: Database, input: { appId: string; canonicalUserId: string }) {
@@ -63,13 +76,24 @@ export async function followMarketplaceDeveloper(db: Database, input: { develope
   requireUuid(input.canonicalUserId);
   const now = input.now ?? new Date();
   requireDate(now);
-  const [developer] = await db.select({ id: developers.id }).from(developers)
-    .where(and(eq(developers.id, input.developerId), eq(developers.status, "active"))).limit(1);
-  if (!developer) throw new MarketplaceInteractionError("NOT_FOUND", "The developer was not found.");
-  const [created] = await db.insert(developerFollows).values({
-    developerId: input.developerId, canonicalUserId: input.canonicalUserId, createdAt: now
-  }).onConflictDoNothing().returning({ developerId: developerFollows.developerId });
-  return { developerId: input.developerId, following: true, changed: Boolean(created) };
+  return db.transaction(async (tx) => {
+    const [developer] = await tx.select({ id: developers.id }).from(developers)
+      .where(and(eq(developers.id, input.developerId), eq(developers.status, "active"))).limit(1);
+    if (!developer) throw new MarketplaceInteractionError("NOT_FOUND", "The developer was not found.");
+    const [created] = await tx.insert(developerFollows).values({
+      developerId: input.developerId, canonicalUserId: input.canonicalUserId, createdAt: now
+    }).onConflictDoNothing().returning({ developerId: developerFollows.developerId });
+    if (created) {
+      await tx.insert(marketplaceAnalyticsEvents).values(buildTrustedMarketplaceAnalyticsEvent({
+        eventId: createUuidV7(now.getTime() + 1),
+        eventName: "follow_developer",
+        occurredAt: now,
+        canonicalUserId: input.canonicalUserId,
+        appId: null
+      }));
+    }
+    return { developerId: input.developerId, following: true, changed: Boolean(created) };
+  });
 }
 
 export async function followMarketplaceDeveloperBySlug(db: Database, input: { developerSlug: string; canonicalUserId: string; now?: Date }) {

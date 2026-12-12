@@ -1218,15 +1218,15 @@ export function AnalyticsWorkspace({ developerId }: { developerId: string }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const metricDefinitions: Array<{ key: AnalyticsMetricKey; label: string; help: string }> = [
-    { key: "impression", label: tx(locale, "Impressions", "展示次数"), help: tx(locale, "Observed listing impressions", "观察到的资料展示") },
-    { key: "detail_view", label: tx(locale, "Detail views", "详情浏览"), help: tx(locale, "Observed app detail views", "观察到的应用详情浏览") },
-    { key: "search_result_click", label: tx(locale, "Search result clicks", "搜索结果点击"), help: tx(locale, "Clicks from search results", "来自搜索结果的点击") },
-    { key: "outbound_store_click", label: tx(locale, "Store outbound clicks", "外部商店跳转"), help: tx(locale, "Clicks to external store listings", "跳转至外部商店的点击") },
-    { key: "download_authorized", label: tx(locale, "Download authorized", "下载授权"), help: tx(locale, "A download authorization was issued", "已签发下载授权") },
-    { key: "download_started", label: tx(locale, "Download started", "下载开始"), help: tx(locale, "A download transfer started", "下载传输已开始") },
-    { key: "download_completed", label: tx(locale, "Download completed", "下载完成"), help: tx(locale, "A download transfer completed; not an install", "下载传输完成，不代表安装") },
-    { key: "install_verified", label: tx(locale, "Verified installs", "已验证安装"), help: tx(locale, "Only installs with trusted evidence", "仅统计具有可信证据的安装") }
+  const metricDefinitions: Array<{ key: AnalyticsMetricKey; label: string; help: string; available: boolean }> = [
+    { key: "impression", label: tx(locale, "Impressions", "展示次数"), help: tx(locale, "Observed listing impressions", "观察到的资料展示"), available: true },
+    { key: "detail_view", label: tx(locale, "Detail views", "详情浏览"), help: tx(locale, "Observed app detail views", "观察到的应用详情浏览"), available: true },
+    { key: "search_result_click", label: tx(locale, "Search result clicks", "搜索结果点击"), help: tx(locale, "Clicks from search results", "来自搜索结果的点击"), available: true },
+    { key: "outbound_store_click", label: tx(locale, "Store outbound clicks", "外部商店跳转"), help: tx(locale, "Clicks to external store listings", "跳转至外部商店的点击"), available: true },
+    { key: "download_authorized", label: tx(locale, "Download authorized", "下载授权"), help: tx(locale, "Trusted download authorization producer is not integrated yet", "可信下载授权事件源尚未接入"), available: false },
+    { key: "download_started", label: tx(locale, "Download started", "下载开始"), help: tx(locale, "Trusted download-start producer is not integrated yet", "可信下载开始事件源尚未接入"), available: false },
+    { key: "download_completed", label: tx(locale, "Download completed", "下载完成"), help: tx(locale, "Trusted completion producer is not integrated yet; completion is not an install", "可信下载完成事件源尚未接入；下载完成不等于安装"), available: false },
+    { key: "install_verified", label: tx(locale, "Verified installs", "已验证安装"), help: tx(locale, "No trusted verified-install evidence producer is integrated yet", "可信安装验证证据事件源尚未接入"), available: false }
   ];
 
   useEffect(() => {
@@ -1298,7 +1298,7 @@ export function AnalyticsWorkspace({ developerId }: { developerId: string }) {
         <section className="analytics-metrics" aria-label={tx(locale, "Analytics totals", "分析汇总")}>
           {metricDefinitions.map((metric) => <article className="card analytics-metric" key={metric.key}>
             <span className="analytics-metric-label">{metric.label}</span>
-            <strong>{formatMetric(analytics.totals[metric.key])}</strong>
+            <strong>{metric.available ? formatMetric(analytics.totals[metric.key]) : tx(locale, "Not instrumented", "尚未接入")}</strong>
             <span className="analytics-metric-help">{metric.help}</span>
           </article>)}
         </section>
@@ -1306,10 +1306,10 @@ export function AnalyticsWorkspace({ developerId }: { developerId: string }) {
           <div className="card-head"><div><h2>{tx(locale, "Daily activity", "每日活动")}</h2><p className="muted">{tx(locale, "Counts are grouped by UTC day.", "按 UTC 日期汇总。")}</p></div></div>
           {analytics.daily.length ? <div className="analytics-table-wrap"><table className="analytics-table">
             <thead><tr><th>{tx(locale, "Date (UTC)", "日期（UTC）")}</th>{metricDefinitions.map((metric) => <th key={metric.key}>{metric.label}</th>)}</tr></thead>
-            <tbody>{analytics.daily.map((day) => <tr key={day.date}><th scope="row">{day.date}</th>{metricDefinitions.map((metric) => <td key={metric.key}>{formatMetric(day[metric.key])}</td>)}</tr>)}</tbody>
+            <tbody>{analytics.daily.map((day) => <tr key={day.date}><th scope="row">{day.date}</th>{metricDefinitions.map((metric) => <td key={metric.key}>{metric.available ? formatMetric(day[metric.key]) : "—"}</td>)}</tr>)}</tbody>
           </table></div> : <div className="empty">{tx(locale, "No qualifying activity in this period.", "此期间没有符合条件的活动。")}</div>}
         </section>
-        <div className="security-note analytics-privacy-note">{tx(locale, "Privacy: metrics with fewer than five distinct signed-in users are suppressed. A displayed 0 means no qualifying events. Known bots and suspected automation are excluded. Download completion is not a verified install.", "隐私保护：少于 5 个不同登录用户的指标会被隐藏。显示 0 表示没有符合条件的事件。已知机器人和疑似自动化流量会被排除。下载完成不等于已验证安装。")}</div>
+        <div className="security-note analytics-privacy-note">{tx(locale, "Privacy: metrics with fewer than five distinct signed-in users are suppressed. A displayed 0 means no qualifying events. Known bots and suspected automation are excluded. Download authorization/start/completion and verified-install metrics remain unavailable until trusted server-side producers are integrated; download completion is not an install.", "隐私保护：少于 5 个不同登录用户的指标会被隐藏。显示 0 表示没有符合条件的事件。已知机器人和疑似自动化流量会被排除。下载授权、下载开始、下载完成和已验证安装指标将在可信服务端事件源接入前保持不可用；下载完成不等于安装。")}</div>
       </> : null}
     </>}
   </main></PortalShell>;

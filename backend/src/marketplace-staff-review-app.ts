@@ -1158,7 +1158,25 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
   analyticsRoutes.get("/analytics", createRequireStaffPermission(options.db, options.auth, "globe.play.analytics.read"), async (context) => {
     const range = parseStaffAnalyticsRange(context.req.url);
     if (!range) return privateJson({ error: { code: "INVALID_ANALYTICS_RANGE", message: "Provide one valid from/to UTC date pair spanning no more than 90 inclusive days." } }, 400);
-    const data = await getStaffMarketplaceAnalytics(options.db, range);
+    const auditKeyring = options.auditKeyring;
+    if (!auditKeyring) return privateJson({ error: { code: "AUDIT_SIGNING_UNAVAILABLE", message: "Staff analytics access auditing is unavailable." } }, 503);
+    const staff = context.get("staffAuth");
+    const data = await options.db.transaction(async (tx) => {
+      const result = await getStaffMarketplaceAnalytics(tx, range);
+      await appendTamperEvidentStaffAuditEvent(tx, auditKeyring, {
+        actorStaffId: staff.staffPrincipalId,
+        action: "globe.play.analytics.read",
+        reason: "Read aggregate Globe Play platform analytics.",
+        requestId: context.req.header("CF-Ray") ?? undefined,
+        metadata: {
+          from: range.from.toISOString().slice(0, 10),
+          to: range.to.toISOString().slice(0, 10),
+          scope: "all_tenants_aggregate"
+        },
+        now: new Date()
+      });
+      return result;
+    });
     return privateJson({ data });
   });
   analyticsRoutes.get(
@@ -1168,7 +1186,26 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     async (context) => {
       const range = parseStaffAnalyticsRange(context.req.url);
       if (!range) return privateJson({ error: { code: "INVALID_ANALYTICS_RANGE", message: "Provide one valid from/to UTC date pair spanning no more than 90 inclusive days." } }, 400);
-      const data = await getStaffMarketplaceAnalytics(options.db, range);
+      const auditKeyring = options.auditKeyring;
+      if (!auditKeyring) return privateJson({ error: { code: "AUDIT_SIGNING_UNAVAILABLE", message: "Staff analytics export auditing is unavailable." } }, 503);
+      const staff = context.get("staffAuth");
+      const data = await options.db.transaction(async (tx) => {
+        const result = await getStaffMarketplaceAnalytics(tx, range);
+        await appendTamperEvidentStaffAuditEvent(tx, auditKeyring, {
+          actorStaffId: staff.staffPrincipalId,
+          action: "globe.play.analytics.export",
+          reason: "Export aggregate Globe Play platform analytics.",
+          requestId: context.req.header("CF-Ray") ?? undefined,
+          metadata: {
+            from: range.from.toISOString().slice(0, 10),
+            to: range.to.toISOString().slice(0, 10),
+            scope: "all_tenants_aggregate",
+            format: "csv"
+          },
+          now: new Date()
+        });
+        return result;
+      });
       const filename = "globe-play-staff-analytics-" + range.from.toISOString().slice(0, 10) + "-to-" + range.to.toISOString().slice(0, 10) + ".csv";
       return new Response(serializeStaffMarketplaceAnalyticsCsv(data), {
         status: 200,

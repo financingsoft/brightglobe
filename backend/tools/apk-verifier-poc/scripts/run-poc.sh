@@ -56,6 +56,8 @@ GO
   cd "$ROOT"
   go mod edit -replace="github.com/avast/apkverifier=$TMP/apkverifier"
   go mod tidy
+  go test ./...
+  go test -run=^$ -fuzz=FuzzValidateAPKArchiveBounds -fuzztime=3s -parallel=2 ./wasm
   GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w" -o "$TMP/apk-verifier.wasm" ./wasm
 )
 

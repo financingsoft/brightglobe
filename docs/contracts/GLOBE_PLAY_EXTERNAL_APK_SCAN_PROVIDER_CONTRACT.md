@@ -466,3 +466,8 @@ PR #189 (b71037ad06da483d672ae171239bbc2cbc6ebb16) passed all four exact-head ch
 ### Compressed APK expansion evidence — PR #192 merged
 
 PR #192 (81ca3e3e54c748047d8e3e0a48edcaa162302eac) passed all four exact-head checks. A real compressed v1 APK with 64 MiB expanded payload (68,268-byte input) verified in local workerd in 431 ms. A signed APK with two 64 MiB expanded entries was rejected by the total expanded-size ceiling before signature verification. This confirms one bounded high-compression path and the total-size rejection path; it is not a comprehensive ZIP bomb audit. ZIP64 edge cases, parser fuzzing, hosted total memory/CPU and legal approval remain open. POC limits are not product policy.
+
+
+### ZIP64 compatibility evidence — PR #193 merged
+
+PR #193 (8eb9241e1fca9d0827f87156ffcd78d9e0c07338) passed all four exact-head checks. A valid v1-signed APK using ZIP64 end records passed local workerd verification; a ZIP64 archive with 10,001 entries was rejected at the preflight stage. This validates the ZIP64 entry-count path and one valid fixture only. Malformed ZIP64 offsets, comment edge cases, differential fuzzing, hosted memory/CPU and legal approval remain open.

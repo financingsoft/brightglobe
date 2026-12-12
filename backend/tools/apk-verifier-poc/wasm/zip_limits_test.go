@@ -100,7 +100,7 @@ func FuzzValidateAPKArchiveBounds(f *testing.F) {
 	f.Add([]byte("not a zip archive"))
 
 	f.Fuzz(func(t *testing.T, data []byte) {
-		if len(data) > maxAPKBytes {
+		if len(data) > 32<<20 {
 			t.Skip()
 		}
 		_ = validateAPKArchiveBoundsReader(bytes.NewReader(data), int64(len(data)))

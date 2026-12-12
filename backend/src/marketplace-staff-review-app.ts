@@ -1138,7 +1138,7 @@ export function createStaffReviewApp(options: StaffReviewAppOptions) {
     catch (error) { if (error instanceof ReviewEnforcementError) return privateJson({ error: { code: error.code, message: error.message } }, error.code === "NOT_FOUND" ? 404 : error.code === "INVALID_INPUT" ? 400 : 422); throw error; }
   });
 
-  const analyticsRoutes = new Hono<StaffAuthVariables>();
+  const analyticsRoutes = new Hono();
   analyticsRoutes.use("*", async (context, next) => {
     context.header("Cache-Control", "private, no-store, max-age=0");
     context.header("Pragma", "no-cache");

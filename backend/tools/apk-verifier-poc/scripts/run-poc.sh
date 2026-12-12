@@ -192,13 +192,13 @@ JAVA_AUDIT=(java -cp "$TMP/java-zip-audit" ZipDirectoryAudit)
 MAX_ENTRIES=10000
 MAX_ENTRY_EXPANDED=$((64 * 1024 * 1024))
 MAX_TOTAL_EXPANDED=$((128 * 1024 * 1024))
-"\${JAVA_AUDIT[@]}" "$TMP/large-v1.apk" "$MAX_ENTRIES" "$MAX_ENTRY_EXPANDED" "$MAX_TOTAL_EXPANDED"
-"\${JAVA_AUDIT[@]}" "$TMP/zip64-large-v1.apk" "$MAX_ENTRIES" "$MAX_ENTRY_EXPANDED" "$MAX_TOTAL_EXPANDED"
-"\${JAVA_AUDIT[@]}" "$TMP/compressed-64m-v1.apk" "$MAX_ENTRIES" "$MAX_ENTRY_EXPANDED" "$MAX_TOTAL_EXPANDED"
+"${JAVA_AUDIT[@]}" "$TMP/large-v1.apk" "$MAX_ENTRIES" "$MAX_ENTRY_EXPANDED" "$MAX_TOTAL_EXPANDED"
+"${JAVA_AUDIT[@]}" "$TMP/zip64-large-v1.apk" "$MAX_ENTRIES" "$MAX_ENTRY_EXPANDED" "$MAX_TOTAL_EXPANDED"
+"${JAVA_AUDIT[@]}" "$TMP/compressed-64m-v1.apk" "$MAX_ENTRIES" "$MAX_ENTRY_EXPANDED" "$MAX_TOTAL_EXPANDED"
 expect_java_reject() {
   local archive="$1"
   local label="$2"
-  if "\${JAVA_AUDIT[@]}" "$archive" "$MAX_ENTRIES" "$MAX_ENTRY_EXPANDED" "$MAX_TOTAL_EXPANDED" >/dev/null 2>&1; then
+  if "${JAVA_AUDIT[@]}" "$archive" "$MAX_ENTRIES" "$MAX_ENTRY_EXPANDED" "$MAX_TOTAL_EXPANDED" >/dev/null 2>&1; then
     echo "JDK ZipFile unexpectedly accepted $label" >&2
     exit 1
   fi

@@ -245,11 +245,11 @@ The candidate branch's public/staff Worker configs also reference R2 artifact bu
 
 **Disposition:** Round 9 release/distribution lifecycle remains **OPEN / NOT ACCEPTED**. App-update notification producer remains **BLOCKED ON MAINLINE RELEASE STATE MACHINE**. This source audit does not change Round 10 notification behavior or authorize a release deployment.
 
-## Round 10 analytics bot-classification hardening — PR branch evidence
+## Round 10 analytics bot-classification hardening — PR #191 merged evidence
 
 The analytics ingestion path now derives a coarse bot classification from the transient request User-Agent header instead of trusting the client event payload. Known search/social crawlers are classified as bot; common command-line/headless automation clients are classified as suspected; ordinary browser signatures are human; missing headers remain unknown. The raw header is not persisted. Primary metric classification excludes both bot and suspected events, while unknown events remain separately identifiable and are not treated as verified installs. This is a low-cost heuristic, not a fraud detector or proof of human identity; it can be evaded or produce false positives and must not be used for authorization, enforcement or user-level risk decisions. Unit tests cover the classifier, metric exclusion and server ownership of the classification.
 
-Status: IMPLEMENTED ON SYNC BRANCH / EXACT-HEAD CI PENDING. Advanced bot detection, retention, aggregate reconciliation and dashboards remain separate open Phase 6 work.
+PR #191 was merged as 66bacf9782688c2ff076764e35d16bfd5891a938. Its exact-head checks and post-merge main push checks passed. Advanced bot detection, retention, aggregate reconciliation and dashboards remain separate open Phase 6 work.
 
 ## Round 10 current acceptance register — 2026-12-11
 
@@ -261,7 +261,7 @@ Status: IMPLEMENTED ON SYNC BRANCH / EXACT-HEAD CI PENDING. Advanced bot detecti
 - HMAC-chained staff audit writer, append-only event enforcement, audit read/verification and transactional audit coverage for the implemented staff workflows.
 - Staff incident command API, health signals and incident/recovery runbooks.
 - Support case lifecycle, requester-visible replies, staff-only notes, assignment/SLA/escalation and access controls.
-- Privacy-minimized analytics event ingestion, validation, deduplication and bounded batch handling; basic server-side User-Agent bot classification and exclusion of known/suspected automation from primary metric counts (sync PR; exact-head CI pending).
+- Privacy-minimized analytics event ingestion, validation, deduplication and bounded batch handling; basic server-side User-Agent bot classification and exclusion of known/suspected automation from primary metric counts (PR #191 merged; exact-head and post-merge CI passed).
 - Notification persistence, preference enforcement, idempotency/retry/dead-letter handling, the implemented support/listing/appeal/publisher-response/session-revocation producers, and the private localized notification inbox UI.
 - Route/OpenAPI/policy documentation and required CI, ephemeral PostgreSQL validation, Worker dry-runs and relevant E2E tests for merged changes.
 
@@ -366,9 +366,9 @@ PR #196 (b0ca704c9ecd09303e7ea941ed7e53731827e25a) passed POC, Backend CI, Marke
 PR #199 (60e782acb5542b7b3b8070316263aed1940e3aad) passed the exact-head POC, Backend CI, Marketplace Contract Guard and backend validation checks. JDK 21 ZipFile agreed with Go preflight on valid classic/ZIP64/compressed fixtures and corresponding entry-count/expanded-size/invalid-offset rejection cases. JDK ZipFile accepted a crafted multi-disk ZIP64 fixture that Go preflight rejects; this known divergence is preserved as an explicit regression, not resolved by relaxing Go's stricter check. This is bounded cross-parser evidence only.
 
 
-## Developer analytics minimum-cohort privacy hardening — PR branch evidence
+## Developer analytics minimum-cohort privacy hardening — PR #202 merged evidence
 
-The private developer aggregate API now counts distinct non-null canonical users per event type for the requested total range and for each UTC daily bucket. Each bucket is disclosed only when at least five distinct signed-in canonical users contributed. A suppressed bucket is returned as `null`; an actual zero remains `0`. This prevents a single user or a very small signed-in cohort from being exposed through a low-volume event bucket. Anonymous-only events do not satisfy the minimum cohort. This is a conservative baseline, not a complete defense against differencing across overlapping date/app filters; query governance and further privacy review remain open. Duplicate query parameters are rejected to avoid ambiguous filter interpretation. Exact-head CI and review are pending; no migrations or environment changes are performed.
+The private developer aggregate API now counts distinct non-null canonical users per event type for the requested total range and for each UTC daily bucket. Each bucket is disclosed only when at least five distinct signed-in canonical users contributed. A suppressed bucket is returned as `null`; an actual zero remains `0`. This prevents a single user or a very small signed-in cohort from being exposed through a low-volume event bucket. Anonymous-only events do not satisfy the minimum cohort. This is a conservative baseline, not a complete defense against differencing across overlapping date/app filters; query governance and further privacy review remain open. Duplicate query parameters are rejected to avoid ambiguous filter interpretation. PR #202 was merged as 0357eaaab111f99f0ded067f5f54cfd4b33d31b9; exact-head CI and post-merge main CI passed. No shared migration or environment change was performed.
 
 ## Round 10 analytics access-audit implementation — PR #208 merged (2026-12-12)
 
@@ -406,3 +406,34 @@ The incident PostgreSQL integration fixture now creates canonical staff principa
 This closes automated coverage for missing-permission and missing-step-up denial paths. It does not demonstrate successful live TOTP enrollment/challenge, valid step-up grant consumption and replay rejection, production staff provisioning, or a Staging incident exercise. No production environment, shared database or schema was changed.
 
 Status: MERGED / EXACT-HEAD CI PASSED / POST-MERGE CI PASSED / STAGING_NOT_VERIFIED. Round 10 remains IN_PROGRESS / NOT ACCEPTED.
+
+## Round 10 acceptance register reconciliation — 2026-12-12
+
+### Merged code evidence on main
+
+- PR #191: server-owned coarse bot classification; exact-head and post-merge CI passed.
+- PR #201: tenant-scoped private developer aggregate analytics API.
+- PR #202: minimum distinct-user cohort suppression of five; exact-head and post-merge CI passed. This remains a baseline, not a complete differencing defense.
+- PR #207: staff-wide aggregate analytics dashboard and separately gated CSV export.
+- PR #208: HMAC audit events for successful staff analytics reads/exports; fail-closed when audit signing is unavailable.
+- PR #209: incident create/update idempotency, version conflict, forward-only transition and signed-audit integration tests; unauthenticated route denial.
+- PR #210: staff-principal analytics query throttling for reads and exports, reusing the existing rate-limit binding; 429 on quota denial and 503 on rate-limit dependency failure.
+- PR #212: incident RBAC and missing-Step-up route-gate integration tests. A missing permission returns STAFF_PERMISSION_REQUIRED; an authorized principal without a fresh session-bound second-factor grant returns STAFF_STEP_UP_REQUIRED.
+
+Exact-head required checks and post-merge main checks passed for the above latest PRs. These results prove source/automated test behavior only; they do not establish production or Staging operational readiness.
+
+### Remaining owner and environment gates
+
+- BLOCKED: assign named individuals for incident commander/on-call roster, severity thresholds, acknowledgement/quiet-hours and alert channels.
+- BLOCKED: confirm Neon project/environment binding, approve retention/plan decision, RPO/RTO targets and perform an authorized Staging PITR restore/tabletop. Existing six-hour history metadata is not an RPO guarantee.
+- BLOCKED: approve and rehearse R2 artifact bucket protection/bindings; do not repurpose the existing shared globe bucket.
+- BLOCKED: approve the draft 0043 analytics migration, narrowly scoped retention DELETE privilege and Staging rehearsal; keep ANALYTICS_RETENTION_ENABLED=false.
+- BLOCKED: approve named least-privilege staff assignments for analytics read and export; permission catalog registration is not a role grant.
+- BLOCKED: provision/rotate staff audit HMAC keys, complete Staging verification and approve external signed checkpoints/off-database immutable retention.
+- BLOCKED: perform a controlled Staging notification send rehearsal; keep NOTIFICATION_DISPATCH_ENABLED=false until approval.
+- OPEN/BLOCKED: Better Auth password/email/phone/2FA lifecycle notifications, policy-version notices and app-update notices until real source events and atomic integration boundaries exist. Do not modify Better Auth core or infer lifecycle events.
+- OPEN/BLOCKED: trusted download lifecycle, verified-install and release-published event producers; do not accept client-inflated metrics.
+- OPEN/BLOCKED: full analytics differencing-attack governance, advanced bot/fraud detection, long-term aggregate reconciliation and retention/PITR deletion propagation.
+- BLOCKED: Round 9 release/distribution state machine and its HMAC audit integration; do not create a parallel release workflow.
+
+Round 10 remains IN_PROGRESS / NOT ACCEPTED. No shared Neon migration, production deployment, production secret change, DNS change, R2 provisioning, external provider activation, or staff role grant was performed.

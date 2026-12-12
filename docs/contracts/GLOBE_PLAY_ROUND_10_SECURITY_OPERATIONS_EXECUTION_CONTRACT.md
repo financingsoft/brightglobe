@@ -437,3 +437,8 @@ Exact-head required checks and post-merge main checks passed for the above lates
 - BLOCKED: Round 9 release/distribution state machine and its HMAC audit integration; do not create a parallel release workflow.
 
 Round 10 remains IN_PROGRESS / NOT ACCEPTED. No shared Neon migration, production deployment, production secret change, DNS change, R2 provisioning, external provider activation, or staff role grant was performed.
+
+
+## Round 10 incident route step-up single-use integration evidence — implementation branch
+
+The existing PostgreSQL incident integration fixture also exercises the actual Staff Review Worker create route. It verifies denial without `globe.play.incident.manage`, denial without step-up, denial of malformed, wrong-session and wrong-operation grants, successful creation with a fresh `globe.play.incident.manage` grant, and denial when the consumed grant is replayed. The route test uses a separate canonical staff principal so its audit evidence does not contaminate direct service idempotency assertions. It verifies exactly one incident and one HMAC audit event from the successful route mutation. Exact-head CI is pending; no Better Auth core change, shared Neon migration, real staff grant or deployment is included.

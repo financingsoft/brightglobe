@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { Pool } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import type { BetterAuthInstance } from "./auth.js";
+import { issueStaffStepUpGrant } from "./auth/staff-step-up.js";
 import type { Database } from "./db/client.js";
 import {
   schema,
@@ -41,23 +42,30 @@ test("incident create/update enforce idempotency, optimistic versioning and sign
   const rollback = new Error("rollback incident integration fixture");
   const actorId = createUuidV7(now.getTime());
   const commanderId = createUuidV7(now.getTime() + 1);
+  const routeActorId = createUuidV7(now.getTime() + 2);
   const actorAuthId = "incident-actor-" + actorId;
   const commanderAuthId = "incident-commander-" + commanderId;
+  const routeActorAuthId = "incident-route-actor-" + routeActorId;
 
   try {
     await rootDb.transaction(async (tx) => {
       const db = tx as unknown as Database;
       await client.query(
-        'INSERT INTO public."user" (id, name, email) VALUES ($1, $2, $3), ($4, $5, $6)',
-        [actorAuthId, "CI incident actor", actorAuthId + "@example.invalid", commanderAuthId, "CI incident commander", commanderAuthId + "@example.invalid"]
+        'INSERT INTO public."user" (id, name, email) VALUES ($1, $2, $3), ($4, $5, $6), ($7, $8, $9)',
+        [
+          actorAuthId, "CI incident actor", actorAuthId + "@example.invalid",
+          commanderAuthId, "CI incident commander", commanderAuthId + "@example.invalid",
+          routeActorAuthId, "CI incident route actor", routeActorAuthId + "@example.invalid"
+        ]
       );
       await tx.insert(staffPrincipals).values([
         { id: actorId, authUserId: actorAuthId, status: "active", displayLabel: "CI incident actor", createdAt: now, updatedAt: now },
-        { id: commanderId, authUserId: commanderAuthId, status: "active", displayLabel: "CI incident commander", createdAt: now, updatedAt: now }
+        { id: commanderId, authUserId: commanderAuthId, status: "active", displayLabel: "CI incident commander", createdAt: now, updatedAt: now },
+        { id: routeActorId, authUserId: routeActorAuthId, status: "active", displayLabel: "CI incident route actor", createdAt: now, updatedAt: now }
       ]);
 
-      const roleId = createUuidV7(now.getTime() + 2);
-      const assignmentId = createUuidV7(now.getTime() + 3);
+      const roleId = createUuidV7(now.getTime() + 3);
+      const assignmentId = createUuidV7(now.getTime() + 4);
       await tx.insert(staffRoles).values({
         id: roleId,
         roleKey: "ci_incident_manage_" + roleId.slice(-8),
@@ -76,7 +84,7 @@ test("incident create/update enforce idempotency, optimistic versioning and sign
       });
       await tx.insert(staffRoleAssignments).values({
         id: assignmentId,
-        staffPrincipalId: actorId,
+        staffPrincipalId: routeActorId,
         roleId,
         status: "active",
         validFrom: new Date(now.getTime() - 60_000),
@@ -102,14 +110,15 @@ test("incident create/update enforce idempotency, optimistic versioning and sign
         rateLimiter: { limit: async () => ({ success: true }) },
         auditKeyring: testAuditKeyring
       });
-      const createRequest = (authUserId: string) => staffApp.request("/api/v1/staff/play/incidents", {
+      const createRequest = (authUserId: string, token?: string) => staffApp.request("/api/v1/staff/play/incidents", {
         method: "POST",
         headers: {
           Origin: "https://staff.example.invalid",
           "CF-Connecting-IP": "192.0.2.20",
           "Content-Type": "application/json",
           "Idempotency-Key": "incident-rbac-step-up-test-001",
-          "X-Test-Auth-User": authUserId
+          "X-Test-Auth-User": authUserId,
+          ...(token ? { "X-BG-Staff-Step-Up": token } : {})
         },
         body: JSON.stringify({
           title: "Route authorization test incident",
@@ -122,9 +131,61 @@ test("incident create/update enforce idempotency, optimistic versioning and sign
       const missingPermission = await createRequest(commanderAuthId);
       assert.equal(missingPermission.status, 403);
       assert.equal((await missingPermission.json() as { error: { code: string } }).error.code, "STAFF_PERMISSION_REQUIRED");
-      const missingStepUp = await createRequest(actorAuthId);
+
+      const missingStepUp = await createRequest(routeActorAuthId);
       assert.equal(missingStepUp.status, 403);
       assert.equal((await missingStepUp.json() as { error: { code: string } }).error.code, "STAFF_STEP_UP_REQUIRED");
+
+      const invalidStepUp = await createRequest(routeActorAuthId, "not-a-valid-step-up-grant");
+      assert.equal(invalidStepUp.status, 403);
+      assert.equal((await invalidStepUp.json() as { error: { code: string } }).error.code, "STAFF_STEP_UP_INVALID");
+
+      const expectedSessionId = "ci-incident-session-" + routeActorAuthId;
+      const wrongSessionGrant = await issueStaffStepUpGrant(db, {
+        staffPrincipalId: routeActorId,
+        authUserId: routeActorAuthId,
+        sessionId: "different-session",
+        operation: "globe.play.incident.manage"
+      }, now);
+      const wrongSession = await createRequest(routeActorAuthId, wrongSessionGrant.token);
+      assert.equal(wrongSession.status, 403);
+      assert.equal((await wrongSession.json() as { error: { code: string } }).error.code, "STAFF_STEP_UP_INVALID");
+
+      const wrongOperationGrant = await issueStaffStepUpGrant(db, {
+        staffPrincipalId: routeActorId,
+        authUserId: routeActorAuthId,
+        sessionId: expectedSessionId,
+        operation: "globe.play.release.approve"
+      }, now);
+      const wrongOperation = await createRequest(routeActorAuthId, wrongOperationGrant.token);
+      assert.equal(wrongOperation.status, 403);
+      assert.equal((await wrongOperation.json() as { error: { code: string } }).error.code, "STAFF_STEP_UP_INVALID");
+
+      const validGrant = await issueStaffStepUpGrant(db, {
+        staffPrincipalId: routeActorId,
+        authUserId: routeActorAuthId,
+        sessionId: expectedSessionId,
+        operation: "globe.play.incident.manage"
+      }, now);
+      const authorizedCreate = await createRequest(routeActorAuthId, validGrant.token);
+      assert.equal(authorizedCreate.status, 201);
+      const authorizedBody = await authorizedCreate.json() as { data: { incident: { id: string; status: string }; replayed: boolean } };
+      assert.equal(authorizedBody.data.incident.status, "investigating");
+      assert.equal(authorizedBody.data.replayed, false);
+
+      const replayedStepUp = await createRequest(routeActorAuthId, validGrant.token);
+      assert.equal(replayedStepUp.status, 403, "a consumed step-up grant must not authorize a second route mutation");
+      assert.equal((await replayedStepUp.json() as { error: { code: string } }).error.code, "STAFF_STEP_UP_INVALID");
+
+      const [routeIncident] = await tx.select({ id: marketplaceIncidents.id })
+        .from(marketplaceIncidents).where(eq(marketplaceIncidents.idempotencyKey, "incident-rbac-step-up-test-001"));
+      assert.ok(routeIncident?.id, "a valid step-up grant must create one incident");
+      const routeAudit = await tx.select({ action: staffAuditEvents.action })
+        .from(staffAuditEvents).where(and(
+          eq(staffAuditEvents.actorStaffId, routeActorId),
+          eq(staffAuditEvents.action, "globe.play.incident.created")
+        ));
+      assert.equal(routeAudit.length, 1, "only the successful route mutation may append an incident audit event");
 
       const createInput = {
         actorStaffPrincipalId: actorId,

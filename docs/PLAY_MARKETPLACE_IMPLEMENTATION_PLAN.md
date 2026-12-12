@@ -614,3 +614,10 @@ Added the private developer-console analytics page at `/organizations/{developer
 Added a 90-day online raw-event retention policy measured from server receipt time, with a daily 03:00 UTC trigger using the existing private Worker schedule. Cleanup is ordered by received_at and bounded to 10 batches × 1,000 rows per run; a backlog indicator is logged. Added the received_at index to the draft-only 0043 schema and SQL assertions, plus unit and PostgreSQL integration tests.
 
 Safety gate: `ANALYTICS_RETENTION_ENABLED` is false in both base and Staging Wrangler config. The draft 0043 migration still has no worker DELETE grant. Do not enable the feature until the exact least-privilege retention permission and Staging migration/rehearsal are approved. This policy does not cover Neon PITR/backups or external archives, and no production data has been deleted.
+
+
+## Round 10 staff-wide platform analytics
+
+Added a permission-gated staff dashboard using the existing Staff Review Worker and console. The backend returns only global totals and UTC daily aggregates across all apps/tenants; bot and suspected automation traffic is excluded, cohorts below five distinct signed-in users are suppressed, and download/install/release metrics are explicitly unavailable until trusted producers exist. A separate CSV endpoint requires `globe.play.analytics.export`, while dashboard reads require `globe.play.analytics.read`. Both responses are private no-store and contain no raw events, user IDs, session IDs or tenant/app breakdown.
+
+The capabilities endpoint returns only the current active staff principal's read/export booleans. Draft 0043 registers the two permission keys without granting either to a role. The console hides the tab and export control when the corresponding permission is absent. Actual staff access remains blocked until access-governance approval and a named least-privilege assignment.

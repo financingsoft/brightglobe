@@ -1273,6 +1273,10 @@ export function AnalyticsWorkspace({ developerId }: { developerId: string }) {
 
   const appLabel = (app: AppListItem) =>
     app.localizations.find((item) => item.locale === locale)?.name || app.localizations[0]?.name || app.slug;
+  const appliedApp = apps.find((app) => app.id === applied.appId);
+  const appliedAppLabel = applied.appId
+    ? appliedApp ? appLabel(appliedApp) : applied.appId
+    : tx(locale, "All apps", "全部应用");
 
   return <PortalShell><main className="container">
     <div className="breadcrumb"><Link href={"/organizations/" + developerId}>{tx(locale, "Organization", "组织")}</Link><span>/</span><span>{tx(locale, "Analytics", "数据分析")}</span></div>
@@ -1287,7 +1291,7 @@ export function AnalyticsWorkspace({ developerId }: { developerId: string }) {
         </form>
       </section>
       {error ? <div className="error" role="alert" style={{ marginTop: 18 }}>{error}</div> : null}
-      <div className="analytics-context muted">{tx(locale, "UTC reporting window:", "UTC 统计区间：")} {applied.from} — {applied.to} · {applied.appId ? appLabel(apps.find((app) => app.id === applied.appId) ?? { id: "", slug: applied.appId, appType: "app", status: "", createdAt: "", updatedAt: "", localizations: [] }) : tx(locale, "All apps", "全部应用")}</div>
+      <div className="analytics-context muted">{tx(locale, "UTC reporting window:", "UTC 统计区间：")} {applied.from} — {applied.to} · {appliedAppLabel}</div>
       {loading ? <div className="card muted">{tx(locale, "Loading aggregate analytics…", "正在加载汇总数据…")}</div> : analytics ? <>
         <section className="analytics-metrics" aria-label={tx(locale, "Analytics totals", "分析汇总")}>
           {metricDefinitions.map((metric) => <article className="card analytics-metric" key={metric.key}>

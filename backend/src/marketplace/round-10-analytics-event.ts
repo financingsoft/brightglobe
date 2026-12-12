@@ -61,6 +61,27 @@ export const marketplaceAnalyticsEventSchema = z.object({
 
 export type MarketplaceAnalyticsEvent = z.infer<typeof marketplaceAnalyticsEventSchema>;
 
+export type MarketplaceBotClassification = "human" | "suspected" | "bot" | "unknown";
+
+/**
+ * Classify only from the transient User-Agent header. The raw header is never
+ * persisted. Known crawler signatures are excluded from primary metrics;
+ * common command-line/headless clients are marked suspected for conservative
+ * exclusion without treating the signal as an authorization decision.
+ */
+export function classifyMarketplaceAnalyticsUserAgent(
+  userAgent: string | null | undefined
+): MarketplaceBotClassification {
+  if (!userAgent?.trim()) return "unknown";
+  if (/\\b(?:googlebot|bingbot|duckduckbot|baiduspider|yandexbot|slurp|crawler|spider|facebookexternalhit|twitterbot|linkedinbot|semrushbot|ahrefsbot)\\b/i.test(userAgent)) {
+    return "bot";
+  }
+  if (/\\b(?:curl|wget|python-requests|python-urllib|go-http-client|httpie|headlesschrome|phantomjs|selenium|playwright|puppeteer)\\b/i.test(userAgent)) {
+    return "suspected";
+  }
+  return "human";
+}
+
 export type MarketplaceMetric =
   | "impression"
   | "detail_view"
@@ -74,7 +95,7 @@ export type MarketplaceMetric =
 export function classifyMarketplaceMetric(
   event: Pick<MarketplaceAnalyticsEvent, "eventName" | "verificationEvidenceId" | "botClassification">
 ): MarketplaceMetric {
-  if (event.botClassification === "bot") return "not_a_metric";
+  if (event.botClassification === "bot" || event.botClassification === "suspected") return "not_a_metric";
   switch (event.eventName) {
     case "impression": return "impression";
     case "detail_view": return "detail_view";

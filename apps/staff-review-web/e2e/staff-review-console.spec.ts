@@ -343,7 +343,7 @@ test("platform analytics is permission-gated and exports only privacy-minimized 
           "Content-Type": "text/csv; charset=utf-8",
           "Content-Disposition": 'attachment; filename="globe-play-staff-analytics-2026-12-06-to-2026-12-12.csv"'
         },
-        body: "\\uFEFF" + '"scope","date_utc","impression","download_completed"\\r\\n"total","2026-12-06/2026-12-12","SUPPRESSED","NOT_INSTRUMENTED"'
+        body: "\uFEFF" + '"scope","date_utc","impression","download_completed"\r\n"total","2026-12-06/2026-12-12","SUPPRESSED","NOT_INSTRUMENTED"'
       });
       return;
     }

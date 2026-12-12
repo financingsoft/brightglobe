@@ -379,3 +379,13 @@ The staff-wide analytics read and CSV export endpoints now append globe.play.ana
 This closes automated implementation coverage for staff analytics access auditing only. It does not provision production HMAC keys, complete key rotation or Staging verification, add an external signed checkpoint, assign staff analytics permissions, or mitigate all analytics differencing attacks. No schema migration, new Worker, Queue, database, provider, shared Neon mutation or deployment was introduced.
 
 Status: MERGED / EXACT-HEAD CI PASSED / POST-MERGE CI PASSED / STAGING_NOT_VERIFIED. Round 10 remains IN_PROGRESS / NOT ACCEPTED.
+
+## Round 10 incident authorization and idempotency integration evidence — PR #209 merged (2026-12-12)
+
+PR #209 was squash-merged to main as feec699582d65fde43cdf21b8f152e0462b7ad22 from exact head eab2a5da66be981556092cd8824048b457ce07de. Backend CI, Validate BrightGlobe backend and Globe Play Contract Guard passed on the exact head and on the post-merge main push.
+
+PostgreSQL integration coverage now verifies incident create replay and idempotency-key payload conflict, update replay and payload conflict, optimistic version conflict, forward-only status transitions, and exactly one incident event/HMAC audit event per successful mutation. Route tests verify unauthenticated callers are denied access to operational health, incident list/detail, create and update endpoints. The integration fixture uses the shared integration-test audit key and an outer Drizzle transaction so append-only audit rows and test principals roll back.
+
+This closes automated test coverage for the existing incident service and unauthenticated route boundary. It does not prove production staff permission grants, real step-up challenge acceptance, named commander/on-call coverage, alert delivery, audit key custody, restore RPO/RTO, or Staging tabletop/restore execution. No production environment or shared database was changed.
+
+Status: MERGED / EXACT-HEAD CI PASSED / POST-MERGE CI PASSED / STAGING_NOT_VERIFIED. Round 10 remains IN_PROGRESS / NOT ACCEPTED.

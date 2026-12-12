@@ -24,7 +24,13 @@ const METRICS = [
 
 type MetricName = typeof METRICS[number];
 
-function emptyMetrics(): Record<MetricName, number> {
+export const MINIMUM_ANALYTICS_COHORT_SIZE = 5;
+
+export function applyAnalyticsCohortThreshold(eventCount: number, distinctUsers: number): number | null {
+  return distinctUsers >= MINIMUM_ANALYTICS_COHORT_SIZE ? eventCount : null;
+}
+
+function emptyMetrics(): Record<MetricName, number | null> {
   return {
     impression: 0, detail_view: 0, search_result_click: 0, outbound_store_click: 0,
     download_authorized: 0, download_started: 0, download_completed: 0, install_verified: 0
@@ -71,7 +77,8 @@ export async function getDeveloperAnalytics(db: Database, input: DeveloperAnalyt
   const where = and(...predicates);
   const byEvent = await db.select({
     eventName: marketplaceAnalyticsEvents.eventName,
-    total: count()
+    total: count(),
+    distinctUsers: sql<number>`count(distinct ${marketplaceAnalyticsEvents.canonicalUserId})::int`
   }).from(marketplaceAnalyticsEvents)
     .innerJoin(apps, eq(apps.id, marketplaceAnalyticsEvents.appId))
     .where(where)
@@ -81,7 +88,8 @@ export async function getDeveloperAnalytics(db: Database, input: DeveloperAnalyt
   const byDay = await db.select({
     date: dayKey,
     eventName: marketplaceAnalyticsEvents.eventName,
-    total: count()
+    total: count(),
+    distinctUsers: sql<number>`count(distinct ${marketplaceAnalyticsEvents.canonicalUserId})::int`
   }).from(marketplaceAnalyticsEvents)
     .innerJoin(apps, eq(apps.id, marketplaceAnalyticsEvents.appId))
     .where(where)
@@ -90,13 +98,13 @@ export async function getDeveloperAnalytics(db: Database, input: DeveloperAnalyt
 
   const totals = emptyMetrics();
   for (const row of byEvent) {
-    if ((METRICS as readonly string[]).includes(row.eventName)) totals[row.eventName as MetricName] = row.total;
+    if ((METRICS as readonly string[]).includes(row.eventName)) totals[row.eventName as MetricName] = applyAnalyticsCohortThreshold(row.total, row.distinctUsers);
   }
-  const daily = new Map<string, Record<MetricName, number>>();
+  const daily = new Map<string, Record<MetricName, number | null>>();
   for (const row of byDay) {
     if (!(METRICS as readonly string[]).includes(row.eventName)) continue;
     const values = daily.get(row.date) ?? emptyMetrics();
-    values[row.eventName as MetricName] = row.total;
+    values[row.eventName as MetricName] = applyAnalyticsCohortThreshold(row.total, row.distinctUsers);
     daily.set(row.date, values);
   }
 

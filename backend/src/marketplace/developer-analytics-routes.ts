@@ -54,7 +54,14 @@ export function createDeveloperAnalyticsRoutes(dependencies: DeveloperAnalyticsR
       }
     }
 
-    const query = context.req.query();
+    const params = new URL(context.req.url).searchParams;
+    const allowedQueryKeys = new Set(["from", "to", "appId"]);
+    const queryKeys = [...params.keys()];
+    if (queryKeys.some((key) => !allowedQueryKeys.has(key)) ||
+        ["from", "to", "appId"].some((key) => params.getAll(key).length > 1)) {
+      return respond(context, { error: { code: "INVALID_INPUT", message: "The analytics query contains unsupported or repeated parameters." } }, 400);
+    }
+    const query = Object.fromEntries(params.entries());
     const fromParsed = date.safeParse(query.from);
     const toParsed = date.safeParse(query.to);
     if (!fromParsed.success || !toParsed.success) {
@@ -72,11 +79,6 @@ export function createDeveloperAnalyticsRoutes(dependencies: DeveloperAnalyticsR
     if (query.appId && !uuid.safeParse(query.appId).success) {
       return respond(context, { error: { code: "INVALID_INPUT", message: "appId must be a UUID." } }, 400);
     }
-    const allowedQueryKeys = new Set(["from", "to", "appId"]);
-    if (Object.keys(query).some((key) => !allowedQueryKeys.has(key))) {
-      return respond(context, { error: { code: "INVALID_INPUT", message: "The analytics query contains unsupported parameters." } }, 400);
-    }
-
     try {
       const data = await dependencies.getAnalytics({
         developerId,

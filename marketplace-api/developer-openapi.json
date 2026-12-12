@@ -4420,7 +4420,7 @@
       "get": {
         "operationId": "getDeveloperMarketplaceAnalytics",
         "summary": "Get privacy-minimized developer analytics aggregates",
-        "description": "Requires an active developer organization membership with owner, admin or analyst role. Returns aggregate event counts and UTC daily buckets only; raw event rows, user identifiers, session identifiers and precise location are never returned. Bot and suspected-automation events are excluded. The inclusive date range is limited to 90 calendar days. Download and verified-install metrics remain separate; verified installs are only counted when a trusted evidence reference exists.",
+        "description": "Requires an active developer organization membership with owner, admin or analyst role. Returns aggregate event counts and UTC daily buckets only; raw event rows, user identifiers, session identifiers and precise location are never returned. Bot and suspected-automation events are excluded. Each total metric and UTC daily metric is disclosed only when at least five distinct signed-in canonical users contributed to that bucket; null means suppressed below this minimum cohort, while zero means no eligible events. The inclusive date range is limited to 90 calendar days. Download and verified-install metrics remain separate; verified installs are only counted when a trusted evidence reference exists.",
         "parameters": [
           {
             "name": "developerId",

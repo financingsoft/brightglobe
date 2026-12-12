@@ -77,3 +77,13 @@ test("developer analytics fails closed when the rate limiter is unavailable", as
   assert.equal(response.status, 503);
   assert.equal(calls.length, 0);
 });
+
+
+test("developer analytics rejects duplicate query parameters instead of accepting ambiguous values", async () => {
+  const { app, calls } = setup();
+  const duplicateFrom = await app.request("/developers/" + developerId + "/analytics?from=2026-12-01&from=2026-12-02&to=2026-12-07");
+  const duplicateApp = await app.request("/developers/" + developerId + "/analytics?from=2026-12-01&to=2026-12-07&appId=018f47b2-5c20-7a00-8000-000000000003&appId=018f47b2-5c20-7a00-8000-000000000004");
+  assert.equal(duplicateFrom.status, 400);
+  assert.equal(duplicateApp.status, 400);
+  assert.equal(calls.length, 0);
+});

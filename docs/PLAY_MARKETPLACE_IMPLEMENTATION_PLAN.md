@@ -590,3 +590,8 @@ PR #196 was squash-merged as b0ca704c9ecd09303e7ea941ed7e53731827e25a from exact
 ### PR #199 — independent JDK ZIP parser cross-check
 
 PR #199 was merged as 60e782acb5542b7b3b8070316263aed1940e3aad from exact head f557cef0c0a33e7a180d44a851b4349033547650. All four exact-head checks passed. JDK 21 ZipFile cross-checked classic ZIP, valid ZIP64, compressed 64 MiB, expanded-size, entry-count, invalid ZIP64 offset and total expanded-size fixtures. A known parser divergence is recorded: JDK ZipFile accepts the crafted multi-disk ZIP64 fixture while the Go preflight rejects it; the stricter Go rejection remains enforced by local workerd. This is bounded differential smoke evidence, not proof of Android apksig equivalence or exhaustive ZIP security. Hosted resource limits and LGPL-3.0 legal approval remain open.
+
+
+### Round 10 analytics minimum-cohort hardening — implementation in progress
+
+A follow-up to PR #201 applies a minimum cohort of five distinct signed-in canonical users to each developer analytics event total and UTC daily bucket. Buckets below the threshold are represented as `null`, distinct from an actual zero; anonymous-only events do not meet the threshold. Duplicate query parameters are rejected. This is a conservative privacy floor, not a complete defense against differencing across overlapping filters. Exact-head CI and review are required before this tranche is considered merged. No schema migration, Worker topology change, Staging deployment or Production action is included.

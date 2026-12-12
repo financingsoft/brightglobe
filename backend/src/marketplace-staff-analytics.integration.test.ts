@@ -31,7 +31,7 @@ test("staff platform analytics enforces read/export permissions and returns only
   const authUserIds = {
     read: "staff-analytics-read-" + createUuidV7(now.getTime()),
     export: "staff-analytics-export-" + createUuidV7(now.getTime() + 1),
-    exportOnly: "staff-analytics-none-" + createUuidV7(now.getTime() + 2)
+    exportOnly: "staff-analytics-export-only-" + createUuidV7(now.getTime() + 2)
   };
   const principalIds = {
     read: createUuidV7(now.getTime() + 3),
@@ -149,8 +149,8 @@ test("staff platform analytics enforces read/export permissions and returns only
     assert.equal(unauthenticated.status, 401);
 
     const exportOnlyCapabilities = await request("/api/v1/staff/play/analytics/capabilities", authUserIds.exportOnly);
-    assert.equal(noPermissionCapabilities.status, 200);
-    assert.deepEqual((await noPermissionCapabilities.json() as { data: unknown }).data, {
+    assert.equal(exportOnlyCapabilities.status, 200);
+    assert.deepEqual((await exportOnlyCapabilities.json() as { data: unknown }).data, {
       analyticsRead: false,
       analyticsExport: true
     });

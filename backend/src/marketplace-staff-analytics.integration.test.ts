@@ -163,12 +163,16 @@ test("staff platform analytics enforces read/export permissions and returns only
     );
     assert.equal(noAuditRead.status, 503, "staff analytics reads must fail closed when audit signing is unavailable");
 
+    const throttledKeys: string[] = [];
     const throttledApp = createStaffReviewApp({
       db,
       auth,
       allowedOrigins: ["https://staff.example.invalid"],
       rateLimiter: {
-        limit: async ({ key }) => ({ success: !key.startsWith("staff-analytics:") })
+        limit: async ({ key }) => {
+          throttledKeys.push(key);
+          return { success: !key.startsWith("staff-analytics:") };
+        }
       },
       auditKeyring: {
         activeKeyId: "integration-test",
@@ -180,6 +184,7 @@ test("staff platform analytics enforces read/export permissions and returns only
       { headers: { Origin: "https://staff.example.invalid", "X-Test-Auth-User": authUserIds.read } }
     );
     assert.equal(throttledRead.status, 429, "staff analytics reads must be throttled by canonical staff principal");
+    assert.ok(throttledKeys.includes("staff-analytics:" + principalIds.read), "analytics throttle key must use canonical staff principal ID");
     const throttledExport = await throttledApp.request(
       `/api/v1/staff/play/analytics/export?from=${utcDate}&to=${utcDate}`,
       { headers: { Origin: "https://staff.example.invalid", "X-Test-Auth-User": authUserIds.export } }

@@ -278,7 +278,7 @@
       "get": {
         "operationId": "exportStaffMarketplaceAnalytics",
         "summary": "Export aggregate-only Globe Play platform analytics as CSV",
-        "description": "Requires the separate globe.play.analytics.export permission. CSV contains only aggregate totals and UTC daily buckets, preserves SUPPRESSED and NOT_INSTRUMENTED markers, and excludes raw events and all user/session identifiers. Response is private no-store.",
+        "description": "Requires both globe.play.analytics.read and the separate globe.play.analytics.export permission. CSV contains only aggregate totals and UTC daily buckets, preserves SUPPRESSED and NOT_INSTRUMENTED markers, and excludes raw events and all user/session identifiers. Response is private no-store.",
         "security": [
           {
             "staffSessionCookie": []

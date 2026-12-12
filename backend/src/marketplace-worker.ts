@@ -23,6 +23,8 @@ import { createResendMarketplaceNotificationDelivery } from "./marketplace-notif
 import { dispatchMarketplaceNotificationEmails } from "./marketplace-notification-dispatcher.js";
 import { getMarketplaceNotificationPreferences, listMarketplaceNotifications, markMarketplaceNotificationRead, updateMarketplaceNotificationPreferences } from "./marketplace-notification-service.js";
 import { getDeveloperAnalytics } from "./services/marketplace-developer-analytics.js";
+import { pruneMarketplaceAnalyticsEvents } from "./services/marketplace-analytics-retention.js";
+import { shouldRunMarketplaceAnalyticsRetention } from "./marketplace/analytics-retention-schedule.js";
 import { bookmarkMarketplaceApp, followMarketplaceDeveloper, followMarketplaceDeveloperBySlug, getMarketplaceAppBookmarkStatus, getMarketplaceDeveloperFollowStatusBySlug, listMarketplaceUserLibrary, removeMarketplaceAppBookmark, unfollowMarketplaceDeveloper, unfollowMarketplaceDeveloperBySlug } from "./marketplace-user-interactions.js";
 import { editMarketplaceReview, getMarketplaceReviewVoteStatuses, listMarketplaceUserReviews, submitMarketplaceReview, voteOnMarketplaceReview, withdrawMarketplaceReview } from "./marketplace-reviews.js";
 import { createMarketplacePublisherResponse, editMarketplacePublisherResponse, getMarketplacePublisherResponse } from "./marketplace-publisher-responses.js";
@@ -49,6 +51,7 @@ interface MarketplacePrivateBindings extends WorkerBindings {
   ARTIFACT_QUARANTINE_BUCKET_NAME?: string;
   APK_SCAN_DATABASE_URL?: string;
   NOTIFICATION_DISPATCH_ENABLED?: string;
+  ANALYTICS_RETENTION_ENABLED?: string;
   APK_SCAN_ENABLED?: string;
   OPSWAT_API_KEY?: string;
   OPSWAT_COMMERCIAL_USE_APPROVED?: string;
@@ -118,6 +121,34 @@ const worker = {
         }
       } else {
         console.error("[globe-play-private] Notification dispatch is enabled but its database or Resend configuration is incomplete");
+      }
+    }
+    if (shouldRunMarketplaceAnalyticsRetention({
+      enabled: bindings.ANALYTICS_RETENTION_ENABLED === "true",
+      scheduledTime: _controller.scheduledTime
+    })) {
+      const retentionDatabaseUrl = bindings.DATABASE_URL?.trim() ?? "";
+      if (!retentionDatabaseUrl) {
+        console.error("[globe-play-private] Analytics retention is enabled but DATABASE_URL is missing");
+      } else {
+        const retentionDatabase = createDatabase(retentionDatabaseUrl);
+        try {
+          const outcome = await pruneMarketplaceAnalyticsEvents(retentionDatabase.db, {
+            now: new Date(_controller.scheduledTime)
+          });
+          console.info("[globe-play-private] Analytics retention cycle", outcome);
+          if (outcome.hasMore) console.warn("[globe-play-private] Analytics retention backlog remains after the bounded daily batch");
+        } catch (error) {
+          console.error("[globe-play-private] Analytics retention cycle failed", {
+            errorType: error instanceof Error ? error.name : "unknown"
+          });
+        } finally {
+          await retentionDatabase.pool.end().catch((error: unknown) =>
+            console.error("[globe-play-private] Analytics retention database cleanup failed", {
+              errorType: error instanceof Error ? error.name : "unknown"
+            })
+          );
+        }
       }
     }
     const databaseUrl = bindings.APK_SCAN_DATABASE_URL?.trim() ?? "";

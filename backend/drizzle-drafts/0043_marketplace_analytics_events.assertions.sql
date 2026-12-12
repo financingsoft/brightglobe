@@ -20,8 +20,9 @@ BEGIN
   END IF;
   IF to_regclass('marketplace.marketplace_analytics_app_occurred_idx') IS NULL
     OR to_regclass('marketplace.marketplace_analytics_name_occurred_idx') IS NULL
-    OR to_regclass('marketplace.marketplace_analytics_user_occurred_idx') IS NULL THEN
-    RAISE EXCEPTION 'analytics query indexes are incomplete';
+    OR to_regclass('marketplace.marketplace_analytics_user_occurred_idx') IS NULL
+    OR to_regclass('marketplace.marketplace_analytics_received_idx') IS NULL THEN
+    RAISE EXCEPTION 'analytics query and retention indexes are incomplete';
   END IF;
   IF EXISTS (
     SELECT 1 FROM information_schema.columns

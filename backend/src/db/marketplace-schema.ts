@@ -1151,6 +1151,7 @@ export const marketplaceAnalyticsEvents = marketplace.table("marketplace_analyti
   index("marketplace_analytics_app_occurred_idx").on(t.appId, t.occurredAt),
   index("marketplace_analytics_name_occurred_idx").on(t.eventName, t.occurredAt),
   index("marketplace_analytics_user_occurred_idx").on(t.canonicalUserId, t.occurredAt),
+  index("marketplace_analytics_received_idx").on(t.receivedAt),
   check("marketplace_analytics_event_name_check", sql.raw("event_name IN ('impression','detail_view','search','search_result_click','bookmark','follow_developer','outbound_store_click','download_authorized','download_started','download_completed','install_verified','review_submitted','report_submitted','release_published')")),
   check("marketplace_analytics_schema_version_check", sql.raw("schema_version = 1")),
   check("marketplace_analytics_platform_check", sql.raw("platform IN ('android','ios','web','unknown')")),

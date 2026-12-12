@@ -14,6 +14,8 @@ Each event includes event_id, schema_version, event_name, occurred_at, received_
 
 Use a transactional outbox for business events that must be emitted reliably, Cloudflare Queues for asynchronous processing and idempotent consumers. Deduplicate by event_id/request_id. Apply bot filtering, event validation, retention and late-arrival handling. Store raw event data only as long as operationally necessary; aggregate daily/hourly metrics for dashboards.
 
+Round 10 proposes a 90-day online raw-event retention window measured from server receipt time (not client event time). A daily 03:00 UTC cleanup is bounded to at most 10 batches of 1,000 rows, ordered by received_at. The existing private Worker feature flag defaults false in base and Staging config; it must remain disabled until the analytics draft migration, least-privilege delete/retention capability and Staging rehearsal are approved. This online-table policy does not establish deletion from database backups/PITR copies or other immutable archives.
+
 ## 4. Metric definitions
 
 - Impressions: eligible rendered app cards, deduplicated by defined session/window.

@@ -20,6 +20,7 @@
     "ARTIFACT_QUARANTINE_BUCKET_NAME": "globe-play-artifacts-quarantine",
     "APK_SCAN_ENABLED": "false",
     "NOTIFICATION_DISPATCH_ENABLED": "false",
+    "ANALYTICS_RETENTION_ENABLED": "false",
     "APK_SCAN_POLICY_NAME": "standard",
     "APK_SCAN_COST_CEILING_MICRO_USD": "0",
     "APK_SCAN_MONTHLY_COST_CEILING_MICRO_USD": "0"
@@ -42,10 +43,11 @@
         "DEVELOPER_INVITATION_LINK_ORIGIN": "https://open-staging.globeapps.com",
         "ARTIFACT_QUARANTINE_BUCKET_NAME": "globe-play-artifacts-quarantine-staging",
         "APK_SCAN_ENABLED": "false",
-    "NOTIFICATION_DISPATCH_ENABLED": "false",
+        "NOTIFICATION_DISPATCH_ENABLED": "false",
+        "ANALYTICS_RETENTION_ENABLED": "false",
         "APK_SCAN_POLICY_NAME": "standard",
-    "APK_SCAN_COST_CEILING_MICRO_USD": "0",
-    "APK_SCAN_MONTHLY_COST_CEILING_MICRO_USD": "0"
+        "APK_SCAN_COST_CEILING_MICRO_USD": "0",
+        "APK_SCAN_MONTHLY_COST_CEILING_MICRO_USD": "0"
       }
     }
   },

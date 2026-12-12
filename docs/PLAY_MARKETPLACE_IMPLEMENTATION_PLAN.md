@@ -607,3 +607,10 @@ PostgreSQL integration assertions cover the trusted event rows and idempotency b
 ## Round 10 developer analytics dashboard — implementation branch
 
 Added the private developer-console analytics page at `/organizations/{developerId}/analytics`. It consumes the existing tenant-scoped aggregate API, provides UTC date filtering (1–90 inclusive days), an optional app filter, eight aggregate metric cards and daily activity rows. The UI distinguishes suppressed values from zero, explains bot filtering and the download-vs-install distinction, and is responsive on desktop/mobile. Access remains server-enforced for active owner/admin/analyst memberships; the route is private, dynamic and noindex. The route policy manifest is updated. Aggregate-only CSV export is implemented client-side from the same role-authorized response, preserving SUPPRESSED/NOT_INSTRUMENTED states, formula-escaping text cells and excluding user/session identifiers. Admin-wide dashboard remains OPEN. Download authorization/start/completion and verified-install cards explicitly show not instrumented until trusted server-side producers exist, rather than displaying false zero values. Those producers remain OPEN.
+
+
+## Round 10 analytics raw-event retention — implementation branch
+
+Added a 90-day online raw-event retention policy measured from server receipt time, with a daily 03:00 UTC trigger using the existing private Worker schedule. Cleanup is ordered by received_at and bounded to 10 batches × 1,000 rows per run; a backlog indicator is logged. Added the received_at index to the draft-only 0043 schema and SQL assertions, plus unit and PostgreSQL integration tests.
+
+Safety gate: `ANALYTICS_RETENTION_ENABLED` is false in both base and Staging Wrangler config. The draft 0043 migration still has no worker DELETE grant. Do not enable the feature until the exact least-privilege retention permission and Staging migration/rehearsal are approved. This policy does not cover Neon PITR/backups or external archives, and no production data has been deleted.

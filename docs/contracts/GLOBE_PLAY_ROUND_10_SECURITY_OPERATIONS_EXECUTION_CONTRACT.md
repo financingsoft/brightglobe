@@ -69,6 +69,7 @@ Do not create a second identity provider, parallel staff principal, duplicate qu
 - Event rows are stored in `marketplace.marketplace_analytics_events`; the additive SQL is draft-only at `backend/drizzle-drafts/0043_marketplace_analytics_events.sql`. The endpoint is private no-store and its OpenAPI and route-policy entries are updated in the same change.
 - Collect no precise location, raw IP in analytics, persistent device fingerprint, or unnecessary user attributes. Security telemetry may retain limited IP/network indicators only under a separately documented short retention and access policy.
 - Apply coarse geography, minimum cohort thresholds, tenant isolation, retention/deletion policy, bot filtering, and export permission checks.
+- Proposed online raw-event retention is 90 days from server receipt time. The existing private Worker's daily 03:00 UTC cleanup is bounded to 10 × 1,000 rows, ordered by received_at. `ANALYTICS_RETENTION_ENABLED` defaults false in base and Staging configuration and must remain disabled until the draft analytics migration, narrowly scoped database delete/retention permission, and an authorized Staging rehearsal are completed. This does not prove deletion from Neon PITR/backups or external archives.
 - Dashboards must label estimated, observed, and verified metrics accurately. Unknown external store installs remain unknown.
 
 ### 2.5 Notifications
@@ -102,7 +103,7 @@ The Globe Play web account surface consumes the existing authenticated notificat
 **Round 10 implementation evidence (partial):**
 - Staff-only incident command API and operational health endpoint are implemented on the existing Staff Review Worker. Incident mutations require the incident-manage permission, fresh session-bound step-up, optimistic version checks, idempotency and HMAC audit-chain append in the same transaction. Incident events are append-only at the database layer.
 - Incident response and backup/restore runbooks are drafted under `docs/runbooks/`. The health endpoint currently aggregates open incident severity, support backlog and notification dead-letter counts.
-- Neon PITR/retention configuration, R2 protection, approved RPO/RTO values, full scenario-specific playbooks and a Staging restore/tabletop rehearsal remain unverified or blocked. This PR does not claim backup or recovery readiness.
+- Neon PITR/backup retention, R2 protection, approved RPO/RTO values, full scenario-specific playbooks and a Staging restore/tabletop rehearsal remain unverified or blocked. The analytics online-table cleanup code is present but its feature flag remains false; no deletion has been activated. This PR does not claim backup or recovery readiness.
 
 ## 3. Security invariants
 
@@ -273,6 +274,7 @@ Status: IMPLEMENTED ON SYNC BRANCH / EXACT-HEAD CI PENDING. Advanced bot detecti
 | BLOCKED | App-update notifications | Marketplace release owner | Rebaseline and review the unintegrated Round 9 release branch against current main; merge and verify a real release/distribution state machine before emitting publication events. |
 | BLOCKED | External signed audit checkpoints / immutable off-database retention | Security + database/storage owners | Select and approve checkpoint signing-key custody, external retention target and truncation-detection rehearsal. |
 | BLOCKED | Neon restore capability and RPO/RTO | Database owner | Confirm the repository-to-Neon project binding, approve retention/plan decision and RPO/RTO, then perform an authorized Staging PITR restore/tabletop. |
+| BLOCKED | Analytics raw-event retention activation | Database + Cloudflare Worker owners | Keep `ANALYTICS_RETENTION_ENABLED=false`; approve the draft 0043 migration, narrow delete/retention permission for the existing private Worker, and an authorized Staging retention rehearsal before enabling the daily 90-day cleanup. |
 | BLOCKED | Globe Play R2 artifact storage and Worker bindings | Cloudflare resource owner | Approve the exact quarantine/approved bucket set, lifecycle/lock policy and Staging bindings; verify resources before Worker activation. |
 | BLOCKED | Incident escalation roster and alert thresholds | Incident/on-call owner | Assign named on-call contacts and approve severity thresholds, acknowledgement/quiet-hours policy and delivery channels; then configure and test. |
 | BLOCKED | Formal staff privilege assignments | Security/product owner | Approve individual staff principal grants through existing dual-control governance; catalog registration alone does not grant roles. |

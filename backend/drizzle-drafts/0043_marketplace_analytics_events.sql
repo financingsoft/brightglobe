@@ -41,6 +41,8 @@ CREATE INDEX marketplace_analytics_name_occurred_idx
   ON marketplace.marketplace_analytics_events(event_name, occurred_at);
 CREATE INDEX marketplace_analytics_user_occurred_idx
   ON marketplace.marketplace_analytics_events(canonical_user_id, occurred_at);
+CREATE INDEX marketplace_analytics_received_idx
+  ON marketplace.marketplace_analytics_events(received_at);
 
 -- Draft privileges are intentionally omitted until the dedicated Staging API
 -- role and its tenant-scoped access path are verified. Never grant public access.

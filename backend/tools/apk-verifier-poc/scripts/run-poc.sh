@@ -136,7 +136,7 @@ def make_zip64(path, entries_on_disk=1, total_entries=1, locator_offset=None):
     with zipfile.ZipFile(base, "w", compression=zipfile.ZIP_STORED) as archive:
         archive.writestr("payload.bin", b"x")
     raw = bytearray(base.read_bytes())
-    eocd = raw.rfind(b"PK\\x05\\x06")
+    eocd = raw.rfind(b"PK\x05\x06")
     if eocd < 0:
         raise SystemExit("Could not locate classic EOCD for ZIP64 fixture")
     classic = bytearray(raw[eocd:eocd + 22])

@@ -67,7 +67,7 @@ test("staff platform analytics enforces read/export permissions and returns only
     })));
     await db.insert(staffRoles).values((Object.keys(roleIds) as Array<keyof typeof roleIds>).map((key) => ({
       id: roleIds[key],
-      roleKey: "ci_staff_analytics_" + key + "_" + roleIds[key].slice(-8),
+      roleKey: "ci_staff_analytics_" + key.toLowerCase() + "_" + roleIds[key].slice(-8),
       displayName: "CI Staff Analytics " + key,
       status: "active" as const,
       createdAt: now

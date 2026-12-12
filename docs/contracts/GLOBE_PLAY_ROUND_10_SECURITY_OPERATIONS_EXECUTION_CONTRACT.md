@@ -337,3 +337,8 @@ The isolated verifier POC now checks ZIP entry count and declared expanded sizes
 ## ZIP metadata preflight evidence — PR #189 merged
 
 PR #189 (b71037ad06da483d672ae171239bbc2cbc6ebb16) passed the exact-head POC, Backend CI, Marketplace Contract Guard and backend validation checks. Local workerd rejected 10,001 entries and declared expanded size over 128 MiB before Avast verification. The 32 MiB streaming request-body ceiling, malformed/truncated APK rejection and valid-verification recovery tests also passed. Limits are experimental only; actual compressed expansion, ZIP64 edge cases, parser differential fuzzing, total isolate memory, hosted CPU and legal approval remain unverified.
+
+
+## Compressed ZIP expansion evidence — PR #192 merged
+
+PR #192 (81ca3e3e54c748047d8e3e0a48edcaa162302eac) passed the exact-head POC, Backend CI, Marketplace Contract Guard and backend validation checks. Local workerd verified a valid v1-signed APK with 64 MiB expanded payload from a 68,268-byte compressed APK in 431 ms; a two-entry APK with 128 MiB+ total declared expanded data was rejected before signature verification. This is a bounded fixture, not comprehensive decompression-bomb coverage or hosted resource evidence. ZIP64 adversarial cases, fuzzing, total isolate memory, hosted CPU and LGPL legal approval remain open.

@@ -461,3 +461,8 @@ The isolated Go/Wasm wrapper adds a preflight using Go's standard `archive/zip` 
 ### ZIP metadata preflight verification — PR #189 merged
 
 PR #189 (b71037ad06da483d672ae171239bbc2cbc6ebb16) passed all four exact-head checks. Local workerd rejected the 10,001-entry archive and the metadata-only archive declaring over 128 MiB expanded size before signature verification; valid v3/v1 fixtures and malformed/oversized request handling remained green. Provisional limits remain POC-only. Actual compressed expansion, ZIP64 edge cases, parser differential fuzzing, hosted memory/CPU and LGPL legal approval remain open.
+
+
+### Compressed APK expansion evidence — PR #192 merged
+
+PR #192 (81ca3e3e54c748047d8e3e0a48edcaa162302eac) passed all four exact-head checks. A real compressed v1 APK with 64 MiB expanded payload (68,268-byte input) verified in local workerd in 431 ms. A signed APK with two 64 MiB expanded entries was rejected by the total expanded-size ceiling before signature verification. This confirms one bounded high-compression path and the total-size rejection path; it is not a comprehensive ZIP bomb audit. ZIP64 edge cases, parser fuzzing, hosted total memory/CPU and legal approval remain open. POC limits are not product policy.

@@ -631,3 +631,11 @@ The capabilities endpoint returns only the current active staff principal's read
 - PR #208 exact-head Backend CI, Validate BrightGlobe backend and Contract Guard all passed. The post-merge main push Backend CI, backend validation and Contract Guard also all passed.
 
 These merges establish automated implementation evidence only. Staff read/export permissions remain unassigned pending dual-control access governance; audit key provisioning/rotation and Staging rehearsal, external signed checkpoints, analytics retention activation, trusted event producers, and differencing-attack governance remain OPEN/BLOCKED. No shared Neon migration, production deployment, R2 provisioning or provider activation was performed. Phase 6 and Round 10 remain OPEN / NOT ACCEPTED.
+
+## Round 10 incident authorization and idempotency test evidence — 2026-12-12
+
+- PR #209 merged (feec699582d65fde43cdf21b8f152e0462b7ad22): added PostgreSQL integration coverage for incident creation/update replay, idempotency-key payload conflicts, optimistic version conflicts, forward-only lifecycle enforcement, and HMAC audit event uniqueness.
+- Added negative route tests proving unauthenticated callers cannot access operations health, incident list/detail, create or update endpoints.
+- Exact-head Backend CI, Validate BrightGlobe backend and Contract Guard passed; all three post-merge main push checks also passed.
+
+This is automated authorization/workflow evidence, not a live staff-access grant, HMAC key provisioning exercise, Staging incident drill, or production recovery acceptance. Incident commander roster, alert thresholds, restore RPO/RTO and Staging recovery rehearsal remain OPEN/BLOCKED. Round 10 remains IN_PROGRESS / NOT ACCEPTED.

@@ -86,6 +86,30 @@ jarsigner -keystore "$TMP/globe-poc.p12" -storetype PKCS12 \
   -sigalg SHA256withRSA -signedjar "$TMP/large-v1.apk" \
   "$TMP/large-unsigned.apk" globe-poc
 
+# Build metadata-only ZIP abuse fixtures. Their tiny actual payloads avoid
+# allocating the declared expanded sizes while exercising preflight limits.
+python3 - "$TMP/expanded-size-over-limit.zip" "$TMP/entry-count-over-limit.zip" <<'PY'
+from pathlib import Path
+import struct
+import sys
+import zipfile
+
+expanded_path = Path(sys.argv[1])
+with zipfile.ZipFile(expanded_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+    archive.writestr("payload.bin", b"A" * 1024)
+expanded = bytearray(expanded_path.read_bytes())
+central = expanded.rfind(b"PK\\x01\\x02")
+if central < 0:
+    raise SystemExit("Could not locate ZIP central directory fixture")
+struct.pack_into("<I", expanded, central + 24, 128 * 1024 * 1024 + 1)
+expanded_path.write_bytes(expanded)
+
+entries_path = Path(sys.argv[2])
+with zipfile.ZipFile(entries_path, "w", compression=zipfile.ZIP_STORED) as archive:
+    for index in range(10_001):
+        archive.writestr(f"entry-{index:05d}.bin", b"x")
+PY
+
 WORKER_DIR="$ROOT/worker"
 BACKEND_ROOT="$(cd "$ROOT/../.." && pwd)"
 mkdir -p "$WORKER_DIR/src"
@@ -108,6 +132,8 @@ fi
 BACKEND_ROOT="$BACKEND_ROOT" \
 WRANGLER_CONFIG="$WORKER_DIR/wrangler.jsonc" \
 SMALL_FIXTURE="$FIXTURE" LARGE_FIXTURE="$TMP/large-v1.apk" \
+ZIP_BOMB_FIXTURE="$TMP/expanded-size-over-limit.zip" \
+ENTRY_COUNT_FIXTURE="$TMP/entry-count-over-limit.zip" \
 node "$ROOT/scripts/workerd-smoke.cjs"
 
 WASM_BYTES="$(wc -c < "$TMP/apk-verifier.wasm")"

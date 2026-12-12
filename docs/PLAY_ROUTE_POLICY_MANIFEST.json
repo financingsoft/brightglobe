@@ -868,6 +868,48 @@
       "implementationStatus": "implemented"
     },
     {
+      "id": "staff-play-analytics-capabilities-api",
+      "pattern": "/api/v1/staff/play/analytics/capabilities",
+      "surface": "staff-review-api",
+      "access": "privileged",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "notes": "Returns only the authenticated active staff principal's analytics read/export capability booleans. Does not reveal role names or the full permission set.",
+      "implementationStatus": "implemented"
+    },
+    {
+      "id": "staff-play-analytics-read-api",
+      "pattern": "/api/v1/staff/play/analytics",
+      "surface": "staff-review-api",
+      "access": "privileged",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "notes": "Requires globe.play.analytics.read. Returns only global platform totals and UTC daily aggregates, suppresses cohorts below five distinct signed-in users, excludes bot/suspected traffic, and never exposes per-app, per-developer, raw-event, staff-actor, canonical-user or session identifiers.",
+      "implementationStatus": "implemented"
+    },
+    {
+      "id": "staff-play-analytics-export-api",
+      "pattern": "/api/v1/staff/play/analytics/export",
+      "surface": "staff-review-api",
+      "access": "privileged",
+      "cache": "private-no-store",
+      "ttlSeconds": 0,
+      "seo": "noindex",
+      "locale": "none",
+      "cacheKey": [],
+      "invalidationTags": [],
+      "notes": "Requires separate globe.play.analytics.export permission. Exports only aggregate totals and UTC daily buckets as CSV, preserves SUPPRESSED/NOT_INSTRUMENTED markers and excludes raw events and user/session identifiers.",
+      "implementationStatus": "implemented"
+    },
+    {
       "id": "staff-play-report-claim-api",
       "pattern": "/api/v1/staff/play-reports/{reportId}/claim",
       "surface": "staff-review-api",

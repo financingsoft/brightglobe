@@ -57,7 +57,7 @@ function parseStaffAnalyticsRange(requestUrl: string) {
   if (fromValues.length !== 1 || toValues.length !== 1) return null;
   const fromDate = fromValues[0]!;
   const toDate = toValues[0]!;
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(fromDate) || !/^\\d{4}-\\d{2}-\\d{2}$/.test(toDate)) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fromDate) || !/^\d{4}-\d{2}-\d{2}$/.test(toDate)) return null;
   const from = new Date(fromDate + "T00:00:00.000Z");
   const to = new Date(toDate + "T00:00:00.000Z");
   if (!Number.isFinite(from.getTime()) || !Number.isFinite(to.getTime())) return null;

@@ -89,6 +89,8 @@ jarsigner -keystore "$TMP/globe-poc.p12" -storetype PKCS12 \
 # Exercise real compressed expansion at the per-entry POC ceiling, then a
 # multi-entry archive whose actual expanded total exceeds the total ceiling.
 mkdir -p "$TMP/compressed-single" "$TMP/compressed-total"
+unzip -p "$FIXTURE" AndroidManifest.xml > "$TMP/compressed-single/AndroidManifest.xml"
+cp "$TMP/compressed-single/AndroidManifest.xml" "$TMP/compressed-total/AndroidManifest.xml"
 dd if=/dev/zero of="$TMP/compressed-single/payload.bin" bs=1M count=64 status=none
 cp "$TMP/compressed-single/payload.bin" "$TMP/compressed-total/first.bin"
 cp "$TMP/compressed-single/payload.bin" "$TMP/compressed-total/second.bin"

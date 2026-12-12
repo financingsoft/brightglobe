@@ -29,13 +29,24 @@ The local workerd harness verifies two overlapping client requests for the v3 fi
 
 The Worker performs synchronous verification within one isolate. Overlapping client requests do not prove parallel CPU execution, sustained concurrency safety or throughput.
 
+## ZIP metadata preflight
+
+Before invoking Avast, the Go/Wasm wrapper uses Go's standard `archive/zip` reader and a bounded end-of-central-directory scan. The experiment-only guardrails are:
+- Maximum 10,000 ZIP entries.
+- Maximum 64 MiB declared expanded size for one entry.
+- Maximum 128 MiB total declared expanded size.
+- Reject encrypted and multi-disk ZIP archives.
+- Check ZIP64 entry counts before constructing the full central-directory file list.
+
+These are POC safety ceilings for evaluation, not approved Marketplace product policy or a substitute for a full APK/ZIP security review. The CI fixtures include a tiny ZIP whose central directory falsely declares more than 128 MiB expanded data, and a ZIP with 10,001 entries. The metadata fixture does not actually decompress 128 MiB; it proves that the declared size is rejected before APK signature verification.
+
 ## Measurements and limits
 
 The harness records startup time, verification duration, request size, Wasm linear-memory allocation and complete local Wrangler dry-run bundle size. Wasm linear memory excludes JavaScript heap, request buffers and runtime overhead. Local workerd timings are not hosted Cloudflare CPU/SLO measurements.
 
 This POC does not yet establish:
 - Total isolate peak memory or worst-case CPU on hosted Cloudflare.
-- Decompression-bomb or archive-wide expanded-size ceilings.
+- Runtime decompression-bomb behavior for compressed payloads and archive-wide expanded-size enforcement beyond the declared central-directory metadata.
 - Sustained concurrency, fairness or throughput under load.
 - Robust handling of every malformed ZIP/APK structure.
 - APK Signature Scheme v4 or `.idsig` validation.

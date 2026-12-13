@@ -90,6 +90,17 @@ jarsigner -keystore "$TMP/globe-poc.p12" -storetype PKCS12 \
   -sigalg SHA256withRSA -signedjar "$TMP/large-v1.apk" \
   "$TMP/large-unsigned.apk" globe-poc
 
+# Generate a near-limit APK (28 MiB payload plus ZIP/signature metadata) to
+# exercise the existing 32 MiB streaming intake ceiling without exceeding it.
+mkdir -p "$TMP/near-limit-apk"
+unzip -p "$FIXTURE" AndroidManifest.xml > "$TMP/near-limit-apk/AndroidManifest.xml"
+dd if=/dev/zero of="$TMP/near-limit-apk/payload.bin" bs=1M count=28 status=none
+jar --create --file "$TMP/near-limit-unsigned.apk" --no-compress -C "$TMP/near-limit-apk" .
+jarsigner -keystore "$TMP/globe-poc.p12" -storetype PKCS12 \
+  -storepass changeit -keypass changeit -digestalg SHA-256 \
+  -sigalg SHA256withRSA -signedjar "$TMP/near-limit-v1.apk" \
+  "$TMP/near-limit-unsigned.apk" globe-poc
+
 # Exercise real compressed expansion at the per-entry POC ceiling, then a
 # multi-entry archive whose actual expanded total exceeds the total ceiling.
 mkdir -p "$TMP/compressed-single" "$TMP/compressed-total"
@@ -237,6 +248,7 @@ fi
 BACKEND_ROOT="$BACKEND_ROOT" \
 WRANGLER_CONFIG="$WORKER_DIR/wrangler.jsonc" \
 SMALL_FIXTURE="$FIXTURE" LARGE_FIXTURE="$TMP/large-v1.apk" \
+NEAR_LIMIT_FIXTURE="$TMP/near-limit-v1.apk" \
 COMPRESSED_FIXTURE="$TMP/compressed-64m-v1.apk" \
 EXPANDED_TOTAL_FIXTURE="$TMP/compressed-total-v1.apk" \
 ZIP64_FIXTURE="$TMP/zip64-large-v1.apk" \

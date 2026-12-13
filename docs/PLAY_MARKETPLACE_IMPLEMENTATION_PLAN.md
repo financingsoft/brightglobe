@@ -63,6 +63,10 @@ V1 must deliver a trustworthy, complete marketplace operating loop, not a thin c
 - [ ] Implement separate security approval, artifact promotion and withdrawal.
 - [ ] Implement short-lived signed download authorization only for approved artifacts.
 - [ ] Implement emergency takedown, cache invalidation and incident response.
+- [ ] Implement the Google Play cross-store sync connector per `docs/contracts/GLOBE_PLAY_GOOGLE_PLAY_CROSS_STORE_SYNC_AND_DELIVERY_CONTRACT.md`: publisher-authorized app binding, track/release selection, Generated APKs import, provenance and idempotent sync; reuse the existing artifact quarantine, scanner, approval and release pipeline.
+- [ ] Preserve Google-generated APK signatures and split targeting metadata; support atomic PackageInstaller split sessions and explicitly reject cross-store updates with incompatible signing identity/lineage.
+- [ ] Add Globe-owned R2/CDN asset-pack delivery for compatible apps; do not claim Play Asset Delivery fast-follow/on-demand works outside Play without the Globe client adapter.
+- [ ] Keep initial delivery on exact signed APKs; add verified file/chunk delta reconstruction only after baseline bandwidth/device-cost evidence.
 - [ ] Keep iOS on official store/TestFlight unless an eligible alternative distribution path is separately approved.
 
 ## Phase 5 — Discovery, community and operations
@@ -82,6 +86,7 @@ V1 must deliver a trustworthy, complete marketplace operating loop, not a thin c
 - [ ] Show verified installs only where trusted evidence exists.
 - [ ] Implement developer and admin dashboards, exports and metric definitions.
 - [ ] Implement notification preferences, app update alerts, review responses and policy notices.
+- [ ] Add Google Play source-sync status, imported release history, Globe publication status and user-facing update notifications; distinguish release detected, artifact approved, update available, download completed and installation confirmed.
 - [ ] Implement SEO, sitemap, localized URLs, structured metadata and share/deep links.
 
 **Round 10 implementation evidence (partial; Phase 6 remains OPEN):**

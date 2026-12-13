@@ -111,7 +111,7 @@ function mapGeneratedApks(value: unknown): GooglePlayGeneratedApks {
       for (const item of entries) {
         const metadata = asRecord(item);
         const downloadId = metadata?.downloadId;
-        if (typeof downloadId !== "string" || !downloadId.trim() || downloadId.length > 512) {
+        if (!metadata || typeof downloadId !== "string" || !downloadId.trim() || downloadId.length > 512) {
           throw new GooglePlayApiError("INVALID_RESPONSE", "Google Play returned an APK without a valid download ID.");
         }
         apks.push({ downloadId, kind, metadata });
@@ -124,7 +124,7 @@ function mapGeneratedApks(value: unknown): GooglePlayGeneratedApks {
     if (group.generatedUniversalApk !== undefined) {
       const metadata = asRecord(group.generatedUniversalApk);
       const downloadId = metadata?.downloadId;
-      if (typeof downloadId !== "string" || !downloadId.trim() || downloadId.length > 512) {
+      if (!metadata || typeof downloadId !== "string" || !downloadId.trim() || downloadId.length > 512) {
         throw new GooglePlayApiError("INVALID_RESPONSE", "Google Play returned an invalid universal APK.");
       }
       apks.push({ downloadId, kind: "universal", metadata });

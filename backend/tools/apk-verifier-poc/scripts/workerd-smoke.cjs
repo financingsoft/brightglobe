@@ -8,6 +8,7 @@ const backendRoot = process.env.BACKEND_ROOT;
 const configPath = process.env.WRANGLER_CONFIG;
 const smallFixture = fs.readFileSync(process.env.SMALL_FIXTURE);
 const largeFixture = fs.readFileSync(process.env.LARGE_FIXTURE);
+const nearLimitFixture = fs.readFileSync(process.env.NEAR_LIMIT_FIXTURE);
 const compressedFixture = fs.readFileSync(process.env.COMPRESSED_FIXTURE);
 const expandedTotalFixture = fs.readFileSync(process.env.EXPANDED_TOTAL_FIXTURE);
 const zip64Fixture = fs.readFileSync(process.env.ZIP64_FIXTURE);
@@ -240,6 +241,14 @@ async function main() {
 
     const largeBurst = await verifyBatch(largeFixture, 2, "two-overlapping-16-mib-v1-requests");
     const large = largeBurst.results[0];
+    const nearLimitBurst = await verifyBatch(nearLimitFixture, 2, "two-overlapping-near-32-mib-v1-requests");
+    for (const result of nearLimitBurst.results) {
+      assert.equal(result.result.signatureSchemeId, 1, JSON.stringify(result));
+      assert.ok(result.inputBytes >= 28 * 1024 * 1024, JSON.stringify(result));
+      assert.ok(result.inputBytes <= 32 * 1024 * 1024, JSON.stringify(result));
+      assert.ok(result.wasmMemoryBytes > 0 && result.wasmMemoryBytes < 128 * 1024 * 1024, JSON.stringify(result));
+    }
+
     for (const result of largeBurst.results) {
       assert.equal(result.result.signatureSchemeId, 1, JSON.stringify(result));
       assert.ok(result.inputBytes >= 16 * 1024 * 1024, JSON.stringify(result));
@@ -274,6 +283,12 @@ async function main() {
         wasmMemoryBytes: large.wasmMemoryBytes,
       },
       largeV1Burst: largeBurst.summary,
+      nearLimitV1: {
+        inputBytes: nearLimitFixture.byteLength,
+        verifyMs: nearLimitBurst.results.map((result) => result.verifyMs),
+        wasmMemoryBytes: nearLimitBurst.results.map((result) => result.wasmMemoryBytes),
+      },
+      nearLimitV1Burst: nearLimitBurst.summary,
       compressedV1: {
         inputBytes: compressed.inputBytes,
         verifyMs: compressed.verifyMs,

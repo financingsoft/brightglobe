@@ -830,6 +830,50 @@ export const moderationCases = marketplace.table("moderation_cases", {
   check("moderation_cases_status_check", sql.raw("status IN ('open','investigating','actioned','dismissed','appealed','closed')"))
 ]);
 
+export const googlePlayOAuthAttempts = marketplace.table("google_play_oauth_attempts", {
+  id: uuid("id").primaryKey(),
+  developerId: uuid("developer_id").notNull().references(() => developers.id, { onDelete: "restrict" }),
+  appId: uuid("app_id").notNull().references(() => apps.id, { onDelete: "restrict" }),
+  canonicalUserId: uuid("canonical_user_id").notNull().references(() => canonicalUsers.id, { onDelete: "restrict" }),
+  packageName: varchar("package_name", { length: 255 }).notNull(),
+  stateHash: varchar("state_hash", { length: 64 }).notNull(),
+  encryptedPkceVerifier: jsonb("encrypted_pkce_verifier").$type<Record<string, unknown>>().notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  consumedAt: timestamp("consumed_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
+}, (t) => [
+  uniqueIndex("google_play_oauth_attempts_state_hash_uidx").on(t.stateHash),
+  index("google_play_oauth_attempts_expiry_idx").on(t.expiresAt),
+  index("google_play_oauth_attempts_app_created_idx").on(t.developerId, t.appId, t.createdAt),
+  check("google_play_oauth_attempts_state_hash_check", sql.raw("length(state_hash) = 64 AND state_hash !~ '[^a-f0-9]'")),
+  check("google_play_oauth_attempts_package_check", sql.raw("length(btrim(package_name)) BETWEEN 3 AND 255")),
+  check("google_play_oauth_attempts_expiry_check", sql.raw("expires_at > created_at")),
+  check("google_play_oauth_attempts_verifier_envelope_check", sql.raw("encrypted_pkce_verifier ?& ARRAY['version','keyId','iv','ciphertext']"))
+]);
+
+export const googlePlayCredentials = marketplace.table("google_play_credentials", {
+  id: uuid("id").primaryKey(),
+  developerId: uuid("developer_id").notNull().references(() => developers.id, { onDelete: "restrict" }),
+  appId: uuid("app_id").notNull().references(() => apps.id, { onDelete: "restrict" }),
+  packageName: varchar("package_name", { length: 255 }).notNull(),
+  encryptedRefreshToken: jsonb("encrypted_refresh_token").$type<Record<string, unknown>>().notNull(),
+  scopes: text("scopes").array().notNull(),
+  status: varchar("status", { length: 16 }).notNull().default("active"),
+  connectedByCanonicalUserId: uuid("connected_by_canonical_user_id").notNull().references(() => canonicalUsers.id, { onDelete: "restrict" }),
+  connectedAt: timestamp("connected_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  lastTokenRefreshAt: timestamp("last_token_refresh_at", { withTimezone: true })
+}, (t) => [
+  uniqueIndex("google_play_credentials_developer_app_uidx").on(t.developerId, t.appId),
+  index("google_play_credentials_status_updated_idx").on(t.status, t.updatedAt),
+  check("google_play_credentials_package_check", sql.raw("length(btrim(package_name)) BETWEEN 3 AND 255")),
+  check("google_play_credentials_status_check", sql.raw("status IN ('active','revoked','reauthorization_required')")),
+  check("google_play_credentials_revocation_check", sql.raw("(status = 'revoked' AND revoked_at IS NOT NULL) OR (status <> 'revoked' AND revoked_at IS NULL)")),
+  check("google_play_credentials_envelope_check", sql.raw("encrypted_refresh_token ?& ARRAY['version','keyId','iv','ciphertext']")),
+  check("google_play_credentials_scopes_check", sql.raw("cardinality(scopes) > 0 AND 'https://www.googleapis.com/auth/androidpublisher' = ANY(scopes)"))
+]);
+
 export const auditEvents = marketplace.table("audit_events", {
   id: uuid("id").primaryKey(),
   actorCanonicalUserId: uuid("actor_canonical_user_id").references(() => canonicalUsers.id, { onDelete: "restrict" }),
@@ -1341,6 +1385,8 @@ export const supportCaseEvents = marketplace.table("support_case_events", {
 ]);
 
 export const marketplaceSchema = {
+  googlePlayOAuthAttempts,
+  googlePlayCredentials,
   developers,
   developerMemberships,
   developerInvitations,

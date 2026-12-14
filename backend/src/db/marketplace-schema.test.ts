@@ -297,3 +297,12 @@ test("Google Play sync job and APK metadata schema have matching draft SQL", () 
   assert.match(migration, /targeting_info jsonb/i);
   assert.match(migration, /object_key LIKE 'quarantine\/google-play\/%'/i);
 });
+
+test("Google Play sync event is allowed by both Drizzle and draft outbox migration", () => {
+  const schema = readFileSync(new URL("./marketplace-schema.ts", import.meta.url), "utf8");
+  const migration = readFileSync(new URL("../../drizzle-drafts/0057_google_play_sync_jobs.sql", import.meta.url), "utf8");
+  assert.match(schema, /google_play\.sync\.requested\.v1/);
+  assert.match(migration, /google_play\.sync\.requested\.v1/);
+  const outbox = getTableConfig(marketplaceSchema.domainOutbox);
+  assert.ok(outbox.checks.some((entry) => entry.name === "domain_outbox_event_type_check"));
+});

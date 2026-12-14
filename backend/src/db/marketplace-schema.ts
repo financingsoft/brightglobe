@@ -1436,6 +1436,8 @@ export const supportCaseEvents = marketplace.table("support_case_events", {
 export const marketplaceSchema = {
   googlePlayOAuthAttempts,
   googlePlayCredentials,
+  googlePlaySyncJobs,
+  googlePlaySyncArtifacts,
   developers,
   developerMemberships,
   developerInvitations,

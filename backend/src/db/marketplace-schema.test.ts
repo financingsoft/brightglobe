@@ -262,24 +262,24 @@ test("Round 10 incident command schema enforces lifecycle and append-only event 
 
 test("Google Play OAuth state is hashed, single-use, expiring and its verifier is encrypted", () => {
   const migration = readFileSync(new URL("../../drizzle-drafts/0056_google_play_oauth_credential_persistence.sql", import.meta.url), "utf8");
-  assert.match(migration, /CREATE TABLE IF NOT EXISTS marketplace\\.google_play_oauth_attempts/i);
-  assert.match(migration, /state_hash varchar\\(64\\) NOT NULL UNIQUE/i);
-  assert.match(migration, /encrypted_pkce_verifier jsonb NOT NULL/i);
-  assert.match(migration, /expires_at timestamptz NOT NULL/i);
-  assert.match(migration, /consumed_at timestamptz/i);
-  assert.match(migration, /expires_at > created_at/i);
-  assert.match(migration, /encrypted_pkce_verifier \\?& ARRAY\\['version','keyId','iv','ciphertext'\\]/i);
-  assert.match(migration, /Draft-only/i);
+  assert.ok(migration.includes("CREATE TABLE IF NOT EXISTS marketplace.google_play_oauth_attempts"));
+  assert.ok(migration.includes("state_hash varchar(64) NOT NULL UNIQUE"));
+  assert.ok(migration.includes("encrypted_pkce_verifier jsonb NOT NULL"));
+  assert.ok(migration.includes("expires_at timestamptz NOT NULL"));
+  assert.ok(migration.includes("consumed_at timestamptz"));
+  assert.ok(migration.includes("expires_at > created_at"));
+  assert.ok(migration.includes("encrypted_pkce_verifier ?& ARRAY['version','keyId','iv','ciphertext']"));
+  assert.ok(migration.includes("Draft-only"));
 });
 
 test("Google Play credentials persist only encrypted refresh-token envelopes and remain tenant/app scoped", () => {
   const migration = readFileSync(new URL("../../drizzle-drafts/0056_google_play_oauth_credential_persistence.sql", import.meta.url), "utf8");
-  assert.match(migration, /CREATE TABLE IF NOT EXISTS marketplace\\.google_play_credentials/i);
-  assert.match(migration, /UNIQUE \\(developer_id, app_id\\)/i);
-  assert.match(migration, /encrypted_refresh_token jsonb NOT NULL/i);
-  assert.match(migration, /connected_by_canonical_user_id uuid NOT NULL/i);
-  assert.match(migration, /status IN \\('active','revoked','reauthorization_required'\\)/i);
-  assert.match(migration, /revoked_at IS NOT NULL/i);
-  assert.match(migration, /androidpublisher/i);
-  assert.doesNotMatch(migration, /refresh_token\\s+text/i);
+  assert.ok(migration.includes("CREATE TABLE IF NOT EXISTS marketplace.google_play_credentials"));
+  assert.ok(migration.includes("UNIQUE (developer_id, app_id)"));
+  assert.ok(migration.includes("encrypted_refresh_token jsonb NOT NULL"));
+  assert.ok(migration.includes("connected_by_canonical_user_id uuid NOT NULL"));
+  assert.ok(migration.includes("status IN ('active','revoked','reauthorization_required')"));
+  assert.ok(migration.includes("revoked_at IS NOT NULL"));
+  assert.ok(migration.includes("androidpublisher"));
+  assert.doesNotMatch(migration, /refresh_token\s+text/i);
 });

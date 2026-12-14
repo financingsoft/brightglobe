@@ -29,7 +29,7 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'Google Play credentials must never persist plaintext tokens or OAuth client secrets';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname='marketplace' AND indexname='google_play_oauth_attempts_state_hash_uidx') THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname='marketplace' AND indexname='google_play_oauth_attempts_state_hash_key') THEN
     RAISE EXCEPTION 'OAuth state hash must be unique';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname='marketplace' AND indexname='google_play_credentials_developer_app_unique') THEN

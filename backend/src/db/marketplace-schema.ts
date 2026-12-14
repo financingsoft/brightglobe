@@ -1384,7 +1384,9 @@ export const supportCaseEvents = marketplace.table("support_case_events", {
   check("support_case_events_version_check", sql.raw("to_version > 0 AND (from_version IS NULL OR to_version > from_version)"))
 ]);
 
-export const marketplaceSchema = {\n  googlePlayOAuthAttempts,\n  googlePlayCredentials,
+export const marketplaceSchema = {
+  googlePlayOAuthAttempts,
+  googlePlayCredentials,
   developers,
   developerMemberships,
   developerInvitations,

@@ -7,6 +7,8 @@ import { marketplaceSchema } from "./marketplace-schema.js";
 const expectedTables = [
   "googlePlayOAuthAttempts",
   "googlePlayCredentials",
+  "googlePlaySyncJobs",
+  "googlePlaySyncArtifacts",
   "developers",
   "developerMemberships",
   "developerInvitations",

@@ -2,6 +2,13 @@ const VERSION = "v1";
 const IV_BYTES = 12;
 const KEY_BYTES = 32;
 
+/** Copy typed-array bytes into an ArrayBuffer-backed view accepted by Web Crypto typings. */
+function toArrayBuffer(value: Uint8Array): ArrayBuffer {
+  const copy = new Uint8Array(value.byteLength);
+  copy.set(value);
+  return copy.buffer;
+}
+
 export interface GooglePlayCredentialContext {
   developerId: string;
   appId: string;
@@ -61,7 +68,7 @@ async function importAesKey(key: GooglePlayCredentialKey): Promise<CryptoKey> {
   if (!/^[a-zA-Z0-9_-]{1,40}$/.test(key.keyId) || key.rawKey.byteLength !== KEY_BYTES) {
     throw new GooglePlayCredentialCryptoError("INVALID_KEY", "Google Play credential encryption requires a 256-bit key and valid key ID.");
   }
-  return crypto.subtle.importKey("raw", key.rawKey, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
+  return crypto.subtle.importKey("raw", toArrayBuffer(key.rawKey), { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
 }
 
 /** Encrypt a refresh token with tenant/app-bound AES-256-GCM authenticated encryption. */
@@ -77,10 +84,10 @@ export async function encryptGooglePlayRefreshToken(
   const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
   const ciphertext = await crypto.subtle.encrypt({
     name: "AES-GCM",
-    iv,
-    additionalData: associatedData(context),
+    iv: toArrayBuffer(iv),
+    additionalData: toArrayBuffer(associatedData(context)),
     tagLength: 128
-  }, cryptoKey, new TextEncoder().encode(refreshToken));
+  }, cryptoKey, toArrayBuffer(new TextEncoder().encode(refreshToken)));
   return {
     version: VERSION,
     keyId: key.keyId,
@@ -107,10 +114,10 @@ export async function decryptGooglePlayRefreshToken(
   try {
     const plaintext = await crypto.subtle.decrypt({
       name: "AES-GCM",
-      iv,
-      additionalData: associatedData(context),
+      iv: toArrayBuffer(iv),
+      additionalData: toArrayBuffer(associatedData(context)),
       tagLength: 128
-    }, cryptoKey, ciphertext);
+    }, cryptoKey, toArrayBuffer(ciphertext));
     return new TextDecoder("utf-8", { fatal: true }).decode(plaintext);
   } catch {
     throw new GooglePlayCredentialCryptoError("DECRYPTION_FAILED", "The Google Play credential could not be decrypted for this tenant and app.");

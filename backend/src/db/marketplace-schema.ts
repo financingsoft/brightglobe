@@ -874,6 +874,61 @@ export const googlePlayCredentials = marketplace.table("google_play_credentials"
   check("google_play_credentials_scopes_check", sql.raw("cardinality(scopes) > 0 AND 'https://www.googleapis.com/auth/androidpublisher' = ANY(scopes)"))
 ]);
 
+export const googlePlaySyncJobs = marketplace.table("google_play_sync_jobs", {
+  id: uuid("id").primaryKey(),
+  developerId: uuid("developer_id").notNull().references(() => developers.id, { onDelete: "restrict" }),
+  appId: uuid("app_id").notNull().references(() => apps.id, { onDelete: "restrict" }),
+  credentialId: uuid("credential_id").notNull().references(() => googlePlayCredentials.id, { onDelete: "restrict" }),
+  requestedByCanonicalUserId: uuid("requested_by_canonical_user_id").notNull().references(() => canonicalUsers.id, { onDelete: "restrict" }),
+  track: varchar("track", { length: 32 }).notNull(),
+  idempotencyKey: varchar("idempotency_key", { length: 128 }).notNull(),
+  status: varchar("status", { length: 24 }).notNull().default("queued"),
+  attemptCount: integer("attempt_count").notNull().default(0),
+  availableAt: timestamp("available_at", { withTimezone: true }).notNull().defaultNow(),
+  leaseOwner: varchar("lease_owner", { length: 120 }),
+  leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
+  selectedRelease: jsonb("selected_release").$type<Record<string, unknown>>(),
+  lastErrorCode: varchar("last_error_code", { length: 80 }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  completedAt: timestamp("completed_at", { withTimezone: true })
+}, (t) => [
+  uniqueIndex("google_play_sync_jobs_idempotency_uidx").on(t.developerId, t.appId, t.idempotencyKey),
+  index("google_play_sync_jobs_dispatch_idx").on(t.status, t.availableAt, t.createdAt),
+  index("google_play_sync_jobs_lease_idx").on(t.leaseExpiresAt),
+  check("google_play_sync_jobs_track_check", sql.raw("track IN ('internal','alpha','beta','production')")),
+  check("google_play_sync_jobs_status_check", sql.raw("status IN ('queued','fetching_release','downloading','quarantined','failed','cancelled')")),
+  check("google_play_sync_jobs_attempt_check", sql.raw("attempt_count BETWEEN 0 AND 12")),
+  check("google_play_sync_jobs_lease_check", sql.raw("(lease_owner IS NULL AND lease_expires_at IS NULL) OR (lease_owner IS NOT NULL AND lease_expires_at IS NOT NULL)"))
+]);
+
+export const googlePlaySyncArtifacts = marketplace.table("google_play_sync_artifacts", {
+  id: uuid("id").primaryKey(),
+  syncJobId: uuid("sync_job_id").notNull().references(() => googlePlaySyncJobs.id, { onDelete: "restrict" }),
+  downloadId: varchar("download_id", { length: 255 }).notNull(),
+  versionCode: varchar("version_code", { length: 16 }).notNull(),
+  apkType: varchar("apk_type", { length: 24 }).notNull(),
+  targetingInfo: jsonb("targeting_info").$type<Record<string, unknown>>().notNull().default({}),
+  signingKeySha256: varchar("signing_key_sha256", { length: 64 }),
+  expectedSizeBytes: bigint("expected_size_bytes", { mode: "number" }),
+  sha256: varchar("sha256", { length: 64 }),
+  objectKey: text("object_key"),
+  r2UploadId: text("r2_upload_id"),
+  status: varchar("status", { length: 24 }).notNull().default("pending"),
+  lastErrorCode: varchar("last_error_code", { length: 80 }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
+}, (t) => [
+  uniqueIndex("google_play_sync_artifacts_download_uidx").on(t.syncJobId, t.downloadId),
+  index("google_play_sync_artifacts_status_idx").on(t.status, t.updatedAt),
+  check("google_play_sync_artifacts_type_check", sql.raw("apk_type IN ('base','split','standalone','universal','asset_pack','recovery')")),
+  check("google_play_sync_artifacts_signer_check", sql.raw("signing_key_sha256 IS NULL OR length(signing_key_sha256) = 64")),
+  check("google_play_sync_artifacts_size_check", sql.raw("expected_size_bytes IS NULL OR expected_size_bytes BETWEEN 1 AND 2147483648")),
+  check("google_play_sync_artifacts_hash_check", sql.raw("sha256 IS NULL OR length(sha256) = 64")),
+  check("google_play_sync_artifacts_object_check", sql.raw("(object_key IS NULL AND r2_upload_id IS NULL) OR (object_key LIKE 'quarantine/google-play/%' AND r2_upload_id IS NOT NULL)")),
+  check("google_play_sync_artifacts_status_check", sql.raw("status IN ('pending','downloading','quarantined','failed')"))
+]);
+
 export const auditEvents = marketplace.table("audit_events", {
   id: uuid("id").primaryKey(),
   actorCanonicalUserId: uuid("actor_canonical_user_id").references(() => canonicalUsers.id, { onDelete: "restrict" }),
@@ -1387,6 +1442,8 @@ export const supportCaseEvents = marketplace.table("support_case_events", {
 export const marketplaceSchema = {
   googlePlayOAuthAttempts,
   googlePlayCredentials,
+  googlePlaySyncJobs,
+  googlePlaySyncArtifacts,
   developers,
   developerMemberships,
   developerInvitations,

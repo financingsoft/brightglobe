@@ -7,6 +7,8 @@ import { marketplaceSchema } from "./marketplace-schema.js";
 const expectedTables = [
   "googlePlayOAuthAttempts",
   "googlePlayCredentials",
+  "googlePlaySyncJobs",
+  "googlePlaySyncArtifacts",
   "developers",
   "developerMemberships",
   "developerInvitations",
@@ -282,4 +284,16 @@ test("Google Play credentials persist only encrypted refresh-token envelopes and
   assert.ok(migration.includes("revoked_at IS NOT NULL"));
   assert.ok(migration.includes("androidpublisher"));
   assert.doesNotMatch(migration, /refresh_token\s+text/i);
+});
+
+
+test("Google Play sync job and APK metadata schema have matching draft SQL", () => {
+  const migration = readFileSync(new URL("../../drizzle-drafts/0057_google_play_sync_jobs.sql", import.meta.url), "utf8");
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS marketplace\.google_play_sync_jobs/i);
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS marketplace\.google_play_sync_artifacts/i);
+  assert.match(migration, /UNIQUE \(developer_id, app_id, idempotency_key\)/i);
+  assert.match(migration, /google_play\.sync\.requested\.v1/);
+  assert.match(migration, /lease_expires_at/);
+  assert.match(migration, /targeting_info jsonb/i);
+  assert.match(migration, /object_key LIKE 'quarantine\/google-play\/%'/i);
 });

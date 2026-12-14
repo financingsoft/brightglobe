@@ -1,5 +1,3 @@
-import { createHash, randomBytes } from "node:crypto";
-
 export const GOOGLE_PLAY_PUBLISHER_SCOPE = "https://www.googleapis.com/auth/androidpublisher";
 const GOOGLE_AUTHORIZATION_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
@@ -51,21 +49,26 @@ function validateConfiguration(configuration: GooglePlayOAuthConfiguration): voi
 }
 
 function base64Url(bytes: Uint8Array): string {
-  return Buffer.from(bytes).toString("base64url");
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
 }
 
-export function createGooglePlayOAuthAttempt(
+export async function createGooglePlayOAuthAttempt(
   configuration: GooglePlayOAuthConfiguration,
   now = Date.now(),
   lifetimeMs = 10 * 60 * 1000
-): GooglePlayOAuthAttempt {
+): Promise<GooglePlayOAuthAttempt> {
   validateConfiguration(configuration);
   if (!Number.isSafeInteger(now) || !Number.isSafeInteger(lifetimeMs) || lifetimeMs < 60_000 || lifetimeMs > 15 * 60_000) {
     throw new GooglePlayOAuthError("INVALID_ATTEMPT", "Google Play OAuth attempt lifetime is invalid.");
   }
-  const state = base64Url(randomBytes(32));
-  const codeVerifier = base64Url(randomBytes(32));
-  const codeChallenge = createHash("sha256").update(codeVerifier).digest("base64url");
+  const stateBytes = crypto.getRandomValues(new Uint8Array(32));
+  const verifierBytes = crypto.getRandomValues(new Uint8Array(32));
+  const state = base64Url(stateBytes);
+  const codeVerifier = base64Url(verifierBytes);
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(codeVerifier));
+  const codeChallenge = base64Url(new Uint8Array(digest));
   const authorization = new URL(GOOGLE_AUTHORIZATION_ENDPOINT);
   authorization.search = new URLSearchParams({
     client_id: configuration.clientId,

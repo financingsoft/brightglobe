@@ -51,7 +51,7 @@ function validateConfiguration(configuration: GooglePlayOAuthConfiguration): voi
 function base64Url(bytes: Uint8Array): string {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/g, "");
 }
 
 export async function createGooglePlayOAuthAttempt(

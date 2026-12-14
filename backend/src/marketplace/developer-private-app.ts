@@ -14,6 +14,7 @@ import { createMarketplaceReviewRoutes, type MarketplaceReviewRouteDependencies 
 import { createMarketplaceSupportCaseRoutes, type MarketplaceSupportCaseDependencies } from "./support-case-requester-routes.js";
 import { createMarketplaceNotificationRoutes, type MarketplaceNotificationRouteDependencies } from "../marketplace-notification-routes.js";
 import { createDeveloperAnalyticsRoutes, type DeveloperAnalyticsRouteDependencies } from "./developer-analytics-routes.js";
+import { createGooglePlayConnectionRoutes, type GooglePlayConnectionRouteDependencies } from "./google-play-connection-routes.js";
 
 export interface DeveloperRateLimitBinding {
   limit(input: { key: string }): Promise<{ success: boolean }>;
@@ -29,6 +30,7 @@ export interface DeveloperPrivateAppOptions {
   supportCaseDependencies?: MarketplaceSupportCaseDependencies;
   notificationDependencies?: MarketplaceNotificationRouteDependencies;
   analyticsDependencies?: DeveloperAnalyticsRouteDependencies;
+  googlePlayConnectionDependencies?: GooglePlayConnectionRouteDependencies;
   allowedOrigins: string[];
   rateLimiter: DeveloperRateLimitBinding;
 }
@@ -116,6 +118,7 @@ export function createDeveloperPrivateApp(options: DeveloperPrivateAppOptions) {
   if (options.supportCaseDependencies) app.route("/api/v1/play", createMarketplaceSupportCaseRoutes(options.supportCaseDependencies));
   if (options.notificationDependencies) app.route("/api/v1/play", createMarketplaceNotificationRoutes(options.notificationDependencies));
   if (options.analyticsDependencies) app.route("/api/v1/play", createDeveloperAnalyticsRoutes(options.analyticsDependencies));
+  if (options.googlePlayConnectionDependencies) app.route("/api/v1/play", createGooglePlayConnectionRoutes(options.googlePlayConnectionDependencies));
 
   app.notFound((context) => privateError("NOT_FOUND", "The requested endpoint does not exist.", 404, crypto.randomUUID()));
   app.onError((error, context) => {

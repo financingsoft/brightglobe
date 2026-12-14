@@ -31,6 +31,8 @@ import { createMarketplacePublisherResponse, editMarketplacePublisherResponse, g
 import { createRequesterSupportCase, listRequesterSupportCases, getRequesterSupportCase, appendRequesterSupportMessage } from "./marketplace-support-requester-service.js";
 import { createDeveloperPrivateApp, type DeveloperRateLimitBinding } from "./marketplace/developer-private-app.js";
 import type { ArtifactQuarantineBucket } from "./marketplace/developer-artifact-routes.js";
+import type { GooglePlayConnectionConfig } from "./services/google-play-connection.js";
+import type { GooglePlayCredentialKey } from "./marketplace/google-play-credentials.js";
 import {
   abortMarketplaceArtifactUpload, completeMarketplaceArtifactUpload,
   createMarketplaceAppVersion, createMarketplaceArtifactUploadSession,
@@ -73,8 +75,41 @@ interface MarketplacePrivateBindings extends WorkerBindings {
   APK_SCAN_MAX_FILE_BYTES?: string;
   APK_SCAN_COST_CEILING_MICRO_USD?: string;
   APK_SCAN_MONTHLY_COST_CEILING_MICRO_USD?: string;
+  GOOGLE_PLAY_OAUTH_CLIENT_ID?: string;
+  GOOGLE_PLAY_OAUTH_CLIENT_SECRET?: string;
+  GOOGLE_PLAY_OAUTH_REDIRECT_URI?: string;
+  GOOGLE_PLAY_CREDENTIAL_ENCRYPTION_KEYS?: string;
+  GOOGLE_PLAY_CREDENTIAL_ACTIVE_KEY_ID?: string;
 }
 
+function readGooglePlayConnectionConfiguration(bindings: MarketplacePrivateBindings): GooglePlayConnectionConfig | null {
+  const clientId = bindings.GOOGLE_PLAY_OAUTH_CLIENT_ID?.trim() ?? "";
+  const clientSecret = bindings.GOOGLE_PLAY_OAUTH_CLIENT_SECRET?.trim() ?? "";
+  const redirectUri = bindings.GOOGLE_PLAY_OAUTH_REDIRECT_URI?.trim() ?? "";
+  const serializedKeys = bindings.GOOGLE_PLAY_CREDENTIAL_ENCRYPTION_KEYS?.trim() ?? "";
+  const activeKeyId = bindings.GOOGLE_PLAY_CREDENTIAL_ACTIVE_KEY_ID?.trim() ?? "";
+  if (![clientId, clientSecret, redirectUri, serializedKeys, activeKeyId].some(Boolean)) return null;
+  if (![clientId, clientSecret, redirectUri, serializedKeys, activeKeyId].every(Boolean)) throw new Error("Google Play OAuth and credential encryption configuration must be supplied together.");
+  let keyRecords: Record<string, string>;
+  try {
+    const parsed: unknown = JSON.parse(serializedKeys);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("invalid key map");
+    keyRecords = parsed as Record<string, string>;
+  } catch { throw new Error("GOOGLE_PLAY_CREDENTIAL_ENCRYPTION_KEYS must be a JSON object of key IDs to base64url keys."); }
+  const keys = new Map<string, GooglePlayCredentialKey>();
+  for (const [keyId, encoded] of Object.entries(keyRecords)) {
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(keyId) || typeof encoded !== "string" || !/^[A-Za-z0-9_-]+$/.test(encoded)) throw new Error("Google Play credential encryption key map is invalid.");
+    const base64 = encoded.replace(/-/g, "+").replace(/_/g, "/");
+    let binary: string;
+    try { binary = atob(base64 + "=".repeat((4 - base64.length % 4) % 4)); } catch { throw new Error("Google Play credential encryption key encoding is invalid."); }
+    const rawKey = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+    if (rawKey.byteLength !== 32) throw new Error("Google Play credential encryption keys must be 256 bits.");
+    keys.set(keyId, { keyId, rawKey });
+  }
+  const activeKey = keys.get(activeKeyId);
+  if (!activeKey || keys.size === 0) throw new Error("The active Google Play credential encryption key is missing.");
+  return { oauth: { clientId, clientSecret, redirectUri }, activeKey, keys };
+}
 function readPrivateConfiguration(bindings: MarketplacePrivateBindings) {
   const parsedEnv = parseEnvironment(bindings);
   const playWebOrigins = parseOrigins(bindings.PLAY_WEB_ORIGINS ?? "");
@@ -98,7 +133,7 @@ function readPrivateConfiguration(bindings: MarketplacePrivateBindings) {
     throw new Error("DEVELOPER_INVITATION_LINK_ORIGIN must be one of the allowed HTTPS portal origins.");
   }
   if (!bindings.DEVELOPER_RATE_LIMITER) throw new Error("DEVELOPER_RATE_LIMITER binding is required; private mutations fail closed without it.");
-  return { env, allowedOrigins, apiPathPrefix, linkOrigin: linkOrigin.origin, resendApiKey: apiKey, emailFrom: from, rateLimiter: bindings.DEVELOPER_RATE_LIMITER };
+  return { env, allowedOrigins, apiPathPrefix, linkOrigin: linkOrigin.origin, resendApiKey: apiKey, emailFrom: from, rateLimiter: bindings.DEVELOPER_RATE_LIMITER, googlePlayConnection: readGooglePlayConnectionConfiguration(bindings) };
 }
 
 const worker = {
@@ -340,6 +375,12 @@ const worker = {
           },
           quarantineBucket: bindings.ARTIFACT_QUARANTINE,
           quarantineBucketName: bindings.ARTIFACT_QUARANTINE_BUCKET_NAME,
+          rateLimit
+        },
+        googlePlayConnectionDependencies: {
+          db,
+          resolveIdentity: (incomingRequest) => resolveDeveloperRequestIdentity(db, auth, incomingRequest),
+          config: configuration.googlePlayConnection,
           rateLimit
         },
         allowedOrigins: configuration.allowedOrigins,

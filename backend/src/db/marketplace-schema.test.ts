@@ -5,6 +5,8 @@ import { getTableConfig } from "drizzle-orm/pg-core";
 import { marketplaceSchema } from "./marketplace-schema.js";
 
 const expectedTables = [
+  "googlePlayOAuthAttempts",
+  "googlePlayCredentials",
   "developers",
   "developerMemberships",
   "developerInvitations",
@@ -256,4 +258,28 @@ test("Round 10 incident command schema enforces lifecycle and append-only event 
   assert.match(assertions, /marketplace_incidents_resolved_check/i);
   assert.match(migration, /marketplace_incident_events_append_only/i);
   assert.match(assertions, /marketplace_incident_events_append_only/i);
+});
+
+test("Google Play OAuth state is hashed, single-use, expiring and its verifier is encrypted", () => {
+  const migration = readFileSync(new URL("../../drizzle-drafts/0056_google_play_oauth_credential_persistence.sql", import.meta.url), "utf8");
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS marketplace\\.google_play_oauth_attempts/i);
+  assert.match(migration, /state_hash varchar\\(64\\) NOT NULL UNIQUE/i);
+  assert.match(migration, /encrypted_pkce_verifier jsonb NOT NULL/i);
+  assert.match(migration, /expires_at timestamptz NOT NULL/i);
+  assert.match(migration, /consumed_at timestamptz/i);
+  assert.match(migration, /expires_at > created_at/i);
+  assert.match(migration, /encrypted_pkce_verifier \\?& ARRAY\\['version','keyId','iv','ciphertext'\\]/i);
+  assert.match(migration, /Draft-only/i);
+});
+
+test("Google Play credentials persist only encrypted refresh-token envelopes and remain tenant/app scoped", () => {
+  const migration = readFileSync(new URL("../../drizzle-drafts/0056_google_play_oauth_credential_persistence.sql", import.meta.url), "utf8");
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS marketplace\\.google_play_credentials/i);
+  assert.match(migration, /UNIQUE \\(developer_id, app_id\\)/i);
+  assert.match(migration, /encrypted_refresh_token jsonb NOT NULL/i);
+  assert.match(migration, /connected_by_canonical_user_id uuid NOT NULL/i);
+  assert.match(migration, /status IN \\('active','revoked','reauthorization_required'\\)/i);
+  assert.match(migration, /revoked_at IS NOT NULL/i);
+  assert.match(migration, /androidpublisher/i);
+  assert.doesNotMatch(migration, /refresh_token\\s+text/i);
 });
